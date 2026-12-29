@@ -271,3 +271,22 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       decoder states, it fell from 0.036 to 0.008 with an interval that includes 0.
     - **Reporting.** The corrected E2 is the main result, with the frozen E2 beside it in the
       appendix for every arm.
+
+21. **C1: a model x text 2x2 (new, exploratory).** Written before any of its new traces was
+    read. The seven arms pair base models with FineWeb-Edu and instruct models with tasks, so
+    they cannot tell instruction tuning from the text.
+    - **Cells.** LLaDA-8B {Base, Instruct} x {FineWeb-Edu, GSM8K}, fp16, documents 0-499 of each
+      corpus (248 fit, 252 report by the frozen manifests), the C1 design unchanged. GSM8K uses
+      one plain-text prompt with the first four training examples, so both checkpoints read
+      identical tokens; a chat prompt for one of them would confound tuning with format. Base on
+      FineWeb-Edu is documents 0-499 of `c1-llada-base`. Its report half was read for the
+      31 Oct report.
+    - **Quantities**, uniform and k=4 decoder states: E1 and its three parts (corrected
+      settings of deviation 20), Delta(m) at each m. Effects: tuning on each text, text in each
+      checkpoint, both main effects and the interaction, fixed in `scripts/c1_factorial.py`
+      (`EFFECTS`). Also Instruct with the chat prompt minus the few-shot prompt, on the same
+      questions, and the comparison the seven arms could make (Instruct chat GSM8K minus Base
+      FineWeb-Edu).
+    - **Inference.** 95% document-bootstrap intervals (10,000; two-stage 1,000 for the parts),
+      paired within a text, independent across texts. No claims and no Holm family. All effects
+      are reported whatever their sign. One model family: nothing is said about Dream.
