@@ -34,6 +34,7 @@ from c3.calibrators import fit_on_half  # noqa: E402
 from c3.endpoints.e1 import delta_m  # noqa: E402
 from c3.endpoints.e2 import decompose  # noqa: E402
 from c3.endpoints.e2_boot import two_stage  # noqa: E402
+from c3.metrics import ece_equal_mass  # noqa: E402
 from c3.provenance import collect as provenance, sha256_file  # noqa: E402
 from c3.stats import doc_boot_counts, percentile_ci  # noqa: E402
 
@@ -80,7 +81,9 @@ def cell(df, codes, counts, fit_docs, report_docs, cal_boot: int, seed: int = 0)
         out[f"delta_{m}"] = (float(delta.point[j]), delta.draws[:, j])
     used = report & (pos.n_masked >= HI)
     info = {"n_docs": int(np.unique(pos.doc_id[used]).size),
-            "n_states": int(np.unique(pos.state_id[used]).size), "bands": []}
+            "n_states": int(np.unique(pos.state_id[used]).size),
+            # over every masked report position, as in C1; unsigned, so no effect is taken of it
+            "ece": ece_equal_mass(pos.conf[report], pos.agree[report], 15).ece, "bands": []}
     bands = []
     for lo, hi in BANDS:
         in_band = (pos.mask_rate > lo) & (pos.mask_rate <= hi)
