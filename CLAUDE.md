@@ -91,4 +91,26 @@ Anyone may read anything. **Before editing a file, run `coord.py owner <file>`:*
 - `transformers` stays pinned at 4.46.3 (see `pyproject.toml` for why).
 - Ada: always `--constraint=2080ti`; no bf16 on Turing (use fp16 or fp32);
   `/share1` is not mounted on compute nodes; job logs must go to `/home2`.
-  Shared big files from the earlier runs are under `/share1/ojas.k/`.
+  Shared big files from the earlier runs are under `/share1/ojas.k/` and `/share1/abhiraj.ratna/traces/`.
+
+## Publishable-Paper v2 Autonomous Loop (4 Claudes + 3 Geminis + Antigravity Gatekeeper)
+
+We are upgrading the Oct-31 course report into a self-contained A* venue submission
+(ICML / ACL ARR / NeurIPS). Full task specs and role prompts live in `loop/`.
+
+### Strict Holdout & Scientific Rules (Top-Tier Conference Standard — Zero Course Legacy)
+1. **No Oct-31 Course Constraints:** The course is over. Drop all course-specific rules (no 2-page appendix cap, no keeping broken KLASS rows or truncated `N=121` MBPP runs for "Oct-29 freeze" reasons, no `"Team DuckDuckDuckGoose"` header). Everything is held solely to **A* conference rigor (ICML / NeurIPS / ACL / ICLR)**.
+2. **Clean Train/Calibrate vs. Held-Out Test Sanctity:** Never tune features, policies, or speed knobs on test splits! For C1 trace analyses, preserve the `fit` (`split == 0`) vs `report` (`split == 1`) document split; for **C3++ downstream decoding**, fit calibrators, Conformal Risk Control thresholds, and speed knobs on **official GSM8K-train / MBPP-train+val** (or `split == 0` during G1 dev prototyping) so final G3 tables can report on **100% full official test benchmarks** (`GSM8K-test N=1319`, `MBPP-test N=500`, `HumanEval N=164`) directly comparable to published literature!
+2. **Every paper number is a macro:** Generated from committed JSON artifacts with
+   `c3/provenance.py` stamps. Zero hand-typed numbers; zero `"in the code archive"` table omissions
+   (put full tables in the Appendix).
+3. **Use your subagents (`.claude/agents/`):** Delegate heavy exploration, test runs,
+   fit-half experiments (`c3-policy-lab`, `experiment-runner`), statistical audits
+   (`stat-verifier`), paper edits (`paper-writer`), bus sync (`bus-coordinator`), and
+   adversarial cross-model critique (`gemini-reviewer` via `tools/gemini_consult.py`) to subagents
+   so your main context stays sharp.
+4. **Slash commands & loop cadence:**
+   - `/loop-step` (or `/loop 20m /loop-step`): execute one full inbox -> claim -> subagent work -> test -> PR -> bus update cycle.
+   - `/sync-team`: inspect board, claims, and cross-workstream blockers.
+   - `/gemini-critique`: get an adversarial Gemini Pro review written to `runs/reviews/`.
+   - `/gate-packet`: run `python3 tools/gate_check.py packet <G0..G5> --run-pytest` and stop for **Antigravity sign-off** at every gate milestone (`G0`..`G5`).

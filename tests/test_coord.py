@@ -115,7 +115,7 @@ def test_workstream_ownership_and_path_lookup(team):
     assert "c3/traces/masks.py: c1-sweep owned by alice" in out
     assert "shared" in out and "CLAIMED by bob" in out
     assert "notes.txt: no workstream" in out
-    assert "(you)" in coord(c["alice"], "owner", "c3/decode/loop.py").stdout
+    assert "(you)" in coord(c["alice"], "owner", "c3/traces/collect.py").stdout
 
     assert coord(c["alice"], "own", "c1-sweep", "--release").returncode == 0
     assert coord(c["bob"], "own", "c1-sweep").returncode == 0

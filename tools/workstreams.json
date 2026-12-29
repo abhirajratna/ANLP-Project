@@ -1,27 +1,99 @@
 {
-  "_comment": "Areas of the repo and the paths each covers. A starting split: change it by PR. Owners are not stored here; take one with `python3 tools/coord.py own <name>`. 'shared' areas cannot be owned: changes need a PR approved by another member.",
+  "_comment": "Publishable-Paper v2 workstreams across the 4 teammates and their Claude + Gemini subagents. Owners are managed dynamically on coord-bus via `python3 tools/coord.py own <workstream>`. 'shared' areas require claiming on coord-bus and PR review.",
+  "c3-methods": {
+    "title": "C3++ (Block-aware C3b ranker + Step-Risk Budget + CRC), KLASS fix, OSDT, Multi-Model T12",
+    "paths": [
+      "c3/decode/",
+      "c3/calibrators.py",
+      "scripts/run_t12.py",
+      "scripts/pick_knobs.py",
+      "scripts/c3_realised_risk.py",
+      "scripts/c3_paper_outputs.py",
+      "scripts/jarvis_t12.sh",
+      "slurm/fit_c3a.sbatch",
+      "slurm/t12.sbatch",
+      "artifacts/c3/",
+      "artifacts/t12/",
+      "paper/sections/06_c3.tex",
+      "paper/sections/appendix_c3.tex"
+    ]
+  },
   "c1-sweep": {
-    "title": "C1 sweep: trace collection + analysis on the three models",
-    "paths": ["c3/traces/", "c3/decode/", "c3/assemble.py", "scripts/collect_traces.py",
-              "scripts/merge_traces.py", "scripts/analyze_traces.py", "slurm/collect_traces.sbatch"]
+    "title": "C1: 3-term Prop 2 theory, 2-stage fit+report bootstrap, 2x2 Base/Instruct x Text confound-breaker, C1 figures",
+    "paths": [
+      "c3/traces/",
+      "c3/endpoints/",
+      "c3/assemble.py",
+      "c3/controls.py",
+      "scripts/collect_traces.py",
+      "scripts/merge_traces.py",
+      "scripts/analyze_traces.py",
+      "scripts/analyze_e3.py",
+      "scripts/run_controls.py",
+      "scripts/c1_paper_outputs.py",
+      "slurm/collect_traces.sbatch",
+      "slurm/prereg_analysis.sbatch",
+      "artifacts/c1/",
+      "paper/sections/02_setup.tex",
+      "paper/sections/03_instrument.tex",
+      "paper/sections/04_c1.tex",
+      "paper/sections/appendix_c1.tex",
+      "paper/sections/appendix_proofs.tex"
+    ]
   },
   "c2-probe": {
-    "title": "C2: synthetic probe + field-term separation",
-    "paths": ["c3/endpoints/e2.py", "c3/sim/", "scripts/t0_scenarios.py"]
-  },
-  "arm-110m": {
-    "title": "110M arm, contamination, ablations",
-    "paths": ["c3/training/", "c3/data/", "slurm/train_110m.sbatch", "slurm/launch_train.sbatch",
-              "scripts/train_110m.py", "scripts/eval_110m.py", "scripts/contamination_screen.py"]
+    "title": "C2: Full-vocab sequential-vs-parallel KL proxy in nats, 8B JSON probe evaluation, dependency-to-C3 bridge",
+    "paths": [
+      "c3/probe/",
+      "c3/disagreement.py",
+      "c3/training/",
+      "c3/sim/",
+      "scripts/run_t10.py",
+      "scripts/macros_t10.py",
+      "scripts/figures_t9.py",
+      "scripts/plot_probe.py",
+      "scripts/t0_scenarios.py",
+      "slurm/probe_grid.sbatch",
+      "slurm/t10.sbatch",
+      "artifacts/probe/",
+      "artifacts/c2/",
+      "paper/sections/05_c2.tex"
+    ]
   },
   "integration": {
-    "title": "Integration: CI, coordination tooling, releases, figures",
-    "paths": [".github/", "tools/", "artifacts/README.md", "README.md", "scripts/upload_hf.py"]
+    "title": "HumanEval & Free-Gen calibration eval, A* Paper Rewrite, Page-1 Teaser Figure, Self-Contained Appendix",
+    "paths": [
+      ".github/",
+      "c3/data/",
+      "c3/tasks_eval.py",
+      "scripts/prepare_tasks.py",
+      "scripts/make_code_zip.py",
+      "paper/main.tex",
+      "paper/sections/01_intro.tex",
+      "paper/sections/07_related.tex",
+      "paper/sections/limitations.tex",
+      "paper/sections/appendix.tex",
+      "paper/refs.bib",
+      "paper/figures/",
+      "README.md",
+      "artifacts/README.md"
+    ]
   },
   "shared-core": {
-    "title": "Shared statistical core and project config",
+    "title": "Shared statistical core, loop automation, and project config",
     "shared": true,
-    "paths": ["c3/regression.py", "c3/stats.py", "c3/frame.py", "c3/design.py", "c3/logit.py",
-              "pyproject.toml", "CLAUDE.md", ".claude/"]
+    "paths": [
+      "c3/regression.py",
+      "c3/stats.py",
+      "c3/metrics.py",
+      "c3/frame.py",
+      "c3/design.py",
+      "c3/logit.py",
+      "pyproject.toml",
+      "CLAUDE.md",
+      ".claude/",
+      "tools/",
+      "loop/"
+    ]
   }
 }
