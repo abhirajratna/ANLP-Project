@@ -6,11 +6,14 @@
 
 Four LLaDA-8B cells on documents 0-499 of each corpus: {Base, Instruct} x {FineWeb-Edu, GSM8K
 with one few-shot prompt}, so within a text both checkpoints read identical tokens.  A fifth
-arm, Instruct on GSM8K with its chat prompt, measures the prompt format.  Every number is from
-the report half; calibrators come from the fit half (corrected settings of deviation 20).
+arm is Instruct on GSM8K with its zero-shot chat prompt.  Every number is from the report half;
+calibrators come from the fit half (corrected settings of deviation 20).
 
-Within a text the effects are paired: the same documents and the same bootstrap resamples.
-The two texts have different documents, so their resamples are independent.
+Within a text the effects are paired: the same documents and the same bootstrap resamples (the
+chat arm shares only the documents).  The two texts have different documents, so their resamples
+are independent.  "Text" means corpus, prompt and span length together: FineWeb spans are 256
+tokens, GSM8K answers about 90, so |M| >= 32 keeps higher mask rates on GSM8K.  ``E1_matched``
+removes that part: E1 within fixed mask-rate bands, averaged with equal weights in every cell.
 """
 from __future__ import annotations
 
@@ -25,17 +28,21 @@ sys.path.insert(0, str(ROOT))
 import numpy as np  # noqa: E402
 
 from c3 import DEFAULT_KNOTS, N_POOLS, POOL_SIZES, RETAIN  # noqa: E402
-from c3.assemble import SCALAR_COLUMNS, arm_filter, load_traces, position_and_pool_frames  # noqa: E402
+from c3.assemble import (SCALAR_COLUMNS, arm_filter, load_traces, position_and_pool_frames,  # noqa: E402
+                         trace_meta)
 from c3.calibrators import fit_on_half  # noqa: E402
 from c3.endpoints.e1 import delta_m  # noqa: E402
 from c3.endpoints.e2 import decompose  # noqa: E402
 from c3.endpoints.e2_boot import two_stage  # noqa: E402
 from c3.provenance import collect as provenance, sha256_file  # noqa: E402
-from c3.stats import boot_pvalue, doc_boot_counts, percentile_ci  # noqa: E402
+from c3.stats import doc_boot_counts, percentile_ci  # noqa: E402
 
 HI, LO = max(POOL_SIZES), min(POOL_SIZES)
 MASKS = ("uniform", "decoder:topk_conf:k4")
 N_DOCS = 500
+# Mask-rate bands of E1_matched, each holding two rates of the uniform grid; a 90-token answer
+# has 32 masked positions from a rate of about 0.36 up.
+BANDS = ((.35, .55), (.55, .75), (.75, 1.0))
 # cell -> (run, text); documents of one text are shared by its cells
 CELLS = {
     "base_fineweb": ("c1-llada-base", "fineweb"),
@@ -44,6 +51,7 @@ CELLS = {
     "instruct_gsm8k": ("c1x-llada-instruct-gsm8k-fewshot", "gsm8k"),
     "instruct_gsm8k_chat": ("c1-llada-instruct-gsm8k", "gsm8k"),
 }
+SAME_INPUT = (("base_fineweb", "instruct_fineweb"), ("base_gsm8k", "instruct_gsm8k"))
 MANIFESTS = {"fineweb": "artifacts/split_manifest.json", "gsm8k": "artifacts/split_manifest_gsm8k.json"}
 # effect -> signed cells; every effect is a linear combination of the cells' values
 EFFECTS = {
@@ -54,13 +62,13 @@ EFFECTS = {
     "tuning_main": {"instruct_fineweb": .5, "instruct_gsm8k": .5, "base_fineweb": -.5, "base_gsm8k": -.5},
     "text_main": {"base_gsm8k": .5, "instruct_gsm8k": .5, "base_fineweb": -.5, "instruct_fineweb": -.5},
     "interaction": {"instruct_gsm8k": 1, "base_gsm8k": -1, "instruct_fineweb": -1, "base_fineweb": 1},
-    "chat_format": {"instruct_gsm8k_chat": 1, "instruct_gsm8k": -1},
+    "chat_vs_fewshot_prompt": {"instruct_gsm8k_chat": 1, "instruct_gsm8k": -1},
     "confounded": {"instruct_gsm8k_chat": 1, "base_fineweb": -1},   # what the seven arms could show
 }
 
 
-def cell(df, codes, counts, fit_docs, report_docs, cal_boot: int, seed: int = 0) -> dict:
-    """``{quantity: (value, draws)}`` of one cell and one mask arm."""
+def cell(df, codes, counts, fit_docs, report_docs, cal_boot: int, seed: int = 0) -> tuple[dict, dict]:
+    """``{quantity: (value, draws)}`` of one cell and one mask arm, and what contributed to it."""
     pos, pools = position_and_pool_frames(df, pool_sizes=POOL_SIZES, n_pools_per_size=N_POOLS,
                                           seed=seed, retain=RETAIN, min_state_size=HI)
     report = np.isin(pos.doc_id, report_docs)
@@ -70,6 +78,18 @@ def cell(df, codes, counts, fit_docs, report_docs, cal_boot: int, seed: int = 0)
     for m in POOL_SIZES:
         j = delta.index(m)
         out[f"delta_{m}"] = (float(delta.point[j]), delta.draws[:, j])
+    used = report & (pos.n_masked >= HI)
+    info = {"n_docs": int(np.unique(pos.doc_id[used]).size),
+            "n_states": int(np.unique(pos.state_id[used]).size), "bands": []}
+    bands = []
+    for lo, hi in BANDS:
+        in_band = (pos.mask_rate > lo) & (pos.mask_rate <= hi)
+        d = delta_m(pools, pos, codes, counts, pos_mask=report & in_band, **ex)
+        bands.append(d.contrast(HI, LO))
+        info["bands"].append({"rates": [lo, hi], "n_docs": int(np.unique(pos.doc_id[used & in_band]).size),
+                              "n_states": int(np.unique(pos.state_id[used & in_band]).size),
+                              "E1": bands[-1][0]})
+    out["E1_matched"] = (float(np.mean([v for v, _ in bands])), np.mean([x for _, x in bands], axis=0))
     pi_own, pi_ctx, _, models = fit_on_half(pos, fit_docs, n_knots=DEFAULT_KNOTS, min_state_size=HI,
                                             return_models=True, own_form="spline")
     dec = decompose(pools, pos, pi_own, pi_ctx, codes, counts[:cal_boot], pos_mask=report, **ex)
@@ -77,12 +97,11 @@ def cell(df, codes, counts, fit_docs, report_docs, cal_boot: int, seed: int = 0)
                    fit_min_state_size=HI, **ex)
     for name in ("delta_own", "field", "residual"):
         out[name] = getattr(ts, name).contrast(HI, LO)
-    return out
+    return out, info
 
 
 def summary(value: float, draws: np.ndarray) -> dict:
-    return {"value": float(value), "ci": list(percentile_ci(draws)), "p_boot": boot_pvalue(draws),
-            "n_draws": int(draws.size)}
+    return {"value": float(value), "ci": list(percentile_ci(draws)), "n_draws": int(np.isfinite(draws).sum())}
 
 
 def effects(cells: dict) -> dict:
@@ -98,6 +117,9 @@ def effects(cells: dict) -> dict:
 
 def analyse(frames: dict, texts: dict, halves: dict, n_boot: int, cal_boot: int, seed: int = 0) -> dict:
     """``frames[cell]`` is a trace table; ``texts[cell]`` its text; ``halves[text][doc]`` 0 fit, 1 report."""
+    for a, b in SAME_INPUT:
+        if a in frames and b in frames:
+            check_same_masks(frames[a], frames[b], f"{a} / {b}")
     res, common = {}, {}
     for text in sorted(set(texts.values())):          # documents every cell of the text has
         ids = [set(np.unique(f["doc_id"]).tolist()) for c, f in frames.items() if texts[c] == text]
@@ -109,19 +131,43 @@ def analyse(frames: dict, texts: dict, halves: dict, n_boot: int, cal_boot: int,
                      "dropped": sorted(int(d) for d in set.union(*ids) - set(codes.tolist()))}
     out = {"documents": res, "by_mask_kind": {}}
     for mask in MASKS:
-        cells = {}
+        cells, infos = {}, {}
         for name, df in frames.items():
             codes, counts, fit, rep = common[texts[name]]
             d = df[(df["arm"] == mask) & df["doc_id"].isin(codes)].reset_index(drop=True)
-            cells[name] = cell(d, codes, counts, fit, rep, cal_boot, seed)
+            cells[name], infos[name] = cell(d, codes, counts, fit, rep, cal_boot, seed)
             print(f"[factorial] {mask} {name}: E1 = {cells[name]['E1'][0]:+.4f}", flush=True)
         out["by_mask_kind"][mask] = {"cells": {c: {q: summary(*v) for q, v in r.items()}
                                                for c, r in cells.items()},
-                                     "effects": effects(cells)}
+                                     "contributing": infos, "effects": effects(cells)}
     return out
 
 
-def load(path: Path):
+def check_same_masks(a, b, where: str) -> None:
+    """The uniform states of two checkpoints on one text must mask the same positions."""
+    keys = []
+    for df in (a, b):
+        u = df[df["arm"] == "uniform"]
+        keys.append(u[["doc_id", "state_id", "position"]])
+    shared = set(keys[0]["doc_id"]) & set(keys[1]["doc_id"])
+    x, y = (k[k["doc_id"].isin(shared)].sort_values(["doc_id", "state_id", "position"]).to_numpy() for k in keys)
+    if not np.array_equal(x, y):
+        raise SystemExit(f"{where}: the uniform states differ, so the cells are not paired")
+
+
+def check_meta(name: str, meta: dict) -> None:
+    """A run must be the checkpoint, text and prompt its cell says."""
+    want = {"variant": name.split("_")[0], "dataset": CELLS[name][1], "precision": "fp16",
+            "task_format": "fewshot" if name in SAME_INPUT[1] else None}
+    got = {k: meta.get(k) for k in want}
+    if got["task_format"] == "chat" or (got["dataset"] == "fineweb"):
+        got["task_format"] = None              # runs before the option existed do not record it
+    if got != want or not str(meta.get("model", "")).startswith("llada-8b"):
+        raise SystemExit(f"{name}: the trace says {meta.get('model')} {got}, not {want}")
+
+
+def load(path: Path, name: str):
+    check_meta(name, trace_meta(path))
     parts = []
     for mask in MASKS:
         df = load_traces(path, columns=SCALAR_COLUMNS,
@@ -145,11 +191,11 @@ def main(argv=None) -> int:
     paths = {c: Path(a.traces) / run / f"{run}.dataset.json" for c, (run, _) in CELLS.items()}
     halves = {t: {int(k): int(v) for k, v in json.loads((ROOT / m).read_text()).items()}
               for t, m in MANIFESTS.items()}
-    res = analyse({c: load(p) for c, p in paths.items()}, {c: t for c, (_, t) in CELLS.items()},
+    res = analyse({c: load(p, c) for c, p in paths.items()}, {c: t for c, (_, t) in CELLS.items()},
                   halves, a.n_boot, a.cal_boot, a.seed)
     res.update(config={"n_docs": N_DOCS, "n_boot": a.n_boot, "cal_boot": a.cal_boot, "seed": a.seed,
                        "contrast": f"({HI}) - ({LO})", "own_form": "spline", "calibrator_population": "eval",
-                       "sign": "conf - agree (positive = overconfident)", "effects": EFFECTS,
+                       "mask_rate_bands": BANDS, "sign": "conf - agree (positive = overconfident)", "effects": EFFECTS,
                        "cells": {c: {"run": r, "text": t} for c, (r, t) in CELLS.items()}},
                inputs={c: {"dataset": p.name, "sha256": sha256_file(p)} for c, p in paths.items()},
                provenance=provenance())
