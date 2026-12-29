@@ -1,0 +1,312 @@
+{
+ "dropped": "by_mask_kind.*.calibrators",
+ "files": [
+  {
+   "file": "c1/DreamBase/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/c1/DreamBase/results.json",
+   "source_sha256": "6495b7fd88bae67a7b78082d22a7c6503559a7c52f7fa33f7a3ee98d287f3740",
+   "sha256": "d2b1b334a30c615202a7e08861a2c7125824f692f4819b89ca709ac5c88f25e8"
+  },
+  {
+   "file": "c1/DreamBaseTimeSplit/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1-results/c1/DreamBaseTimeSplit/results.json",
+   "source_sha256": "a5bfd0343cd7f55c60b89f0e11e5d6385cfd5a05d3b8153d24868229e62fa3a6",
+   "sha256": "3599860d3411c0eb1338b04540c1a932f4a00b8ee4382433694e04d3d8b4f65a"
+  },
+  {
+   "file": "c1/DreamBase_additive/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/c1/DreamBase_additive/results.json",
+   "source_sha256": "1ad713205875a0361e63290e019888cb2b7396067546df3d83fe13e54cfc1cb9",
+   "sha256": "54f741391112c32b3f6f604afe97311e7a97f7a3676189e5105abe3c4dbe33ba"
+  },
+  {
+   "file": "c1/DreamBase_clean/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/c1/DreamBase_clean/results.json",
+   "source_sha256": "1f643e037cef6ebdc6235498db5d1b95699dc7f355b8ee7a4317141e802cd714",
+   "sha256": "8be49aba63bc14e4060496dce6f930f9994345dc2f7370981717c4d9a150a9d1"
+  },
+  {
+   "file": "c1/DreamBase_knots13/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/c1/DreamBase_knots13/results.json",
+   "source_sha256": "56860b152562da804d690682f241478d9c3f6e9941b236c10c4ed8bd34b4dbb9",
+   "sha256": "6778eaa2b1bc252380921cda3c68fe9a1eccc5f68f7e8a7d4b38cd2a92d3187b"
+  },
+  {
+   "file": "c1/DreamBase_knots5/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/c1/DreamBase_knots5/results.json",
+   "source_sha256": "36609c3dc788cc229562c4ab93063728dbfbc652a232c7d42092888640b8bf91",
+   "sha256": "6670632c3cd60e2b432f725283460bdc6d2e4ec3d236f5cafb09b80d97570d73"
+  },
+  {
+   "file": "c1/DreamInstructGsm/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/c1/DreamInstructGsm/results.json",
+   "source_sha256": "5d2d06ca77f505073743054aac674ef0be48c1e9447825c5a6417102daf20a2c",
+   "sha256": "b00f938829b67b396e2bce98134a4ade8efbc907b6eab0d7bbaf57d61bef6aa4"
+  },
+  {
+   "file": "c1/DreamInstructGsm_additive/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/c1/DreamInstructGsm_additive/results.json",
+   "source_sha256": "ca3578164caaa1d66fde3eb016cda240ebf82cf07139f71ecd5315d453f161c0",
+   "sha256": "464749cfbf9573ed405a5173e771cd3ca1dc5d9844bd09ed1e7d9b02c2841831"
+  },
+  {
+   "file": "c1/DreamInstructGsm_knots13/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/c1/DreamInstructGsm_knots13/results.json",
+   "source_sha256": "83f318bd7cadf34ede5fa15917010fb8d0692d9f5a0f729095b46fe4282f8563",
+   "sha256": "2121feb207ea2444d4b728e13fda8ca0b9302ab4e271c4f8740b9de96aeccb5e"
+  },
+  {
+   "file": "c1/DreamInstructGsm_knots5/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/c1/DreamInstructGsm_knots5/results.json",
+   "source_sha256": "608e5fe039ed2da2d15ffe19523864b302c2586505be57d820f3f4f6aee9e793",
+   "sha256": "91247ddfce1a5fc8081b4c1a97e33b2f3d3a59729778a6c1cb23c611388b0298"
+  },
+  {
+   "file": "c1/DreamInstructMbpp/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/c1/DreamInstructMbpp/results.json",
+   "source_sha256": "f514e4b074894df9a979e2f122be44aca63ecedcb84e905df11d7bdbc55c1138",
+   "sha256": "ad64c784382fcf9ede10c2ea12400055c74c7bddc846082b55d89fb047ab278c"
+  },
+  {
+   "file": "c1/DreamInstructMbpp_additive/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/c1/DreamInstructMbpp_additive/results.json",
+   "source_sha256": "6205e2d6674c73656c950ad1aaa5f8e2b5668cc871807f4631d020f96395c2e0",
+   "sha256": "8b6be8e237f4d83c3b6fd125f19840dc975f1af88feadf8f15afe8a26cf4156b"
+  },
+  {
+   "file": "c1/DreamInstructMbpp_knots13/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/c1/DreamInstructMbpp_knots13/results.json",
+   "source_sha256": "f3f41870d5b13e4cea83ffca424d84af557469949876f2a4855ff20f688620a2",
+   "sha256": "65c66b4e732e68bb2ccd784bffa154c55d47c6500e3b08059e2db60773437221"
+  },
+  {
+   "file": "c1/DreamInstructMbpp_knots5/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/c1/DreamInstructMbpp_knots5/results.json",
+   "source_sha256": "4f9c555d9812b3d4f4428ce2b9b1656cba2cb25cdd002bb2484c118d792e7e08",
+   "sha256": "67e11d0683269ae58cd449963d90ce9f63d274eaec51a84e2f6fdb59326dd9b6"
+  },
+  {
+   "file": "c1/LladaBase/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/c1/LladaBase/results.json",
+   "source_sha256": "ba99f7c5d926d7637c50cabd85b6343418636791b0b25f28f40a33432f9a003c",
+   "sha256": "93177fd6b7fe00422870da43d04b99212c7402079c8b187e5694d3cca26e8d2a"
+  },
+  {
+   "file": "c1/LladaBaseTimeSplit/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1-results/c1/LladaBaseTimeSplit/results.json",
+   "source_sha256": "15bac9276074e8d8da641674502a67b033c005db81da39b4d916e97f5656ac72",
+   "sha256": "540137f74447fe969770716915c7942b234c98b83d1b01c041b6d1a6e4ebc2af"
+  },
+  {
+   "file": "c1/LladaBase_additive/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/c1/LladaBase_additive/results.json",
+   "source_sha256": "d6eecdcea014be32e5f8a7dce475872d0250b7afb57ec8e44f743c7759651f05",
+   "sha256": "16bd8202f38f4d7fbe2e763e072339d7c0b26ab50026015a4e893c78d0dccd48"
+  },
+  {
+   "file": "c1/LladaBase_clean/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/c1/LladaBase_clean/results.json.gz",
+   "source_sha256": "dfa0b62a3cc0254c660204946a9e9265e6248c204d5a885b41276abaada02d45",
+   "sha256": "d9a1975125e9d36cfbe241f83d1018840236c20d373dfe5dc783e0d8a65b6870"
+  },
+  {
+   "file": "c1/LladaBase_knots13/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/c1/LladaBase_knots13/results.json.gz",
+   "source_sha256": "9d43d42f501bbcf27845b393ab5d250063b295d4e271ce9339919d8bac1464f6",
+   "sha256": "3fc93c5d7b0ec09132ee4e70ab879426162adfbf5aeb846585f09ccefbb2a00c"
+  },
+  {
+   "file": "c1/LladaBase_knots5/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/c1/LladaBase_knots5/results.json.gz",
+   "source_sha256": "98dd1c37fa2008d0e3eac04afb2c115958b0cb0a52656f9f5951e065d62c567e",
+   "sha256": "1843ee4e89616d23c6f8363987dfd5284c4ca58445f78f73173f4adf732f1df4"
+  },
+  {
+   "file": "c1/LladaInstructGsm/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/c1/LladaInstructGsm/results.json",
+   "source_sha256": "abe811a3e169ba50d648c70b9cce3acb4b402e201432161fdad7bed0049f4124",
+   "sha256": "d1dbd50f99833a493e4f621ab7f74a215d1f42d4f245b47274e496139afbb3fb"
+  },
+  {
+   "file": "c1/LladaInstructGsm_additive/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/c1/LladaInstructGsm_additive/results.json",
+   "source_sha256": "363eedce1b82e267784e16a0999a130c1057906e36926e6771124be1b5b612bf",
+   "sha256": "3834aa7c44011f5c1224d83651c5e5046f0358d32ce7f812bdcbfee9532bbdaf"
+  },
+  {
+   "file": "c1/LladaInstructGsm_knots13/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/c1/LladaInstructGsm_knots13/results.json",
+   "source_sha256": "60a1dd9c41a5023ee1071e62148656643055d7666eec450bf9b24a5eafc2aa8b",
+   "sha256": "1402a11e8c248df64d56fcea60e1cfde6bdba00d4eb7a351e946f0c5e2c2f53a"
+  },
+  {
+   "file": "c1/LladaInstructGsm_knots5/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/c1/LladaInstructGsm_knots5/results.json",
+   "source_sha256": "f70fc47c8402ae42b25b83ea96545d5ce3343bd86118809a78d8729d06027122",
+   "sha256": "978c6e8b0a6ac661366c1e2878f0093c1dccd323439fc1beceb004c5876803a4"
+  },
+  {
+   "file": "c1/LladaInstructMbpp/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/c1/LladaInstructMbpp/results.json",
+   "source_sha256": "8a02f25697ccb4b102476d0b56c1a5a67c0f85df3e2c1e3bf570fc607887dc78",
+   "sha256": "3eef73fb217ec6119cf6f47e7905ed3a34ab1905cb3d9a774bf697fc7a13b238"
+  },
+  {
+   "file": "c1/LladaInstructMbpp_additive/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/c1/LladaInstructMbpp_additive/results.json",
+   "source_sha256": "bf45dd7162d30be8c67fd794504e6e0dea4b6a51303c02780452ad6c802a3c11",
+   "sha256": "9d354eda8a7e14980fc92c8e487c4e63d1717ebd4598f5e0d84fb70d020a9c26"
+  },
+  {
+   "file": "c1/LladaInstructMbpp_knots13/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/c1/LladaInstructMbpp_knots13/results.json",
+   "source_sha256": "4c09442155fbdebda409a27e76930a8682fabe7c9343ffd7a8605d7519005ce4",
+   "sha256": "4e3d1bd7866abf4c004b47c46924f28c4579d6f609dc2a65959f136619c8a4c8"
+  },
+  {
+   "file": "c1/LladaInstructMbpp_knots5/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/c1/LladaInstructMbpp_knots5/results.json",
+   "source_sha256": "21cdbd10669f13296ad26d0e171706c9426aa5859b0b7bf1ef0cf07e934b6678",
+   "sha256": "7894c20cde629ee19ebdeb370f93f400fe3359aaec8ba0b6762fbee22ba8cca6"
+  },
+  {
+   "file": "c1/Mdlm/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/c1/Mdlm/results.json",
+   "source_sha256": "55ab03cac6430a81c77ff9526877084ea52e77057f97dbf6b9a3975d94836f9e",
+   "sha256": "b1181b357f0382213c060a7aa5c6564136dab2c2863261c91554dbd26b35bcd3"
+  },
+  {
+   "file": "c1/MdlmTimeSplit/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1-results/c1/MdlmTimeSplit/results.json",
+   "source_sha256": "48a9de28a7f1e291b52af42594c85ebc12dba7e8a5d8c1a2b223aed4ffabccd1",
+   "sha256": "5398c4a63656c36389909828ae77665a0802d7800c5e5f980e3f51f36431a655"
+  },
+  {
+   "file": "c1/Mdlm_additive/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/c1/Mdlm_additive/results.json",
+   "source_sha256": "2af3bdc0e0e61ed926787240e13b34f6cb03baf3d0446712c506da55c3c2fea8",
+   "sha256": "d74e7bd270607245a0939e079d2901e100b87f2dda8a8965ba70f1e319b5ca02"
+  },
+  {
+   "file": "c1/Mdlm_knots13/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/c1/Mdlm_knots13/results.json",
+   "source_sha256": "8c95a0b0f3865464996d56b1fc6cc315ae51c0bb8c9a674174af9be673be02cc",
+   "sha256": "53667fd172d6a3c99e0eeaaa93d6ab9e0f654edfe08ca1e73b4e2b646490b1c6"
+  },
+  {
+   "file": "c1/Mdlm_knots5/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/c1/Mdlm_knots5/results.json",
+   "source_sha256": "4060fee57035e6173108fb0d8865d7419c859a8af31c22f42e3593f7ad6645c1",
+   "sha256": "8846ed55409f4fa17c22f6ab9117b6437c951bf2b8cb3943e77d679a20c651a1"
+  },
+  {
+   "file": "e3/DreamBase/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/e3/DreamBase/results.json",
+   "source_sha256": "6ec266efcefe190c17af9603ffac52725586edddd296ffb10cb4848e78abbac1",
+   "sha256": "fb254787702ed47d36e1a9809a00e3963f7f3426e7de1dc3e4f08ffb5e70c647"
+  },
+  {
+   "file": "e3/DreamInstructGsm/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/e3/DreamInstructGsm/results.json",
+   "source_sha256": "2792bb4a9cbaa1847ce91d4148de10f0daeb2dee412e4331fc708079873adc11",
+   "sha256": "862ab7ca14ce8a1140a39fc5890baa82df8e12fb190a005a1cd80e68e8b401c5"
+  },
+  {
+   "file": "e3/DreamInstructMbpp/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/e3/DreamInstructMbpp/results.json",
+   "source_sha256": "f3a79b00d785f27db019e26804e332291f9bc71f4f830f0e12a2398eafaec2ba",
+   "sha256": "cc297b0b402851b5a5cbffeadbe2819d5c5e810a04ef48855de939b629b7aebc"
+  },
+  {
+   "file": "e3/LladaBase/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/e3/LladaBase/results.json",
+   "source_sha256": "f713986fbae2c92ebc752e9899b407fb329b7e324aac8cfecfd96673a36846be",
+   "sha256": "22b199c6bfcdda92d0d149bafc9e7afbc5736317e86b305ba66f63ee1d421b4b"
+  },
+  {
+   "file": "e3/LladaInstructGsm/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/e3/LladaInstructGsm/results.json",
+   "source_sha256": "511a7b4d0f6b6efc6140e8598115576083ce1b19ece0977786164488fd9ae7a7",
+   "sha256": "7df44324dae6e9d459c5bcc312bd5191e8f967ef4d7e044770fe0c96b017365e"
+  },
+  {
+   "file": "e3/LladaInstructMbpp/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/e3/LladaInstructMbpp/results.json",
+   "source_sha256": "8594a76cdbe0f1efc5272a54068c788301bca77eecd7eed6f672c82f9374cab2",
+   "sha256": "b7311b0e441ada4d99687c69e8e4d85d00758db297fd0e998ca751941d33878d"
+  },
+  {
+   "file": "e3/Mdlm/results.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/e3/Mdlm/results.json",
+   "source_sha256": "17d75c2f018f9d546aa09e6f165342b9e006e8b91fbc0d553fddd87ed93bb823",
+   "sha256": "f3f66f49f185b3900e031173e82f3d01e8a01df78c153f02c6b3c4bfa4d8a147"
+  },
+  {
+   "file": "t8/DreamBase/ablation.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/t8/DreamBase/ablation.json",
+   "source_sha256": "5f560f78dee13979e46e7c86c422143a8767e2fce4c56faa0152b0fcf30d60ef",
+   "sha256": "2bbb9818254ea54f3a2a169724762b86eb8cf9dc8012de26943e395e322337cf"
+  },
+  {
+   "file": "t8/DreamInstructGsm/ablation.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/t8/DreamInstructGsm/ablation.json",
+   "source_sha256": "a684649ab27a87b38115f59a29b42cfb435496afea2dd92dfbf910062d241ea7",
+   "sha256": "83dacf045ca427aa1fbe8cb5a013f296a2162274822f7bb029e885ab42a71fb3"
+  },
+  {
+   "file": "t8/DreamInstructMbpp/ablation.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/t8/DreamInstructMbpp/ablation.json",
+   "source_sha256": "b05c7692e42669c79bdc097d43102a4f5e17aed5ed893785af2f6a098b70f4af",
+   "sha256": "f31a2cd4c4047886baa97bd43b6ce79b6b1a33944ed7732ca483e3a52de56bf0"
+  },
+  {
+   "file": "t8/LladaBase/ablation.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/t8/LladaBase/ablation.json",
+   "source_sha256": "4fe8ddf235f61346b98327e193c151a6ae46334b538a85ec6ac482501f020f33",
+   "sha256": "f6d6d38c46b27ef06049f529b478e963f98d2c2509bf27dc7ae29665df12c774"
+  },
+  {
+   "file": "t8/LladaBasePrecision/ablation.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/t8/LladaBasePrecision/ablation.json",
+   "source_sha256": "a739c49f718909fc2b61174dbef49cb3de9fd872044565830c4de4f44a000360",
+   "sha256": "b34d13e53b63f1d57fb9775efa2a8211635e22f33dff294d1cb34980684ddee4"
+  },
+  {
+   "file": "t8/LladaInstructGsm/ablation.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/t8/LladaInstructGsm/ablation.json",
+   "source_sha256": "f56561b5c65f8f3e992b0fc51c474c8c0d813d7169b929168001e25f4e4a6db5",
+   "sha256": "c65eb26302ecbd2cbdf839d541cc9c6def8a65bdefdf3b17c4cc0e03ac7ed498"
+  },
+  {
+   "file": "t8/LladaInstructMbpp/ablation.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/t8/LladaInstructMbpp/ablation.json",
+   "source_sha256": "00083e3e313df45565b4c077e69e4e80fbb92bbcea78f6a856fdcdf3c54ac599",
+   "sha256": "667ff1fdf650da614be1fec3131c09ef2db15125d552487d5ba1232915bc1b26"
+  },
+  {
+   "file": "t8/Mdlm/ablation.json",
+   "source": "hf:ANLP-project/c3-traces-8b/prereg-v1.1-results/t8/Mdlm/ablation.json",
+   "source_sha256": "78ab39753af20feaf74bb125f369bacbcf26452e7c23b576a47f141677685cf3",
+   "sha256": "a4ec6762a773f867ae30f5c9fa1f0bfc8f9447e0d5883dc099ffd76e95ac9183"
+  }
+ ],
+ "provenance": {
+  "git_commit": "6d4341a52b36a53626e9d0345b41a019ac71faf4",
+  "git_dirty": false,
+  "python": "3.12.4",
+  "platform": "Linux-5.15.0-208-generic-x86_64-with-glibc2.35",
+  "host": "gnode006",
+  "slurm_job_id": "155772",
+  "packages": {
+   "numpy": "2.5.4",
+   "scipy": "1.18.1",
+   "pandas": "3.0.6",
+   "pyarrow": "26.0.0",
+   "torch": "2.6.0+cu124",
+   "transformers": "4.46.3",
+   "bitsandbytes": "0.50.2",
+   "accelerate": "1.15.0",
+   "matplotlib": "3.11.2"
+  }
+ }
+}
