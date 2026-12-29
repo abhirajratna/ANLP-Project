@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2026-10-31T14:39:13Z
-branch: abhiraj/paper-pdf-and
+updated: 2026-12-29T21:19:44Z
+branch: abhiraj/publish-v2-loop
 ---
-abhiraj: Murfy review pass done 14:38 UTC; handed to ojas for ojas/murfy-final
+v2 publication loop PR opened (branch abhiraj/publish-v2-loop); ready for team bootstrap
