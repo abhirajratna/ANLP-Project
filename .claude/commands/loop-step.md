@@ -19,7 +19,7 @@ Execute one disciplined, end-to-end iteration of our **4-Claude + Closed-Loop Ge
      ```bash
      python3 tools/gemini_consult.py --auto-diff
      ```
-     *(Note: `.claude/settings.json` also runs a `Stop` hook so Gemini automatically verifies any modified files and injects suggestions at the end of a turn!)*
+     *(With `C3_GEMINI_HOOK=1` set, a `Stop` hook also reviews modified files at the end of a turn. Off by default: it sends the diff to Google.)*
    - If Gemini outputs `VERDICT: NEEDS_FIX` (exit code 3), fix every valid bug/leak/math issue immediately via `code-implementer` / `stat-verifier` and re-verify!
    - Read Gemini's `PROACTIVE SUGGESTIONS`: immediately adopt high-value zero-risk improvements, or queue larger experiment ideas onto `coord.py` / your next iteration!
 
