@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2026-12-29T22:00:52Z
-branch: abhiraj/publish-v2-loop
+updated: 2026-12-29T22:02:01Z
+branch: abhiraj/c1-two-stage-bootstrap
 ---
-bootstrapped v2 loop from PR #85 branch (not merged yet); starting C1 step: exact 3-term decomposition + two-stage bootstrap
+C1: two-stage (fit+report) bootstrap for E2 + target-population calibrator fit + unconditional 3-term Prop 2 (branch abhiraj/c1-two-stage-bootstrap, local)
