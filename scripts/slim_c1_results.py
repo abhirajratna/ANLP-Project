@@ -37,8 +37,22 @@ def slim(src: Path, dst: Path) -> None:
 
 
 def fetch(rel: str, tmp: Path) -> Path:
+    """The file, or its ``.gz``: some were compressed on the Hub after the sources were recorded."""
     from huggingface_hub import hf_hub_download
-    return Path(hf_hub_download(REPO, rel, repo_type="dataset", local_dir=str(tmp)))
+    from huggingface_hub.errors import EntryNotFoundError
+    get = lambda r: Path(hf_hub_download(REPO, r, repo_type="dataset", local_dir=str(tmp)))  # noqa: E731
+    try:
+        return get(rel)
+    except EntryNotFoundError:
+        return get(rel + ".gz")
+
+
+def unzip(path: Path) -> Path:
+    if path.suffix != ".gz":
+        return path
+    with gzip.open(path, "rb") as a, open(path.with_suffix(""), "wb") as b:
+        shutil.copyfileobj(a, b)
+    return path.with_suffix("")
 
 
 def published(sources: Path, out: Path, scratch: str | None) -> list[dict]:
@@ -48,13 +62,12 @@ def published(sources: Path, out: Path, scratch: str | None) -> list[dict]:
             continue
         with tempfile.TemporaryDirectory(dir=scratch) as t:
             got = fetch(s["hf_path"], Path(t))
-            sha, want = sha256_file(got), s.get("hf_sha256") or s["sha256"]
+            raw = unzip(got)
+            want = s.get("hf_gunzipped_sha256") or s.get("hf_sha256") or s["sha256"]
+            sha = sha256_file(raw)          # always of the unpacked JSON
             if sha != want:
                 raise SystemExit(f"{rel}: sha256 {sha} is not the recorded {want}")
-            if got.suffix == ".gz":
-                with gzip.open(got, "rb") as a, open(got.with_suffix(""), "wb") as b:
-                    shutil.copyfileobj(a, b)
-                got = got.with_suffix("")
+            got = raw
             slim(got, out / rel)
             rows.append({"file": rel, "source": f"hf:{REPO}/{s['hf_path']}", "source_sha256": sha,
                          "sha256": sha256_file(out / rel)})

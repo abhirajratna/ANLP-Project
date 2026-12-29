@@ -26,15 +26,16 @@ def test_local_keeps_everything_but_the_calibrators(tmp_path):
 
 @pytest.mark.parametrize("good", [True, False])
 def test_published_checks_the_recorded_hash(tmp_path, monkeypatch, good):
-    blob = gzip.compress(json.dumps(DATA).encode())
+    raw = json.dumps(DATA).encode()
+    blob = gzip.compress(raw)
     src = tmp_path / "s.json"
     src.write_text(json.dumps({"sources": {
-        "c1/A/results.json": {"hf_path": "x/results.json.gz",
-                              "hf_sha256": hashlib.sha256(blob).hexdigest() if good else "0" * 64},
+        "c1/A/results.json": {"hf_path": "x/results.json",
+                              "hf_sha256": hashlib.sha256(raw).hexdigest() if good else "0" * 64},
         "macros/c1-A": {"sha256": "1"}}}))
 
     def fetch(rel, tmp):
-        p = tmp / Path(rel).name
+        p = tmp / (Path(rel).name + ".gz")          # compressed on the Hub since
         p.write_bytes(blob)
         return p
     monkeypatch.setattr(S, "fetch", fetch)

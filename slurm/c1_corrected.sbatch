@@ -2,8 +2,8 @@
 #SBATCH --job-name=c3-c1corr
 #SBATCH --partition=u22
 #SBATCH --qos=medium
-#SBATCH --cpus-per-task=8
-#SBATCH --mem=48G
+#SBATCH --cpus-per-task=12
+#SBATCH --mem=36000M
 #SBATCH --time=12:00:00
 #SBATCH --array=0-9%1
 #SBATCH --output=/home2/%u/c3/logs/c1corr-%A_%a.out
@@ -15,6 +15,7 @@
 # dataset ANLP-project/c3-traces (110M); every part is checked against its sha256.
 #
 #   cd <clean checkout> && C3_REPO=$PWD sbatch slurm/c1_corrected.sbatch
+#   C3_VARIANTS=1 C3_REPO=$PWD sbatch --array=0-6%1 slurm/c1_corrected.sbatch   # knots, additive, clean
 set -euo pipefail
 REPO_DIR="${C3_REPO:-$SLURM_SUBMIT_DIR}"
 OUT="${OUT:-/home2/$USER/c3-runs/c1-corrected}"
@@ -60,9 +61,19 @@ FLOOR=$("$C3_PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["plan_v
 
 COMMON=(--traces "$T" --split half --manifest "$MANIFEST" --n-boot 10000 --floor "$FLOOR" --knots 9
         --mask-kinds uniform decoder:topk_conf:k4 --skip-regression --no-figures)
-"$C3_PY" scripts/analyze_traces.py "${COMMON[@]}" --label "$LABEL" \
-    --out "$OUT/frozen/$LABEL"
-"$C3_PY" scripts/analyze_traces.py "${COMMON[@]}" --label "$LABEL" \
-    --own-form spline --calibrator-population eval --cal-boot 1000 --out "$OUT/corrected/$LABEL"
+CORR=(--own-form spline --calibrator-population eval --cal-boot 1000)
+run() { "$C3_PY" scripts/analyze_traces.py "${COMMON[@]}" --label "$LABEL" "$@"; }
+if [ "${C3_VARIANTS:-0}" = 1 ]; then      # the sensitivity runs of the corrected E2 (arms 0-6)
+    run "${CORR[@]}" --knots 5  --out "$OUT/corrected/${LABEL}_knots5"
+    run "${CORR[@]}" --knots 13 --out "$OUT/corrected/${LABEL}_knots13"
+    run "${CORR[@]}" --context-model additive --out "$OUT/corrected/${LABEL}_additive"
+    case "$LABEL" in
+        LladaBase) run "${CORR[@]}" --exclude-docs artifacts/contamination_llada-8b-base.json --out "$OUT/corrected/${LABEL}_clean" ;;
+        DreamBase) run "${CORR[@]}" --exclude-docs artifacts/contamination_dream-7b-base.json --out "$OUT/corrected/${LABEL}_clean" ;;
+    esac
+else
+    run --out "$OUT/frozen/$LABEL"
+    run "${CORR[@]}" --out "$OUT/corrected/$LABEL"
+fi
 rm -rf "${STAGE:?}/$RUN"
 echo "[corr] done $LABEL"
