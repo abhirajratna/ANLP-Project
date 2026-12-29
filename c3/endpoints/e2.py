@@ -14,6 +14,7 @@ every bootstrap draw alike.  The plug-in pi_hat(l) and pi_hat(l, s) come from
 
 Intervals treat the fitted calibrators as fixed (they are not refitted inside
 each resample), so they are conditional on the fit documents.
+``e2_boot.two_stage`` gives intervals that include the refitting.
 """
 
 from __future__ import annotations

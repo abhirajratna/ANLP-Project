@@ -42,6 +42,7 @@ from c3.assemble import (SCALAR_COLUMNS, arm_labels, load_traces, position_and_p
 from c3.calibrators import crossfit_predictions, fit_on_half
 from c3.endpoints.e1 import delta_m, gap_slope_log2, native_gap
 from c3.endpoints.e2 import decompose, icc_residuals
+from c3.endpoints.e2_boot import two_stage
 from c3.frame import hash_halves
 from c3.metrics import ece_equal_mass, smooth_ece
 from c3.power import required_documents_sd
@@ -152,8 +153,10 @@ def analyze_kind(df_k, kind, codes, counts, args, fit_info):
                               "context_features": sorted({f for x in fits for f in x["context_features"]}),
                               "all_converged": all(x["context_converged"] for x in fits)}
     else:
-        pi_own, pi_ctx, fitted = fit_on_half(pos, fit_docs, n_knots=args.knots,
-                                             interactions=args.context_model == "interacted")
+        fit_min = max(POOL_SIZES) if args.calibrator_population == "eval" else 1
+        pi_own, pi_ctx, fitted, models = fit_on_half(
+            pos, fit_docs, n_knots=args.knots, interactions=args.context_model == "interacted",
+            min_state_size=fit_min, return_models=True, own_form=args.own_form)
         res["calibrators"] = {"mode": "fit-half" if args.split == "half" else "in-sample",
                               "fitted": fitted}
 
@@ -191,6 +194,15 @@ def analyze_kind(df_k, kind, codes, counts, args, fit_info):
     res["decomposition"] = dec.to_records()
     f_point, f_draws = dec.field.contrast(hi, lo)
     f_ci = percentile_ci(f_draws)
+    if args.cal_boot:
+        ts = two_stage(dec, pools, pos, *models, codes, counts[:args.cal_boot], fit_docs,
+                       report_mask, fit_min_state_size=fit_min, **ex)
+        res["decomposition_two_stage"] = ts.to_records()
+        res["contrasts_two_stage"] = {}
+        for name in ("delta_own", "field", "residual"):
+            v, d = getattr(ts, name).contrast(hi, lo)
+            res["contrasts_two_stage"][name] = {"name": f"{name}({hi}) - {name}({lo})", "value": v,
+                                                "ci": list(percentile_ci(d)), "p_boot": boot_pvalue(d)}
     f_per_doc = dec.field.per_doc_contrast(hi, lo)
     sigma_f = float(np.std(f_per_doc, ddof=1)) if f_per_doc.size > 1 else float("nan")
     res["field_contrast"] = {"name": f"field({hi}) - field({lo})", "value": f_point,
@@ -374,6 +386,16 @@ def main() -> int:
                          "expectation over all pools (c3.pools); Eq. 2/3 always use drawn pools")
     ap.add_argument("--context-model", choices=["interacted", "additive"], default="interacted",
                     help="context calibrator: spline(l) + features (+ l x features); see c3.calibrators")
+    ap.add_argument("--calibrator-population", choices=["all", "eval"], default="all",
+                    help="fit-half states the calibrators see: all (pre-registered) or only the "
+                         f"states Delta(m) averages over, |M| >= {max(POOL_SIZES)} (eval)")
+    ap.add_argument("--own-form", choices=["isotonic", "spline"], default="isotonic",
+                    help="form of pi_hat(l): isotonic (pre-registered) or the context model's spline "
+                         "logistic without its features, which keeps the difference between the two "
+                         "forms out of the field term")
+    ap.add_argument("--cal-boot", type=int, default=0, metavar="B",
+                    help="also report two-stage E2 intervals from the first B resamples, refitting "
+                         "both calibrators on each resampled fit half (needs --split half)")
     ap.add_argument("--ridge", type=float, default=1e-6,
                     help="ridge on the standardised Eq. 2/3 coefficients; keeps the fit finite "
                          "when high-confidence positions are all correct (quasi-separation)")
@@ -388,6 +410,11 @@ def main() -> int:
     args = ap.parse_args()
     if args.eq_boot is None:
         args.eq_boot = args.n_boot
+    if args.split != "half" and (args.cal_boot or args.calibrator_population != "all"
+                                 or args.own_form != "isotonic"):
+        ap.error("--cal-boot, --calibrator-population eval and --own-form spline need --split half")
+    if not 0 <= args.cal_boot <= args.n_boot:
+        ap.error("--cal-boot must be between 0 and --n-boot")
 
     df, meta = load_input(args.traces)
     if args.exclude_docs:
@@ -420,6 +447,8 @@ def main() -> int:
         "min_masked": args.min_masked, "context_model": args.context_model,
         "pools": args.pools, "ridge": args.ridge,
         "eq_warm_start": not args.eq_cold_start,
+        "calibrator_population": args.calibrator_population, "cal_boot": args.cal_boot,
+        "own_form": args.own_form,
         "calibrator_weighting": "pool (1 / (|state| x states per doc))",
         "sign": "conf - agree (positive = overconfident)",
         "resamples_shared_across": "all pool sizes, estimands and mask kinds"},

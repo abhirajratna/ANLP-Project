@@ -50,6 +50,19 @@ def pool_weights(pos: PositionFrame) -> np.ndarray:
     return 1.0 / (n_in_state * states_per_doc[s_idx])
 
 
+def eligible_states(pos: PositionFrame, min_state_size: int = 1) -> np.ndarray:
+    """Per position: does its state have at least ``min_state_size`` masked positions?
+
+    With the endpoints' ``min_state_size`` this selects the states Delta(m) averages
+    over (``assemble.frame_from_arrays``).  Calibrators fitted on that population make
+    the m=1 field and third terms zero in expectation; fitted on all states they do not.
+    """
+    if min_state_size <= 1:
+        return np.ones(len(pos), dtype=bool)
+    s_idx, n_states = pos.state_index
+    return np.bincount(s_idx, minlength=n_states)[s_idx] >= min_state_size
+
+
 @dataclass
 class IsotonicOwn:
     """pi_hat(l): non-decreasing in the token's own confidence log-odds."""
@@ -129,9 +142,13 @@ class ContextLogistic:
         self.converged = bool(res.converged)
         return self
 
-    def predict(self, pos: PositionFrame) -> np.ndarray:
+    def predict(self, pos: PositionFrame | np.ndarray) -> np.ndarray:
+        """pi_hat for every row.  Without features a plain ell array will do, as in
+        :meth:`IsotonicOwn.predict`."""
         if self.beta is None:
             raise RuntimeError("ContextLogistic is not fitted")
+        if not isinstance(pos, PositionFrame):
+            return self.predict_arrays(pos)        # raises if a feature is needed
         X_field, used = pos.field_features(self.used)
         if used != list(self.used):
             # A feature that varied in the fit documents is constant here; it
@@ -260,16 +277,31 @@ def _weights(pos: PositionFrame, weighting: str) -> np.ndarray | None:
 
 def fit_on_half(pos: PositionFrame, fit_docs, n_knots: int = DEFAULT_KNOTS,
                 features=FIELD_FEATURES, interactions: bool = True,
-                weighting: str = "pool") -> tuple[np.ndarray, np.ndarray, dict]:
+                weighting: str = "pool", min_state_size: int = 1,
+                return_models: bool = False, own_form: str = "isotonic") -> tuple:
     """Fit both calibrators on ``fit_docs`` and predict every position.
+
+    ``min_state_size`` keeps only fit states that large (:func:`eligible_states`); the
+    default fits on every state, as pre-registered.  ``return_models`` appends the
+    fitted own-confidence and context calibrators to the returned tuple.
+
+    ``own_form="spline"`` fits pi_hat(l) as the context model without its features
+    instead of isotonically.  The two calibrators then share a functional form, so their
+    difference, the field term, holds context only (see ``endpoints.e2_boot``).
 
     Predictions on fit-half positions are in-sample and must not be reported;
     callers restrict reporting to the other half.
     """
-    in_fit = np.isin(pos.doc_id, np.asarray(list(fit_docs)))
+    in_fit = np.isin(pos.doc_id, np.asarray(list(fit_docs))) & eligible_states(pos, min_state_size)
     tr = pos.select(in_fit)
     w = _weights(tr, weighting)
-    own = IsotonicOwn().fit(tr.ell, tr.agree, w)
+    if own_form == "isotonic":
+        own = IsotonicOwn().fit(tr.ell, tr.agree, w)
+    elif own_form == "spline":
+        own = ContextLogistic(features=(), n_knots=n_knots).fit(tr, w)
+    else:
+        raise ValueError(f"own_form must be 'isotonic' or 'spline', got {own_form!r}")
     ctx = ContextLogistic(features=features, n_knots=n_knots,
                           interactions=interactions).fit(tr, w)
-    return own.predict(pos.ell), ctx.predict(pos), {"own": own.to_dict(), "context": ctx.to_dict()}
+    out = (own.predict(pos.ell), ctx.predict(pos), {"own": own.to_dict(), "context": ctx.to_dict()})
+    return out + ((own, ctx),) if return_models else out
