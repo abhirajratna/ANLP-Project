@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2026-12-29T21:19:44Z
+updated: 2026-12-29T22:00:52Z
 branch: abhiraj/publish-v2-loop
 ---
-v2 publication loop PR opened (branch abhiraj/publish-v2-loop); ready for team bootstrap
+bootstrapped v2 loop from PR #85 branch (not merged yet); starting C1 step: exact 3-term decomposition + two-stage bootstrap
