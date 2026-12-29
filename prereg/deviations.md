@@ -302,3 +302,12 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     - **Inference.** 95% document-bootstrap intervals (10,000; two-stage 1,000 for the parts),
       paired within a text, independent across texts. No p-values, claims or Holm family. All
       effects are reported whatever their sign. One model family: nothing is said about Dream.
+
+22. **C1: E1 by mask rate (new, exploratory).** Prompted by the audit of deviation 21. E1 is
+    computed within the mask-rate bands (0, 0.35], (0.35, 0.55], (0.55, 0.75], (0.75, 0.9] and
+    (0.9, 1] by `scripts/c1_mask_rate.py`, for every arm, both halves separately. The report
+    halves of the four instruct arms had been looked at this way (2,000 resamples) before this
+    entry was written: in k=4 decoder states E1 was +0.18 to +0.38 above a rate of 0.9 and
+    between -0.05 and +0.04 below it. The band edges were chosen before that look, except 0.9,
+    which was added for it. Intervals only, no claims. A decoding rule may use the fit halves
+    only.

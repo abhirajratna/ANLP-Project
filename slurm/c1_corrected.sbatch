@@ -16,6 +16,7 @@
 #
 #   cd <clean checkout> && C3_REPO=$PWD sbatch slurm/c1_corrected.sbatch
 #   C3_VARIANTS=1 C3_REPO=$PWD sbatch --array=0-6%1 slurm/c1_corrected.sbatch   # knots, additive, clean
+#   C3_MASK_RATE=1 C3_REPO=$PWD sbatch slurm/c1_corrected.sbatch                # E1 by mask rate
 set -euo pipefail
 REPO_DIR="${C3_REPO:-$SLURM_SUBMIT_DIR}"
 OUT="${OUT:-/home2/$USER/c3-runs/c1-corrected}"
@@ -63,7 +64,12 @@ COMMON=(--traces "$T" --split half --manifest "$MANIFEST" --n-boot 10000 --floor
         --mask-kinds uniform decoder:topk_conf:k4 --skip-regression --no-figures)
 CORR=(--own-form spline --calibrator-population eval --cal-boot 1000)
 run() { "$C3_PY" scripts/analyze_traces.py "${COMMON[@]}" --label "$LABEL" "$@"; }
-if [ "${C3_VARIANTS:-0}" = 1 ]; then      # the sensitivity runs of the corrected E2 (arms 0-6)
+if [ "${C3_MASK_RATE:-0}" = 1 ]; then     # E1 by mask rate, both halves (deviation 22)
+    for half in fit report; do
+        "$C3_PY" scripts/c1_mask_rate.py --traces "$T" --manifest "$MANIFEST" --half "$half" \
+            --label "$LABEL" --out "$OUT/mask_rate/${LABEL}_$half.json"
+    done
+elif [ "${C3_VARIANTS:-0}" = 1 ]; then      # the sensitivity runs of the corrected E2 (arms 0-6)
     run "${CORR[@]}" --knots 5  --out "$OUT/corrected/${LABEL}_knots5"
     run "${CORR[@]}" --knots 13 --out "$OUT/corrected/${LABEL}_knots13"
     run "${CORR[@]}" --context-model additive --out "$OUT/corrected/${LABEL}_additive"
