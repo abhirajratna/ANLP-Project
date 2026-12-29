@@ -15,6 +15,7 @@ Commands:
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import json
 import os
@@ -32,7 +33,7 @@ GATE_TITLES = {
     "G0": "Repo Sync, Bus Reset, KLASS Bugfix & OSDT Baseline",
     "G1": "C3++ (Block-Aware C3b + Step-Risk Budget + CRC) Fit-Half Breakthrough",
     "G2": "C1 2x2 Confound-Breaker + 2-Stage Bootstrap + C2 Full-KL Proxy",
-    "G3": "Frozen Report-Half Multi-Model Sweep (LLaDA-I & Dream-I; GSM8K, MBPP-250, HumanEval)",
+    "G3": "Frozen Full-Test Multi-Model Sweep (LLaDA-I & Dream-I; GSM8K 1319, MBPP 500, HumanEval 164)",
     "G4": "A* Venue Manuscript Rewrite, Teaser Figure & Self-Contained Appendix",
     "G5": "3x Gemini Pro + 4x Claude Adversarial Mock Reviews & Submission Freeze",
 }
@@ -149,6 +150,26 @@ def check_pytest(run_tests: bool = False) -> dict:
     }
 
 
+def registered_policies() -> set[str]:
+    """The names in ``c3.decode.policies.POLICIES``, read without importing (stdlib only)."""
+    tree = ast.parse((ROOT / "c3" / "decode" / "policies.py").read_text(encoding="utf-8"))
+    for node in tree.body:
+        if (isinstance(node, ast.Assign) and isinstance(node.value, ast.Dict)
+                and any(getattr(t, "id", None) == "POLICIES" for t in node.targets)):
+            return {k.value for k in node.value.keys if isinstance(k, ast.Constant)}
+    return set()
+
+
+def check_test_file(name: str, rel: str, requires: str) -> dict:
+    """A gate item that is done when a named test file exists and passes."""
+    if not (ROOT / rel).exists():
+        return {"ok": False, "name": name, "detail": f"missing {rel}: {requires}"}
+    rc, out, err = _run([_python_for_pytest(), "-m", "pytest", rel, "-q"], timeout=120)
+    tail = ((out or err).splitlines() or [f"exit code {rc}"])[-1]
+    ok = rc == 0 and " passed" in tail and "skipped" not in tail
+    return {"ok": ok, "name": name, "detail": f"{rel}: {tail}"}
+
+
 def audit_paper_hygiene() -> dict:
     sec_dir = ROOT / "paper" / "sections"
     tex_files = sorted(sec_dir.glob("*.tex")) + [ROOT / "paper" / "main.tex"]
@@ -186,20 +207,15 @@ def audit_paper_hygiene() -> dict:
 
 
 def audit_c3_code_state() -> dict:
-    policies_py = (ROOT / "c3" / "decode" / "policies.py").read_text(encoding="utf-8")
     loop_py = (ROOT / "c3" / "decode" / "loop.py").read_text(encoding="utf-8")
 
-    has_c3b = ("class C3b" in policies_py) or ("c3b" in policies_py.lower() and "POLICIES" in policies_py and '"c3b"' in policies_py)
-    has_osdt = ("osdt" in policies_py.lower()) or ("dynamic" in policies_py.lower() and "Threshold" in policies_py)
-    # Check whether KLASS still clears/limits KL history only to active 32-token block or reverse KL
-    klass_block_bug = "KL(p_prev || p_now)" in loop_py
+    policies = registered_policies()
     # Check whether loop.py passes block-level features alongside region features
     has_block_state = "block_mask_rate" in loop_py or "eligible_ell" in loop_py or "block_state" in loop_py
 
     return {
-        "has_c3b_policy": has_c3b,
-        "has_dynamic_threshold_baseline": has_osdt,
-        "klass_reverse_kl_or_block_bug_present": klass_block_bug,
+        "has_c3b_policy": "c3b" in policies,
+        "has_dynamic_threshold_baseline": "osdt" in policies,
         "has_block_local_state_features": has_block_state,
     }
 
@@ -214,24 +230,14 @@ def evaluate_gate(gate: str, run_tests: bool = False) -> dict:
     checks = [branch_chk, split_chk, pytest_chk]
 
     if gate == "G0":
-        checks.append({
-            "ok": not c3_state["klass_reverse_kl_or_block_bug_present"],
-            "name": "klass_baseline_fixed",
-            "detail": (
-                "KLASS full-sequence history & KL direction verified"
-                if not c3_state["klass_reverse_kl_or_block_bug_present"]
-                else "KLASS still has active-block / reverse-KL bug in c3/decode/loop.py"
-            ),
-        })
-        checks.append({
-            "ok": c3_state["has_dynamic_threshold_baseline"],
-            "name": "dynamic_threshold_baseline",
-            "detail": (
-                "Dynamic threshold (OSDT) baseline present in c3/decode/policies.py"
-                if c3_state["has_dynamic_threshold_baseline"]
-                else "Missing dynamic threshold (OSDT) baseline in c3/decode/policies.py"
-            ),
-        })
+        checks.append(check_test_file(
+            "klass_baseline_fixed", "tests/test_klass_reference.py",
+            "tests of KLASS against the official Eq. 6 (KL direction, history across blocks)"))
+        osdt = check_test_file("dynamic_threshold_baseline", "tests/test_osdt_policy.py",
+                               "tests of the OSDT dynamic-threshold policy")
+        if not c3_state["has_dynamic_threshold_baseline"]:
+            osdt.update(ok=False, detail="'osdt' is not registered in c3.decode.policies.POLICIES")
+        checks.append(osdt)
 
     elif gate == "G1":
         checks.append({
@@ -320,7 +326,8 @@ def evaluate_gate(gate: str, run_tests: bool = False) -> dict:
                 "detail": f"found {len(reviews)} review file(s) in runs/reviews/ or artifacts/reviews/ (need >= 3 Gemini/Claude reviews)",
             })
 
-    overall = all(c["ok"] for c in checks)
+    # A skipped test suite is not a pass: a gate needs --run-pytest to go green.
+    overall = all(c["ok"] and not c.get("skipped") for c in checks)
     return {
         "gate": gate,
         "title": GATE_TITLES[gate],
@@ -330,6 +337,10 @@ def evaluate_gate(gate: str, run_tests: bool = False) -> dict:
         "paper_hygiene": paper,
         "c3_code_state": c3_state,
     }
+
+
+def _badge(c: dict) -> str:
+    return "SKIP" if c.get("skipped") else ("PASS" if c["ok"] else "FAIL")
 
 
 def render_packet(report: dict, member: str) -> str:
@@ -347,7 +358,7 @@ def render_packet(report: dict, member: str) -> str:
         "|---|---|---|",
     ]
     for c in report["checks"]:
-        badge = "PASS" if c["ok"] else ("SKIP" if c.get("skipped") else "FAIL")
+        badge = _badge(c)
         detail = str(c.get("detail", "")).replace("\n", " ").replace("|", "\\|")
         lines.append(f"| `{c['name']}` | **{badge}** | {detail} |")
 
@@ -359,7 +370,6 @@ def render_packet(report: dict, member: str) -> str:
         "",
         f"- **C3b per-position policy present:** `{cs['has_c3b_policy']}`",
         f"- **Block-local state features present:** `{cs['has_block_local_state_features']}`",
-        f"- **KLASS bug still present:** `{cs['klass_reverse_kl_or_block_bug_present']}`",
         f"- **Dynamic threshold (OSDT) baseline present:** `{cs['has_dynamic_threshold_baseline']}`",
         f"- **C1/Intro main-body figures:** `{ph['c1_main_figures']}`",
         f"- **Remaining `'code archive'` table punts:** `{ph['code_archive_punts']}`",
@@ -403,8 +413,8 @@ def main() -> int:
             return 0
         print("=== C3 Publishable-Paper v2 Gate Scorecard ===")
         for r in reports:
-            mark = "[PASS]" if r["passed"] else "[OPEN]"
             failed = [c["name"] for c in r["checks"] if not c["ok"]]
+            mark = "[OPEN]" if failed else "[PASS]" if r["passed"] else "[TESTS NOT RUN]"
             extra = f" (needs: {', '.join(failed)})" if failed else ""
             print(f"  {r['gate']} {mark} {r['title']}{extra}")
         ph = reports[0]["paper_hygiene"]
@@ -422,8 +432,7 @@ def main() -> int:
             verdict = "PASS" if rep["passed"] else "OPEN / FAIL"
             print(f"Gate {rep['gate']} ({rep['title']}): {verdict}")
             for c in rep["checks"]:
-                st = "PASS" if c["ok"] else "FAIL"
-                print(f"  - [{st}] {c['name']}: {c['detail']}")
+                print(f"  - [{_badge(c)}] {c['name']}: {c['detail']}")
         return 0 if rep["passed"] else 1
 
     if args.cmd == "packet":

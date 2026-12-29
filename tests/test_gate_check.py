@@ -113,3 +113,73 @@ def test_claude_subagents_and_commands_present():
 
     settings = json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
     assert "Stop" in settings["hooks"]
+
+
+def _tool(name):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(name, ROOT / "tools" / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_stop_hook_is_opt_in(monkeypatch):
+    g = _tool("gemini_consult")
+    monkeypatch.delenv("C3_GEMINI_HOOK", raising=False)
+    monkeypatch.setattr(g, "invoke_gemini", lambda *a, **k: (_ for _ in ()).throw(AssertionError("sent")))
+    assert g.run_stop_hook("m") == 0
+
+
+def test_stop_hook_blocks_only_on_needs_fix(monkeypatch, tmp_path, capsys):
+    import io
+    g = _tool("gemini_consult")
+    monkeypatch.setenv("C3_GEMINI_HOOK", "1")
+    monkeypatch.setattr(g, "ROOT", tmp_path)
+    monkeypatch.setattr(g, "_git_common_dir", lambda: tmp_path)
+    for fp, verdict in (("a", "PASS"), ("b", "NEEDS_FIX")):
+        monkeypatch.setattr(g.sys, "stdin", io.StringIO("{}"))
+        monkeypatch.setattr(g, "collect_auto_diff_context", lambda fp=fp: (fp, "diff"))
+
+        def fake(*a, fp=fp, verdict=verdict, **k):       # the fingerprint is saved before the call
+            assert json.loads((tmp_path / "gemini-hook-state.json").read_text())["last_fingerprint"] == fp
+            return True, "fake", f"VERDICT: {verdict}"
+        monkeypatch.setattr(g, "invoke_gemini", fake)
+        assert g.run_stop_hook("m") == 0
+        assert ('"block"' in capsys.readouterr().out) == (verdict == "NEEDS_FIX")
+
+
+def test_first_verdict_line_decides():
+    g = _tool("gemini_consult")
+    assert not g.needs_fix("1. `VERDICT: PASS`\nNo issue warrants VERDICT: NEEDS_FIX.")
+    assert g.needs_fix("**VERDICT:** NEEDS_FIX\nWould be VERDICT: PASS otherwise.")
+
+
+def test_relay_needs_pushed_clean_work(monkeypatch):
+    g = _tool("gemini_consult")
+    state = {"rev-parse HEAD": "a" * 40, "rev-parse --abbrev-ref HEAD": "x/y", "status --porcelain": "",
+             "branch -r --contains HEAD": "origin/x/y"}
+    monkeypatch.setattr(g, "_git", lambda *a, **k: (0, state[" ".join(a)]))
+    subject, body = g.relay_request(["--auto-diff"])
+    assert "a" * 40 in body and "--auto-diff" in body and "runs/reviews" not in body
+    for key, bad in (("status --porcelain", " M f"), ("branch -r --contains HEAD", "")):
+        good, state[key] = state[key], bad
+        assert g.relay_request(["--auto-diff"]) is None
+        state[key] = good
+
+
+def test_g0_needs_working_code_not_words(monkeypatch, tmp_path):
+    """Comments that mention OSDT, or reworded KLASS comments, must not open the gate."""
+    g = _tool("gate_check")
+    (tmp_path / "c3" / "decode").mkdir(parents=True)
+    pol = tmp_path / "c3" / "decode" / "policies.py"
+    pol.write_text('# TODO: add osdt\nPOLICIES = {"klass": 1}\n')
+    monkeypatch.setattr(g, "ROOT", tmp_path)
+    assert g.registered_policies() == {"klass"}
+    assert not g.check_test_file("klass", "tests/test_klass_reference.py", "needed")["ok"]
+
+
+def test_skipped_suite_is_shown_as_skip_and_blocks_the_gate():
+    g = _tool("gate_check")
+    rep = g.evaluate_gate("G2", run_tests=False)
+    suite = next(c for c in rep["checks"] if c["name"] == "pytest_suite")
+    assert g._badge(suite) == "SKIP" and not rep["passed"]

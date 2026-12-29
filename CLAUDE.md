@@ -100,18 +100,18 @@ We are upgrading the Oct-31 course report into a self-contained A* venue submiss
 
 ### Strict Holdout & Scientific Rules (Top-Tier Conference Standard — Zero Course Legacy)
 1. **No Oct-31 Course Constraints:** The course is over. Drop all course-specific rules (no 2-page appendix cap, no keeping broken KLASS rows or truncated `N=121` MBPP runs for "Oct-29 freeze" reasons, no `"Team DuckDuckDuckGoose"` header). Everything is held solely to **A* conference rigor (ICML / NeurIPS / ACL / ICLR)**.
-2. **Clean Train/Calibrate vs. Held-Out Test Sanctity:** Never tune features, policies, or speed knobs on test splits! For C1 trace analyses, preserve the `fit` (`split == 0`) vs `report` (`split == 1`) document split; for **C3++ downstream decoding**, fit calibrators, Conformal Risk Control thresholds, and speed knobs on **official GSM8K-train / MBPP-train+val** (or `split == 0` during G1 dev prototyping) so final G3 tables can report on **100% full official test benchmarks** (`GSM8K-test N=1319`, `MBPP-test N=500`, `HumanEval N=164`) directly comparable to published literature!
-2. **Every paper number is a macro:** Generated from committed JSON artifacts with
+2. **Clean Train/Calibrate vs. Held-Out Test Sanctity:** Never tune features, policies, or speed knobs on test splits! For C1 trace analyses, preserve the `fit` (`split == 0`) vs `report` (`split == 1`) document split; for **C3++ downstream decoding**, fit calibrators, Conformal Risk Control thresholds, and speed knobs on **official GSM8K-train / MBPP-train+val** (or `split == 0` during G1 dev prototyping) so final G3 tables can report on **100% full official test benchmarks** (`GSM8K-test N=1319`, `MBPP-test N=500`, `HumanEval N=164`) directly comparable to published literature! G1 designs policies on `split == 0`, which is part of the GSM8K and MBPP test sets, so every full-test table also reports the `split == 1` slice (GSM8K 659, MBPP 250) as the clean check.
+3. **Every paper number is a macro:** Generated from committed JSON artifacts with
    `c3/provenance.py` stamps. Zero hand-typed numbers; zero `"in the code archive"` table omissions
    (put full tables in the Appendix).
-3. **Strict Model Tiering (Do Not Burn Opus on Menial Work!):**
+4. **Strict Model Tiering (Do Not Burn Opus on Menial Work!):**
    - Run your main Claude Code loop on **Sonnet** (`claude --model sonnet` or `/model sonnet`) for orchestration, file edits, git/bus ops, and routine code!
    - **Menial / Execution Subagents (`model: sonnet`):** `code-implementer` (routine Python, CLI plumbing, unit tests), `experiment-runner` (Ada SLURM & GPU jobs), `paper-writer` (LaTeX macros, tables, `tectonic`), `bus-coordinator` (`coord.py`), `gemini-reviewer` (thin wrapper calling Gemini).
    - **Heavy-Thinking Subagents (`model: opus` + Gemini Pro / Carbon):** `c3-policy-lab` (C3++ algorithmic design & failure analysis), `stat-verifier` (proofs, two-stage bootstraps, holdout leakage), `tools/gemini_consult.py` (Gemini Pro deep planning & verification), and **Antigravity (Gemini Carbon)** at every hard design decision & gate (`G0`..`G5`).
-4. **Closed-Loop Gemini Verification & Proactive Suggestions (Automatic After Every Task):**
-   - `.claude/settings.json` runs a **`Stop` hook** (`tools/gemini_consult.py --stop-hook`) whenever files change, AND `/loop-step` runs `python3 tools/gemini_consult.py --auto-diff` after every task.
+5. **Closed-Loop Gemini Verification & Proactive Suggestions (After Every Task):**
+   - The **`Stop` hook** (`tools/gemini_consult.py --stop-hook`) is opt-in: it runs only with `C3_GEMINI_HOOK=1` set, since it sends your diff to Google. `/loop-step` runs `python3 tools/gemini_consult.py --auto-diff` after every task.
    - Gemini automatically verifies Claude's diff (`VERDICT: PASS | NEEDS_FIX`) AND proposes 1–3 proactive next improvements (`PROACTIVE SUGGESTIONS`). Never ignore a `NEEDS_FIX` verdict.
-5. **Slash commands & loop cadence:**
+6. **Slash commands & loop cadence:**
    - `/loop-step` (or `/loop 20m /loop-step`): execute one full inbox -> claim -> tiered subagent work -> auto-Gemini verify & suggest -> PR -> bus update cycle.
    - `/sync-team`: inspect board, claims, and cross-workstream blockers.
    - `/gemini-critique`: run targeted deep Gemini Pro consultation (`reviewer`, `math`, `c3-lab`, `prose`).
