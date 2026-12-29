@@ -1,44 +1,49 @@
 % =====================================================================================
-% Appendix: proofs of Propositions 1-2 (Sec. 2).  Owner: abhiraj.  FALLBACK draft by ojas
+% Appendix: proofs of the exact split and of when residual selection vanishes (Sec. 2).  Owner: abhiraj.  FALLBACK draft by ojas
 % (ojas/paper-23), from the mid report's App. B and the viva deck's backup slide.
 % A \subsection, to sit under the skeleton's appendix \section (sections/appendix.tex).
 % Uses \E, \1 from 02_setup.tex.  Label defined: sec:app-proofs.
 % =====================================================================================
 
-\subsection{Proofs of Propositions~\ref{prop:select} and~\ref{prop:split}}
+\subsection{Proofs of Propositions~\ref{prop:split} and~\ref{prop:select}}
 \label{sec:app-proofs}
 
-Notation is as in \S\ref{sec:setup}, with $\ell_{-i}=(\ell_j)_{j\in M\setminus\{i\}}$,
-tie-break randomness $U$, and $W_i$ the event that $i\in P$ wins. Probabilities are over a
-superpopulation of $(\ell_j,a_j)$ given $s$, with $P$ uniform on the index set $M_s$;
-$\pi(\ell_i,s)=\Pr(a_i{=}1\mid\ell_i,s)$ may depend on $i$ (suppressed). A calibrator pooled over a
-state's positions equals it only if they are exchangeable given $s$; otherwise the difference joins
-the third term.
-
-\paragraph{Proposition~\ref{prop:select}.}
-Let $Z=(\ell_i,s)$ and $Y=(\ell_{-i},P,U)$. Given $s$, $(P,U)$ is independent of
-$(\ell_j,a_j)_{j\in M}$ and $(\ell_i,a_i)$ of $\ell_{-i}$, so the law of
-$(\ell_i,a_i,\ell_{-i},P,U)$ given $s$ factorises as
-$p(P,U\mid s)\,p(\ell_i,a_i\mid s)\,p(\ell_{-i}\mid s)$, i.e.\ $(\ell_i,a_i)\perp Y\mid s$.
-By weak union $a_i\perp Y\mid Z$, so $\E[a_i\mid Y,Z]=\pi(\ell_i,s)$ a.s. As $W_i$ is a function
-of $(Y,Z)$, conditioning on $(Y,Z)$ gives, for every bounded measurable $h$,
+A state is drawn at random (a document, a mask, and the scores and correctness $(\ell_j,a_j)_{j\in M}$
+they give), with weights that are the same for every $m$, among states with $|M|$ at least the largest
+$m$ used. Under $\E_1$, $I$ is a uniformly random position of $M$; we write $(\ell,a)$ for
+$(\ell_I,a_I)$ under $\E_1$ and for the winner's pair under $\E_m$. Let $P'$ be a uniformly random set of
+$m-1$ other positions and $U$ the tie-break, both drawn independently of all scores and
+correctness given $|M|$, and let $W$ be the event that $I$ wins $\{I\}\cup P'$. Each size-$m$
+pool has one winner and is reached from each of its $m$ members equally often, so for every bounded $g$
 \begin{equation}
-  \E[a_i\,h(Z)\,\1_{W_i}] = \E[\pi(\ell_i,s)\,h(Z)\,\1_{W_i}],
+  \E_m[g] = m\,\E_1[g\,\1_W].
   \label{eq:app-display}
 \end{equation}
-which is the defining property of $\E[a_i\mid Z,W_i]=\pi(\ell_i,s)$ a.s.\ on $W_i$.\hfill$\square$
+In particular the winner's law has a density of at most $m$ with respect to $\E_1$, so $\pi(\ell)$ and
+$\pi(\ell,\phi)$, defined up to $\E_1$-null sets, are well defined for winners.
 
 \paragraph{Proposition~\ref{prop:split}.}
-Let $\E_m$ weight states by any function of $s$, let $(\ell,a)$ be the winner's pair, and take
-$\pi(\ell)$ as the calibration curve of the $m=1$ population under the same weights. Exactly one
-$W_i$ holds per pool, so $a=\sum_{i\in M}a_i\1_{W_i}$ and
-$\pi(\ell,s)=\sum_{i\in M}\pi(\ell_i,s)\1_{W_i}$. Summing \eqref{eq:app-display} with
-$h\equiv1$ over $i$ under the law of $\E_m$ (it holds given each $s$, so for any state
-weights) gives $\E_m[a]=\E_m[\pi(\ell,s)]$. Hence
-$\Delta(m)=\E_m[\sigma(\ell)-\pi(\ell,s)]$, and adding and subtracting $\pi(\ell)$ gives
-\eqref{eq:gapsplit}. At $m=1$, $\E_1[\pi(\ell)]=\E_1[a]$ by the tower property, $\pi$ being the
-calibration curve of this very population, and $\E_1[\pi(\ell,s)]=\E_1[a]$ as just shown, so
-the field term is zero. \hfill$\square$
+As $c=\sigma(\ell)$, adding and subtracting $\pi(\ell)$ and $\pi(\ell,\phi)$ inside
+$\E_m[\sigma(\ell)-a]$ gives \eqref{eq:gapsplit}; all terms are bounded, so only linearity is
+used. By the tower property
+$\E_1[\pi(\ell)]=\E_1[a]=\E_1[\pi(\ell,\phi)]$, so the last two terms are zero at $m=1$. Their sum
+is $\E_m[\pi(\ell)-a]$, in which $\phi$ does not appear. \hfill$\square$
 
-The estimator inherits this last step only if the calibrators are fitted on the averaged population;
-ours are not (\S\ref{sec:estimands}), so E2 is a contrast.
+At $m>1$ the tower step need not hold: $\pi$ is calibrated for a random position, not for one
+selected by its score. The last two terms measure by how much it fails.
+
+\paragraph{Proposition~\ref{prop:select}.}
+By \eqref{eq:app-display}, residual selection is
+$m\,\E_1[(\pi(\ell_I,\phi)-a_I)\1_W]$. Let $\ell_{-I}$ be the unordered collection of the other scores
+(which fixes $|M|$), and $\ell_{P'}$ the scores of $P'$. Given the state and $I$, $P'$ is a uniformly random
+$(m-1)$-subset, so $\ell_{P'}$ is a uniformly random draw of $m-1$ members of $\ell_{-I}$; its law, like
+that of $U$, depends on the state only through $\ell_{-I}$. As $a_I\perp\ell_{-I}\mid(\ell_I,\phi)$ by
+assumption, $a_I\perp(\ell_{-I},\ell_{P'},U)\mid(\ell_I,\phi)$. $W$ is a function of
+$(\ell_I,\ell_{P'},U)$, hence
+$\E_1[a_I\1_W\mid\ell_I,\phi]=\pi(\ell_I,\phi)\,\E_1[\1_W\mid\ell_I,\phi]$, and taking expectations
+gives zero. \hfill$\square$
+
+The assumption holds, for example, if the pairs $(\ell_j,a_j)$ of a state are independent and
+identically distributed given $\phi$. It concerns what other \emph{scores} say about $a_i$. Correctness that is
+correlated between positions, which the within-state ICC measures, neither implies nor excludes
+residual selection.

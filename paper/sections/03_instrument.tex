@@ -97,8 +97,8 @@ positions of those states. Answers under \VivaPoolMax{} tokens give none: 8/659 
 \paragraph{Calibrators.}
 Both are fitted on the fit half, per kind of state. $\hat\pi(\ell)$ is isotonic in $\ell$. $\hat\pi(\ell,s)$ is
 logistic in a restricted cubic spline of $\ell$ plus the state's field features (median $\ell$
-of its masked positions, mask rate, $\log|M|$, decoding step, not in uniform states) and their products with $\ell$, so
-the slope varies too; an additive form, without these products, is a sensitivity check.
+of its masked positions, mask rate, $\log|M|$, decoding step, not in uniform states), which are
+our $\phi(s)$ in \eqref{eq:gapsplit}, and their products with $\ell$, so the slope varies too; an additive form, without these products, is a sensitivity check.
 Documents and their states weigh equally (pool weights, Appendix~\ref{sec:c1-app}). The
 calibrators are fitted on every state but the averages use only states with at
 least \VivaPoolMax{} masked positions, so the estimated field term need not be zero at $m=1$:
@@ -110,7 +110,7 @@ beside 15-bin equal-mass ECE over all masked positions. E2 is the field
 term $\E_m[\hat\pi(\ell)-\hat\pi(\ell,s)]$ of \eqref{eq:gapsplit}, with primary contrast
 field$(\VivaPoolMax)-$field$(1)$. On the same winners, own miscalibration
 $\E_m[c-\hat\pi(\ell)]$, the field term and $\E_m[\hat\pi(\ell,s)-a]$ sum to $\Delta$ exactly;
-the last, zero under Proposition~\ref{prop:select}, is a specification check, as is the
+the last is residual selection, zero under the condition of Proposition~\ref{prop:select}. We also report the
 intra-class correlation of residuals $a-\hat\pi(\ell,s)$ within states. The \emph{native} gap
 is $c-a$ over the tokens the decoder commits, grouped by $|M_s|$ at commit time.
 
