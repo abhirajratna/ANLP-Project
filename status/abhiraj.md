@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2026-12-29T23:38:17Z
+updated: 2026-12-29T23:48:46Z
 branch: abhiraj/c1-confound-2x2
 ---
-C1: 2x2 collecting on Ada (2 of 3 arms running); corrected C1 rerun 4/10 arms done; PRs 85, 86 and the 2x2 PR need review
+C1: 4/10 corrected arms done, 2x2 collecting (~8 h per arm); new exploratory: E1 by mask rate. PRs 85, 86, 87 need a teammate's review
