@@ -5,6 +5,7 @@
 #   bash slurm/submit_c1.sh smoke            # 6 runs x 5 documents, full design
 #   bash slurm/submit_c1.sh main [a b c d]   # (a)-(d), in priority order (default all)
 #   bash slurm/submit_c1.sh timesplit        # (e), needs corpus/timesplit_docs.jsonl
+#   bash slurm/submit_c1.sh confound         # (g) the model x text 2x2: three 500-document arms
 #   bash slurm/submit_c1.sh precision        # (f) T8: LLaDA-8B-Base 4-bit, 200 documents
 #   bash slurm/submit_c1.sh floor dream-7b-base   # the T1 floor for Dream (LLaDA's is in t2_pilot)
 #   bash slurm/submit_c1.sh merge <run> [gpus-per-task]
@@ -114,6 +115,20 @@ timesplit)
     echo "[c1] time-split corpus sha256 $(sha256sum "$D" | cut -d' ' -f1)"
     trace c1ts-llada-base 1 gpu:2 "$FP16,C3_MODEL=llada-8b-base,C3_DOCS=$D,C3_EXTRA_ARGS=$EXTRA"
     trace c1ts-dream-base 1 gpu:2 "$FP16,C3_MODEL=dream-7b-base,C3_DOCS=$D,C3_EXTRA_ARGS=$DREAM_EXTRA"
+    ;;
+confound)
+    # (g) Every other arm pairs base models with web text and instruct models with tasks, so
+    # tuning and text cannot be told apart.  These arms fill the 2x2 for LLaDA on the first 500
+    # documents: Instruct on FineWeb, and both checkpoints on one few-shot GSM8K prompt
+    # (identical tokens; a chat prompt would confound the checkpoint with the format).
+    # The fourth cell, Base on FineWeb, is documents 0-499 of c1-llada-base.
+    check_corpus
+    T="$PERSIST/corpus/tasks"
+    need "$T/gsm8k_test.jsonl"
+    FEW="C3_TASK=gsm8k,C3_LIMIT=500,C3_EXTRA_ARGS=$EXTRA $TASK_CAP --task-format fewshot --task-jsonl $T/gsm8k_test.jsonl"
+    trace c1x-llada-instruct-fineweb 1 gpu:2 "$FP16,C3_MODEL=llada-8b-instruct,C3_LIMIT=500,C3_EXTRA_ARGS=$EXTRA"
+    trace c1x-llada-base-gsm8k-fewshot 1 gpu:2 "$FP16,C3_MODEL=llada-8b-base,$FEW"
+    trace c1x-llada-instruct-gsm8k-fewshot 1 gpu:2 "$FP16,C3_MODEL=llada-8b-instruct,$FEW"
     ;;
 precision)
     # (f) T8 precision control: LLaDA-8B-Base in 4-bit on one GPU, the 200 documents of
