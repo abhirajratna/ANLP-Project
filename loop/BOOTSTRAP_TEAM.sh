@@ -66,7 +66,7 @@ READY! Start your autonomous tiered Claude + Gemini loop:
   2. Start main Claude on Sonnet (saves Pro quota; Opus subagents & Gemini handle heavy thinking!):
        claude --model sonnet
   3. Paste the "${MEMBER^^}" kickoff prompt from: loop/PROMPTS_4_CLAUDES.md
-  4. Gemini Pro is automatically wired into `.claude/settings.json` (Stop hook) + `/loop-step`
+  4. Gemini Pro is automatically wired into .claude/settings.json (Stop hook) + /loop-step
      to verify every task Claude finishes and suggest improvements automatically!
   5. For unattended continuous execution after initial branch setup, run inside Claude:
        /loop 20m /loop-step
