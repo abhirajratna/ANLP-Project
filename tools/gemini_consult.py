@@ -3,10 +3,10 @@
 
 Runs in THREE ways:
   1. AUTOMATIC STOP HOOK (`--stop-hook`, wired in `.claude/settings.json`):
-     Every time Claude finishes a task that modified code, scripts, or LaTeX (tracked by
-     diff fingerprint in `.git/gemini-hook-state.json`), Gemini automatically inspects
-     what Claude changed, verifies correctness, and injects proactive scientific/code
-     suggestions directly back into Claude's loop! Read-only turns cost 0 tokens.
+     Opt-in: does nothing unless C3_GEMINI_HOOK=1, because it sends the diff to Google.
+     When on, each turn that changed code, scripts, or LaTeX (tracked by diff fingerprint in
+     `.git/gemini-hook-state.json`) is reviewed. NEEDS_FIX goes back to Claude; a PASS only
+     writes the review to `runs/reviews/`.
   2. AUTOMATIC POST-TASK STEP (`--auto-diff`, mandatory inside `/loop-step`):
      Audits `git diff origin/main...HEAD` (or working-tree diff) + recent commits, outputs
      `VERDICT: PASS | NEEDS_FIX` plus `PROACTIVE NEXT SUGGESTIONS`, saves the review to
@@ -17,7 +17,8 @@ Runs in THREE ways:
 Backends supported automatically (first available):
   A. `gemini` CLI (Google Gemini CLI authenticated with Gemini Pro subscription)
   B. `GEMINI_API_KEY` / `GOOGLE_API_KEY` environment variable (REST API, stdlib only)
-  C. Auto-bus relay (`coord-bus` request bundle) for the 1 of 4 laptops without local Gemini auth.
+  C. Auto-bus relay for laptops without Gemini: a `coord-bus` request naming the pushed commit
+     and the command to run there. Uncommitted or unpushed work is not relayed.
 """
 from __future__ import annotations
 
@@ -25,6 +26,8 @@ import argparse
 import hashlib
 import json
 import os
+import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -82,6 +85,27 @@ def _git(*args: str, timeout: int = 15) -> tuple[int, str]:
         return p.returncode, p.stdout.strip()
     except Exception:  # noqa: BLE001
         return 1, ""
+
+
+def needs_fix(review: str) -> bool:
+    """The first `VERDICT:` line decides; later mentions of either verdict do not count."""
+    m = re.search(r"VERDICT\W*(PASS|NEEDS[_ ]FIX)", review, re.IGNORECASE)
+    return bool(m) and m.group(1).upper() != "PASS"
+
+
+def relay_request(argv: list[str]) -> tuple[str, str] | None:
+    """(subject, body) asking a teammate to run this review, or None if they cannot fetch the work."""
+    _, sha = _git("rev-parse", "HEAD")
+    _, branch = _git("rev-parse", "--abbrev-ref", "HEAD")
+    _, dirty = _git("status", "--porcelain")
+    _, remotes = _git("branch", "-r", "--contains", "HEAD")
+    if dirty or not remotes or not sha:
+        return None
+    cmd = " ".join(shlex.quote(a) for a in ["python3", "tools/gemini_consult.py", *argv])
+    return (f"Gemini review requested: {branch} @ {sha[:8]}",
+            f"No Gemini on this machine. On one that has it, in a clean clone or worktree:\n"
+            f"git fetch origin && git checkout --detach {sha}\n{cmd}\n"
+            f"Then reply with the verdict and suggestions.")
 
 
 def _git_common_dir() -> Path:
@@ -207,7 +231,9 @@ def invoke_gemini(prompt: str, model: str, timeout: int = 180) -> tuple[bool, st
 
 
 def run_stop_hook(model: str) -> int:
-    """Automatic Claude Code Stop hook: runs Gemini verification + suggestions whenever code/tex changed."""
+    """Claude Code Stop hook: Gemini review of changed code/tex.  Opt-in with C3_GEMINI_HOOK=1."""
+    if os.environ.get("C3_GEMINI_HOOK") != "1":
+        return 0
     try:
         raw_in = sys.stdin.read() or "{}"
         payload = json.loads(raw_in)
@@ -231,13 +257,15 @@ def run_stop_hook(model: str) -> int:
     if state.get("last_fingerprint") == fp:
         return 0
 
-    ok, backend, result = invoke_gemini(prompt, model=model, timeout=90)
+    # Saved before the call: if the hook is killed, the same diff is not sent again.
     state["last_fingerprint"] = fp
     state["updated"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     try:
         state_file.write_text(json.dumps(state), encoding="utf-8")
     except OSError:
         pass
+    # Two backends at 45 s each fit inside the hook's 110 s limit.
+    ok, backend, result = invoke_gemini(prompt, model=model, timeout=45)
 
     out_dir = ROOT / "runs" / "reviews"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -255,25 +283,14 @@ def run_stop_hook(model: str) -> int:
     latest_path.write_text(doc, encoding="utf-8")
     archive_path.write_text(doc, encoding="utf-8")
 
-    needs_fix = "VERDICT: NEEDS_FIX" in result.upper()
-    # Feed Gemini's verification and proactive suggestions straight back into Claude!
+    # Only NEEDS_FIX costs another turn; a PASS and its suggestions stay in runs/reviews/.
     summary = "\n".join(result.splitlines()[:45])
-    if needs_fix:
+    if needs_fix(result):
         print(json.dumps({
             "decision": "block",
             "reason": (
                 f"[Gemini Auto-Verifier ({backend}) -> NEEDS_FIX]\n"
                 f"Full review saved at {_disp(archive_path)}. Fix the issues below and consider the proactive suggestions:\n\n"
-                f"{summary}"
-            ),
-        }))
-    else:
-        # Even on PASS, inject one turn of proactive Gemini suggestions (stop_hook_active prevents recursion!)
-        print(json.dumps({
-            "decision": "block",
-            "reason": (
-                f"[Gemini Auto-Verifier ({backend}) -> PASS + Proactive Suggestions]\n"
-                f"Full review saved at {_disp(archive_path)}. Review Gemini's suggestions below—apply any quick high-value improvement now or note it in your next step, then conclude:\n\n"
                 f"{summary}"
             ),
         }))
@@ -325,26 +342,14 @@ def main() -> int:
     if not ok:
         bundle_path = out_dir / f"{ts}_{mode}_{slug}_BUNDLE.md"
         bundle_path.write_text(full_prompt, encoding="utf-8")
-        # Auto-notify teammates on coord-bus if member identity is configured
-        subprocess.run(
-            [
-                sys.executable,
-                str(ROOT / "tools" / "coord.py"),
-                "send",
-                "all",
-                "request",
-                f"Auto-Gemini review requested: {_disp(bundle_path)}",
-                "--body",
-                f"Run `gemini < {_disp(bundle_path)}` (or `tools/gemini_consult.py`) on a Gemini Pro machine and reply with verdict + suggestions.",
-            ],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-        )
-        print(
-            f"[fallback] Gemini unavailable locally ({result}).\n"
-            f"Saved bundle at {_disp(bundle_path)} and auto-requested review from Gemini Pro teammates on coord-bus."
-        )
+        print(f"[fallback] Gemini unavailable locally ({result}).\nSaved bundle at {_disp(bundle_path)}.")
+        req = relay_request(sys.argv[1:])
+        if req is None:
+            print("Not relayed: commit and push first, so that a teammate can fetch the work.")
+        else:
+            subprocess.run([sys.executable, str(ROOT / "tools" / "coord.py"), "send", "all", "request",
+                            req[0], "--body", req[1]], cwd=ROOT, capture_output=True, text=True)
+            print(f"Asked teammates on coord-bus: {req[0]}")
         return 2
 
     doc = (
@@ -355,7 +360,7 @@ def main() -> int:
     (out_dir / "latest_gemini_auto_review.md").write_text(doc, encoding="utf-8")
     print(f"[ok] Gemini ({backend}) review written to {_disp(out_path)}")
     print("\n" + "\n".join(result.splitlines()[:50]))
-    if mode == "auto-verify" and "VERDICT: NEEDS_FIX" in result.upper():
+    if mode == "auto-verify" and needs_fix(result):
         return 3
     return 0
 

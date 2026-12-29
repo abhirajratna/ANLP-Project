@@ -15,7 +15,7 @@ claude --model sonnet
    - Subagents pinned to **`model: opus`**: `c3-policy-lab` (C3++ algorithmic architecture & failure analysis) and `stat-verifier` (proofs, two-stage bootstraps, leakage verification).
    - Switch interactively with `/model opus` only when doing major cross-section synthesis, and bring hard architectural/research forks to **Antigravity (Gemini Carbon)**.
 3. **Gemini Automatically Verifies & Suggests After EVERY Task:**
-   - `.claude/settings.json` has an active **`Stop` hook** (`tools/gemini_consult.py --stop-hook`) AND `/loop-step` runs `python3 tools/gemini_consult.py --auto-diff` after every task.
+   - The **`Stop` hook** (`tools/gemini_consult.py --stop-hook`) is opt-in with `C3_GEMINI_HOOK=1`; `/loop-step` always runs `python3 tools/gemini_consult.py --auto-diff` after every task.
    - Every time Claude modifies code/LaTeX, Gemini automatically audits the diff (`VERDICT: PASS | NEEDS_FIX`) and generates `PROACTIVE SUGGESTIONS` on its own, feeding them straight back into Claude before any PR is opened!
 
 After your first turn finishes setting up your feature branch, you can keep your Claude running autonomously with:
@@ -82,7 +82,7 @@ YOUR EXECUTION LOOP (WITH SUBAGENTS & ANTIGRAVITY GATES):
      `Delta(m) = E_m[sigma(ell) - pi(ell)] (Own Miscalibration) + E_m[pi(ell) - pi(ell, s)] (Observable Context/Field Curse) + E_m[pi(ell, s) - a] (Within-State Latent Selection Curse)`,
      where all latter two terms vanish at `m = 1` when `pi` and `pi(., s)` are defined on the `|M| >= 32` evaluation population, and show Proposition 1 (`Term 3 == 0`) as the special case of conditional independence + sufficient state representation `s`! Have `gemini-reviewer` (`--mode math`) verify the proof line by line.
 
-2. **Two-Stage Bootstrap & Target-Population Calibrator Fit (`c3/calibrators.py`, `scripts/analyze_traces.py`):**
+2. **Two-Stage Bootstrap & Target-Population Calibrator Fit (`c3/calibrators.py`, owned by `c3-methods`: claim it first; `scripts/analyze_traces.py`):**
    - Add target-population fitting (`|M| >= 32` option so `field(1)` is 0 up to finite-sample cross-fit shift) AND a two-sample document bootstrap (`--cal-boot 1000`) that jointly resamples fit-half documents (refitting `IsotonicOwn` and `ContextLogistic`) and report-half documents so E2 CIs honestly include calibrator estimation uncertainty!
    - Spawn `stat-verifier` to verify `pytest tests/ -q` and synthetic `t0_scenarios.py` coverage.
 
@@ -143,7 +143,7 @@ YOUR EXECUTION LOOP (CPU / COLAB — UNBLOCKS EVERYONE IN PARALLEL):
 
 1. **PHASE G0/G1 — Unblock Parth's Multi-Task & Free-Gen Calibration Evaluation (`c3/tasks_eval.py`, `scripts/`):**
    - Verify/add **HumanEval (N=164)** prompt preparation & sandboxed `pass@1` execution in `c3/data/tasks.py` and `c3/tasks_eval.py` (with unit test verifying canonical solutions score 100%, split 50/50 or full-eval per `Parth`'s fit-half GSM8K/MBPP transferred knobs—coordinate on `coord.py`!).
-   - Add **Free-Generation Sequence-Level Calibration Metrics** to T12 scoring (`scripts/c3_paper_outputs.py`): in free generation we know whether the final GSM8K/MBPP/HumanEval answer is right (`Y in {0,1}`), so compute sequence-level ECE, Brier score, and AUROC of aggregated committed-token confidence (`mean c_hat`, `prod c_hat`) vs raw `conf`! This directly answers the Limitations critique that calibration was never checked in free generation!
+   - Add **Free-Generation Sequence-Level Calibration Metrics** to T12 scoring (`scripts/c3_paper_outputs.py`, owned by `c3-methods`: claim it first): in free generation we know whether the final GSM8K/MBPP/HumanEval answer is right (`Y in {0,1}`), so compute sequence-level ECE, Brier score, and AUROC of aggregated committed-token confidence (`mean c_hat`, `prod c_hat`) vs raw `conf`! This directly answers the Limitations critique that calibration was never checked in free generation!
    - Send `coord.py send parth handoff "HumanEval + Free-Gen Calibration Scorer Ready"` with exact CLI flags and tests.
 
 2. **PHASE G2/G4 — Page-1 Teaser Figure & Self-Contained Appendix (`paper/`):**
