@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2026-12-29T22:24:06Z
+updated: 2026-12-29T22:55:14Z
 branch: abhiraj/c1-two-stage-bootstrap
 ---
-C1: E2 two-stage bootstrap + same-form calibrator + new Prop 1/2 done locally; found ECE/ICC mask bug on main (see fyi); Ada rerun pending
+C1: instruct arms rechecked on real traces (exploratory): ECE bug confirmed, 1 of 8 E2 cells loses significance; waiting on user OK to commit/push
