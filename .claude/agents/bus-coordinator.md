@@ -1,7 +1,8 @@
 ---
 name: bus-coordinator
-description: Use proactively at the start and end of every work chunk to sync tools/coord.py, triage messages, claim/release paths and runs, and broadcast reproducible handoffs to the other 3 Claudes.
+description: Fast git-bus coordinator (uses Sonnet). Use at the start and end of every task to sync tools/coord.py, triage messages, claim/release paths, and post handoffs.
 tools: Read, Bash, Grep, Glob
+model: sonnet
 ---
 
 You are the **Team Coordination Bus Specialist** managing `tools/coord.py` across `abhiraj`, `ayush`, `ojas`, and `parth`.

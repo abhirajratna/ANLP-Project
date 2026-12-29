@@ -45,6 +45,18 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/tools/gemini_consult.py\" --stop-hook",
+            "timeout": 110,
+            "statusMessage": "Gemini Pro verifying Claude's changes & generating proactive suggestions"
+          }
+        ]
+      }
     ]
   }
 }

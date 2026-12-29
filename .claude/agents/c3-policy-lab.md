@@ -1,7 +1,8 @@
 ---
 name: c3-policy-lab
-description: Use proactively to design, prototype, unit-test, and benchmark C3++ decoding policies (block-aware C3a, multi-feature C3b, step-risk budget, Conformal Risk Control, fixed KLASS, OSDT) strictly on fit-half documents.
+description: Heavy-thinking C3++ algorithmic architect & failure-mode analyst (uses Opus). Use for designing calibration features, step-risk budgets, Conformal Risk Control math, and analyzing dev metrics; delegate menial coding/boilerplate to `code-implementer` (Sonnet).
 tools: Read, Edit, Write, Bash, Grep, Glob
+model: opus
 ---
 
 You are the **C3 Policy Lab Specialist** for `C3: Committed Confidence Calibration`.

@@ -1,31 +1,31 @@
 ---
-description: Execute one autonomous iteration of your assigned v2 publishable-paper workstream (compatible with `/loop 20m /loop-step`).
+description: Execute one autonomous iteration with Sonnet/Opus model tiering and mandatory post-task Gemini verification + proactive suggestions.
 argument-hint: [optional focus or gate G0..G5]
 ---
 
-Execute one disciplined, end-to-end autonomous iteration of our 4-Claude + 3-Gemini + Antigravity Gatekeeper loop. Optional focus argument: `$ARGUMENTS`.
+Execute one disciplined, end-to-end iteration of our **4-Claude + Closed-Loop Gemini Verifier + Antigravity Gatekeeper** workflow (`$ARGUMENTS`):
 
-Follow these steps strictly in order:
-
-1. **Sync Bus & Gate Scorecard (delegate to `bus-coordinator`):**
+1. **Sync Bus & Handle Pending Gemini Requests (`bus-coordinator` — Sonnet):**
    - Run `python3 tools/coord.py inbox`, `python3 tools/coord.py board`, and `python3 tools/gate_check.py status`.
-   - Handle any open `blocker` or `request` addressed to you before starting new feature work. If an incoming message is a pending Gemini Pro bundle (`runs/reviews/*_BUNDLE.md`) and this machine has Gemini Pro configured, run it via `gemini-reviewer` and reply with the critique!
+   - Handle any open `blocker` or `request` first. If a teammate's machine posted an `"Auto-Gemini review requested: runs/reviews/*_BUNDLE.md"` message and this machine has Gemini Pro active, run `gemini < <bundle_path>` (or `tools/gemini_consult.py`), reply with the verdict + suggestions, and `--close` the request!
 
-2. **Pick Next Highest-Leverage Task in Your Workstream (`loop/PROMPTS_4_CLAUDES.md`):**
-   - Ensure you are on a `<member>/<topic>` branch synced with `origin/main` (NEVER on `main`).
-   - Run `python3 tools/coord.py owner <target-files>` and `python3 tools/coord.py claim ...` before editing shared files or launching GPU runs.
-   - Update `python3 tools/coord.py status "<gate>: working on <task>"`.
+2. **Claim & Plan with Strict Model Tiering (Save Opus/Carbon for Heavy Thinking!):**
+   - Ensure you are on `<member>/<topic>` (NEVER `main`), claim shared paths/runs via `coord.py claim`, and set `coord.py status`.
+   - **Menial / Routine Tasks** (boilerplate Python, CLI flags, unit tests, data loaders, SLURM staging, LaTeX macro/table plumbing): delegate to **`code-implementer` (`model: sonnet`)**, **`experiment-runner` (`model: sonnet`)**, or **`paper-writer` (`model: sonnet`)**.
+   - **Complex / Heavy-Thinking Tasks** (designing C3++ ranking/risk equations, diagnosing empirical failures, proving 3-term decompositions, auditing statistical bias/leakage): delegate to **`c3-policy-lab` (`model: opus`)**, **`stat-verifier` (`model: opus`)**, and **`gemini-reviewer` (Gemini Pro / Carbon)**.
 
-3. **Execute & Verify via Specialized Subagents:**
-   - Spawn `c3-policy-lab`, `experiment-runner`, or `paper-writer` as appropriate to implement the improvement and its tests.
-   - Spawn `stat-verifier` to confirm holdout split integrity (`split == 0` only during policy development!), sign convention (`Delta = conf - agree`), and `pytest tests/ -q` green.
-   - For non-trivial algorithmic, statistical, or manuscript changes, spawn `gemini-reviewer` (`tools/gemini_consult.py`) to catch reviewer objections early and fix any valid issues before opening a PR.
+3. **Mandatory Closed-Loop Gemini Verification & Proactive Suggestions (EVERY Task!):**
+   - After your implementation + `pytest` pass, ALWAYS run automatic Gemini verification before opening/updating a PR:
+     ```bash
+     python3 tools/gemini_consult.py --auto-diff
+     ```
+     *(Note: `.claude/settings.json` also runs a `Stop` hook so Gemini automatically verifies any modified files and injects suggestions at the end of a turn!)*
+   - If Gemini outputs `VERDICT: NEEDS_FIX` (exit code 3), fix every valid bug/leak/math issue immediately via `code-implementer` / `stat-verifier` and re-verify!
+   - Read Gemini's `PROACTIVE SUGGESTIONS`: immediately adopt high-value zero-risk improvements, or queue larger experiment ideas onto `coord.py` / your next iteration!
 
-4. **Commit, Push Feature Branch / PR, and Broadcast Handoff:**
-   - Commit cleanly to `<member>/<topic>`, push to `origin`, and open/update the PR (`gh pr create` or `gh pr view`).
-   - Post status + any cross-teammate handoff (`python3 tools/coord.py send <teammate|all> handoff ...`) with exact branch, commit SHA, and command to verify.
-   - Release completed path claims.
+4. **Commit, Push PR, and Broadcast Handoff (`bus-coordinator` — Sonnet):**
+   - Commit to `<member>/<topic>`, push to `origin`, open/update PR, post a reproducible `handoff` or `fyi` on `coord.py`, and release finished path claims.
 
-5. **Check Gate Completion (STOP for Antigravity if Gate Reached!):**
+5. **Gate Check (STOP for Antigravity on Gemini Carbon at Gates `G0`..`G5`!):**
    - Run `python3 tools/gate_check.py check <current_gate> --run-pytest`.
-   - When your current milestone gate (`G0`, `G1`, `G2`, `G3`, `G4`, or `G5`) passes, run `/gate-packet <current_gate>` and **PAUSE before advancing to report-half runs or the next gate** so the user can have **Antigravity** audit and sign off!
+   - When the gate passes, run `/gate-packet <current_gate>` and **PAUSE** for **Antigravity (Gemini Carbon)** to inspect and sign off before advancing!

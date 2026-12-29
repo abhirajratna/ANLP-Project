@@ -310,11 +310,14 @@ def evaluate_gate(gate: str, run_tests: bool = False) -> dict:
             ),
         })
         if gate == "G5":
-            reviews = list((ROOT / "runs" / "reviews").glob("*.md")) if (ROOT / "runs" / "reviews").exists() else []
+            reviews = []
+            for rdir in (ROOT / "runs" / "reviews", ROOT / "artifacts" / "reviews"):
+                if rdir.exists():
+                    reviews.extend(rdir.glob("*.md"))
             checks.append({
                 "ok": len(reviews) >= 3,
                 "name": "adversarial_mock_reviews",
-                "detail": f"found {len(reviews)} review file(s) in runs/reviews/ (need >= 3 Gemini/Claude reviews)",
+                "detail": f"found {len(reviews)} review file(s) in runs/reviews/ or artifacts/reviews/ (need >= 3 Gemini/Claude reviews)",
             })
 
     overall = all(c["ok"] for c in checks)

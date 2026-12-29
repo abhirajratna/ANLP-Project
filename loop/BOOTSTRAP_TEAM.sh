@@ -61,12 +61,16 @@ python3 tools/gate_check.py status
 cat <<EOF
 
 ================================================================================
-READY! Start your autonomous Claude Code loop:
+READY! Start your autonomous tiered Claude + Gemini loop:
   1. Open terminal in: $ROOT
-  2. Run: claude
+  2. Start main Claude on Sonnet (saves Pro quota; Opus subagents & Gemini handle heavy thinking!):
+       claude --model sonnet
   3. Paste the "${MEMBER^^}" kickoff prompt from: loop/PROMPTS_4_CLAUDES.md
-  4. For unattended continuous execution after initial planning, run inside Claude:
+  4. Gemini Pro is automatically wired into `.claude/settings.json` (Stop hook) + `/loop-step`
+     to verify every task Claude finishes and suggest improvements automatically!
+  5. For unattended continuous execution after initial branch setup, run inside Claude:
        /loop 20m /loop-step
-  5. At every Gate milestone (G0..G5), run /gate-packet and have Antigravity sign off!
+  6. At every Gate milestone (G0..G5) or hard architectural fork, run /gate-packet and
+     have Antigravity (Gemini Carbon) review & sign off!
 ================================================================================
 EOF

@@ -104,13 +104,15 @@ We are upgrading the Oct-31 course report into a self-contained A* venue submiss
 2. **Every paper number is a macro:** Generated from committed JSON artifacts with
    `c3/provenance.py` stamps. Zero hand-typed numbers; zero `"in the code archive"` table omissions
    (put full tables in the Appendix).
-3. **Use your subagents (`.claude/agents/`):** Delegate heavy exploration, test runs,
-   fit-half experiments (`c3-policy-lab`, `experiment-runner`), statistical audits
-   (`stat-verifier`), paper edits (`paper-writer`), bus sync (`bus-coordinator`), and
-   adversarial cross-model critique (`gemini-reviewer` via `tools/gemini_consult.py`) to subagents
-   so your main context stays sharp.
-4. **Slash commands & loop cadence:**
-   - `/loop-step` (or `/loop 20m /loop-step`): execute one full inbox -> claim -> subagent work -> test -> PR -> bus update cycle.
+3. **Strict Model Tiering (Do Not Burn Opus on Menial Work!):**
+   - Run your main Claude Code loop on **Sonnet** (`claude --model sonnet` or `/model sonnet`) for orchestration, file edits, git/bus ops, and routine code!
+   - **Menial / Execution Subagents (`model: sonnet`):** `code-implementer` (routine Python, CLI plumbing, unit tests), `experiment-runner` (Ada SLURM & GPU jobs), `paper-writer` (LaTeX macros, tables, `tectonic`), `bus-coordinator` (`coord.py`), `gemini-reviewer` (thin wrapper calling Gemini).
+   - **Heavy-Thinking Subagents (`model: opus` + Gemini Pro / Carbon):** `c3-policy-lab` (C3++ algorithmic design & failure analysis), `stat-verifier` (proofs, two-stage bootstraps, holdout leakage), `tools/gemini_consult.py` (Gemini Pro deep planning & verification), and **Antigravity (Gemini Carbon)** at every hard design decision & gate (`G0`..`G5`).
+4. **Closed-Loop Gemini Verification & Proactive Suggestions (Automatic After Every Task):**
+   - `.claude/settings.json` runs a **`Stop` hook** (`tools/gemini_consult.py --stop-hook`) whenever files change, AND `/loop-step` runs `python3 tools/gemini_consult.py --auto-diff` after every task.
+   - Gemini automatically verifies Claude's diff (`VERDICT: PASS | NEEDS_FIX`) AND proposes 1–3 proactive next improvements (`PROACTIVE SUGGESTIONS`). Never ignore a `NEEDS_FIX` verdict.
+5. **Slash commands & loop cadence:**
+   - `/loop-step` (or `/loop 20m /loop-step`): execute one full inbox -> claim -> tiered subagent work -> auto-Gemini verify & suggest -> PR -> bus update cycle.
    - `/sync-team`: inspect board, claims, and cross-workstream blockers.
-   - `/gemini-critique`: get an adversarial Gemini Pro review written to `runs/reviews/`.
-   - `/gate-packet`: run `python3 tools/gate_check.py packet <G0..G5> --run-pytest` and stop for **Antigravity sign-off** at every gate milestone (`G0`..`G5`).
+   - `/gemini-critique`: run targeted deep Gemini Pro consultation (`reviewer`, `math`, `c3-lab`, `prose`).
+   - `/gate-packet`: run `python3 tools/gate_check.py packet <G0..G5> --run-pytest` and stop for **Antigravity (Gemini Carbon) sign-off** at every gate milestone (`G0`..`G5`).

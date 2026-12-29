@@ -4,14 +4,19 @@ First, once `abhiraj/publish-v2-loop` is merged into `main`, each partner pulls 
 ```bash
 git pull origin main
 bash loop/BOOTSTRAP_TEAM.sh <abhiraj|ayush|ojas|parth>
-claude
+claude --model sonnet
 ```
 
-Inside Claude Code, paste your role's **Kickoff Prompt** below. Each Claude automatically loads:
-- **6 Subagents (`.claude/agents/`):** `c3-policy-lab`, `stat-verifier`, `experiment-runner`, `gemini-reviewer`, `paper-writer`, `bus-coordinator`
-- **4 Slash Commands (`.claude/commands/`):** `/loop-step`, `/gate-packet`, `/sync-team`, `/gemini-critique`
-- **Git-backed Inter-Claude Message Bus:** `tools/coord.py` (auto-synced by `.claude/settings.json` hooks every 3 minutes and at session start)
-- **Deterministic Gate & Holdout Verifier:** `tools/gate_check.py`
+### Smart Model Tiering + Automatic Closed-Loop Gemini Verification
+1. **Main Session & Menial Tasks on `Sonnet` (`claude --model sonnet`):**
+   - Prevents burning Claude Pro 5-hour rate limits on routine coding, test writing, git/bus ops, SLURM job submission, and LaTeX macro wiring.
+   - Subagents pinned to **`model: sonnet`**: `code-implementer` (routine Python & unit tests), `experiment-runner` (Ada SLURM & GPU runs), `paper-writer` (LaTeX tables/macros/`tectonic`), `bus-coordinator` (`coord.py`), `gemini-reviewer` (CLI bridge).
+2. **Heavy Thinking, Math, Planning & Diagnosis on `Opus` + `Gemini Pro / Carbon`:**
+   - Subagents pinned to **`model: opus`**: `c3-policy-lab` (C3++ algorithmic architecture & failure analysis) and `stat-verifier` (proofs, two-stage bootstraps, leakage verification).
+   - Switch interactively with `/model opus` only when doing major cross-section synthesis, and bring hard architectural/research forks to **Antigravity (Gemini Carbon)**.
+3. **Gemini Automatically Verifies & Suggests After EVERY Task:**
+   - `.claude/settings.json` has an active **`Stop` hook** (`tools/gemini_consult.py --stop-hook`) AND `/loop-step` runs `python3 tools/gemini_consult.py --auto-diff` after every task.
+   - Every time Claude modifies code/LaTeX, Gemini automatically audits the diff (`VERDICT: PASS | NEEDS_FIX`) and generates `PROACTIVE SUGGESTIONS` on its own, feeding them straight back into Claude before any PR is opened!
 
 After your first turn finishes setting up your feature branch, you can keep your Claude running autonomously with:
 ```text

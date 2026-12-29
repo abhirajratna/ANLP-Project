@@ -75,16 +75,29 @@ def test_gemini_consult_emit_bundle(tmp_path):
     assert "CLAUDE.md" in txt
 
 
+def test_stop_hook_ignores_recursive_active_flag():
+    proc = subprocess.run(
+        [sys.executable, str(ROOT / "tools" / "gemini_consult.py"), "--stop-hook"],
+        input=json.dumps({"stop_hook_active": True}),
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert proc.stdout.strip() == ""
+
+
 def test_claude_subagents_and_commands_present():
     agents_dir = ROOT / ".claude" / "agents"
     cmds_dir = ROOT / ".claude" / "commands"
     expected_agents = {
-        "c3-policy-lab.md",
-        "stat-verifier.md",
-        "experiment-runner.md",
-        "gemini-reviewer.md",
-        "paper-writer.md",
-        "bus-coordinator.md",
+        "code-implementer.md": "model: sonnet",
+        "c3-policy-lab.md": "model: opus",
+        "stat-verifier.md": "model: opus",
+        "experiment-runner.md": "model: sonnet",
+        "gemini-reviewer.md": "model: sonnet",
+        "paper-writer.md": "model: sonnet",
+        "bus-coordinator.md": "model: sonnet",
     }
     expected_cmds = {
         "loop-step.md",
@@ -92,5 +105,11 @@ def test_claude_subagents_and_commands_present():
         "sync-team.md",
         "gemini-critique.md",
     }
-    assert expected_agents.issubset({p.name for p in agents_dir.glob("*.md")})
+    present_agents = {p.name: p.read_text(encoding="utf-8") for p in agents_dir.glob("*.md")}
+    assert set(expected_agents).issubset(present_agents)
+    for fname, model_tag in expected_agents.items():
+        assert model_tag in present_agents[fname], f"{fname} missing {model_tag}"
     assert expected_cmds.issubset({p.name for p in cmds_dir.glob("*.md")})
+
+    settings = json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
+    assert "Stop" in settings["hooks"]
