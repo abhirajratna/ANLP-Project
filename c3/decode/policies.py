@@ -64,6 +64,8 @@ class StepContext:
     gen_start: int = 0                    # first position of the generated region
     kl_history: dict = field(default_factory=dict)   # position -> recent KLs, newest last
     state: dict | None = None             # decode-time field features (policies with needs_state)
+    block: int = 0                        # index of the active block (0 when undivided)
+    block_step: int = 0                   # steps taken so far inside the active block
 
 
 def _stable_order(key: np.ndarray) -> np.ndarray:
@@ -137,6 +139,81 @@ class KLASS:
             order = np.concatenate([by_conf[stable[by_conf]], by_conf[~stable[by_conf]]])
             return order, int(stable.sum())
         return by_conf, min(self.fallback, by_conf.size)
+
+
+_OSDT_STATS = {"mean": None, "q1": 0.25, "q2": 0.5, "median": 0.5, "q3": 0.75}
+
+
+def osdt_schedule(profile, mode: str = "block", mu: str = "q1") -> dict:
+    """OSDT's one-shot ``Calibrate``: a threshold per block, or per step within a block.
+
+    ``profile`` is what the single profiling generation recorded: an iterable of
+    ``(block, block_step, conf)``, ``conf`` being the eligible positions' confidences at
+    that step.  Returns ``{block: tau}`` for ``mode="block"`` and ``{block: [tau, ...]}``,
+    indexed by step within the block, for ``mode="step_block"``.
+
+    The paper names mean, q1, q2 (median) and q3 as the statistic but gives no formula,
+    so we take it over the group's pooled confidences with numpy's linear quantiles.  Its
+    fifth option, "min-whisker", is undefined there and is not implemented.
+    """
+    if mu not in _OSDT_STATS:
+        raise ValueError(f"unknown OSDT statistic {mu!r}; use one of {sorted(_OSDT_STATS)}")
+    q = _OSDT_STATS[mu]
+
+    def stat(vals):
+        a = np.concatenate([np.asarray(v, dtype=np.float64).ravel() for v in vals])
+        return float(a.mean()) if q is None else float(np.quantile(a, q))
+
+    groups: dict = {}
+    for block, block_step, conf in profile:
+        key = int(block) if mode == "block" else (int(block), int(block_step))
+        groups.setdefault(key, []).append(conf)
+    if mode == "block":
+        return {b: stat(v) for b, v in groups.items()}
+    if mode != "step_block":
+        raise ValueError(f"unknown OSDT mode {mode!r}; use 'block' or 'step_block'")
+    out: dict = {}
+    for (b, s), v in sorted(groups.items()):
+        out.setdefault(b, {})[s] = stat(v)
+    return {b: [d[s] for s in sorted(d)] for b, d in out.items()}
+
+
+@dataclass
+class OSDT:
+    """One-shot dynamic thresholding (Shen and Ro, arXiv:2511.02077, Algorithm 1).
+
+    One profiling generation gives a threshold per block or per step within a block
+    (``osdt_schedule``); every later prompt of the same task reuses it.  At decode time
+    the stored threshold is capped and relaxed,
+
+        tau_eff = min(tau, kappa) * (1 - eps)
+
+    and every eligible position with ``conf > tau_eff`` is committed -- strict, as in the
+    paper -- or the single most confident one when none clears it.
+
+    Choices the paper leaves open: past the end of a step-block table we hold its last
+    value, and a block with no entry falls back to ``tau``.  Its GSM8K configuration is
+    mode="block", mu="q1", kappa=0.75, eps=0.20.
+    """
+
+    schedule: dict | None = None     # block -> tau, or block -> [tau indexed by block_step]
+    tau: float = 0.9                 # used for a block the profile never saw
+    kappa: float = 0.75
+    eps: float = 0.2
+    name: str = "osdt"
+
+    def tau_eff(self, ctx) -> float:
+        entry = None if self.schedule is None else self.schedule.get(int(getattr(ctx, "block", 0)))
+        if isinstance(entry, (list, tuple, np.ndarray)):
+            entry = (entry[min(int(getattr(ctx, "block_step", 0)), len(entry) - 1)]
+                     if len(entry) else None)
+        tau = self.tau if entry is None else float(entry)
+        return min(tau, self.kappa) * (1.0 - self.eps)
+
+    def select(self, stats, ctx):
+        conf = np.asarray(stats["conf"], dtype=np.float64)
+        order = _stable_order(stats["ell"])
+        return order, max(1, int(np.sum(conf > self.tau_eff(ctx))))
 
 
 @dataclass
@@ -218,8 +295,8 @@ class C3a:
 
 
 POLICIES = {"topk_conf": TopKConfidence, "margin": Margin, "threshold": Threshold,
-            "entropy_bounded": EntropyBounded, "klass": KLASS, "pc_sampler": PCSampler,
-            "c3a": C3a}
+            "entropy_bounded": EntropyBounded, "klass": KLASS, "osdt": OSDT,
+            "pc_sampler": PCSampler, "c3a": C3a}
 CALIBRATED = ("c3a",)
 
 

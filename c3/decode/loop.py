@@ -94,6 +94,7 @@ def decode(model, x_init, policy, block_length: int | None = None, max_steps: in
     region_size = int(region.sum())
     prev_logp: dict[int, object] = {}
     kl_history: dict[int, list] = {}
+    block_steps: dict[int, int] = {}      # block -> steps already taken in it (OSDT's schedule)
     res = DecodeResult(tokens=x)
     cap = max_steps if max_steps is not None else int(region.sum()) + 1
 
@@ -147,8 +148,10 @@ def decode(model, x_init, policy, block_length: int | None = None, max_steps: in
                     prev_logp[pos] = logp[j].clone()
         res.n_forward += 1
 
+        block_step = block_steps.get(b, 0)
         ctx = StepContext(step=step, positions=positions, gen_start=gen_start,
-                          kl_history=kl_history, state=state)
+                          kl_history=kl_history, state=state, block=b, block_step=block_step)
+        block_steps[b] = block_step + 1
         order, n_commit = policy.select(stats, ctx)
         n_commit = max(1, min(int(n_commit), positions.size))
         chosen = np.asarray(order[:n_commit], dtype=np.int64)
