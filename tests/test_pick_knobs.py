@@ -187,7 +187,8 @@ def path_nfes(klass_top):
     nfes = [128, 96, 64, 48, 32, 24, 16, 12, 8]
     return {"threshold": nfes[:8], "entropy_bounded": nfes, "c3a": nfes[:8],
             "klass": nfes[:5] + [klass_top],
-            "osdt": [128, 32]}            # optional: 2 and 8 tokens/step, bracketing the targets
+            "osdt": [128, 32],            # optional: 2 and 8 tokens/step, bracketing the targets
+            "c3b": [128, 32]}             # likewise, with beta rather than a cap
 
 
 def make_run(root, name, task, configs, scale=1.0, klass_top=24, half="fit",
@@ -358,3 +359,53 @@ def test_grid_loads_through_run_t12_and_keys_agree(tmp_path):
     assert set(grid["speed_of_config"]) == {run_t12.config_key(c) for c in loaded}
     # the calibration grid itself loads too, and is what --half fit runs
     assert len(run_t12.load_configs(CAL)) == 32
+
+
+# --- c3b: the step-risk budget ---------------------------------------------------
+# C3b's knob is beta, the budget a step may spend: sum over the committed prefix of
+# (1 - pi_hat).  Larger beta commits more per step, so unlike tau it runs the same way
+# as speed.  It is a positive scale, not a probability, so it is swept in log(beta).
+
+C3B_CAL = [{"policy": "c3b", "beta": 0.05}, {"policy": "c3b", "beta": 2.0}]
+
+
+def test_c3b_beta_increases_with_speed_and_is_geometric():
+    pts = [(2.0, {"policy": "c3b", "beta": 0.05}), (8.0, {"policy": "c3b", "beta": 3.2})]
+    picks = [pk.pick_for_target("c3b", pts, t)[0]["beta"] for t in (2.0, 4.0, 8.0)]
+    assert picks == sorted(picks)
+    assert picks[0] == pytest.approx(0.05, rel=0.05) and picks[-1] == pytest.approx(3.2, rel=0.05)
+    assert picks[1] == pytest.approx(math.sqrt(0.05 * 3.2), rel=0.05)   # log(beta), not beta
+
+
+def test_a_non_positive_beta_is_refused_rather_than_swept():
+    """log(0) is -inf and a negative budget has no meaning; C3b itself rejects beta <= 0."""
+    for bad in (0.0, -0.5):
+        with pytest.raises(ValueError, match="beta"):
+            pk._coords("c3b", {"policy": "c3b", "beta": bad})
+
+
+def test_a_run_without_c3b_still_produces_the_prereg_seven(tmp_path):
+    """c3b is optional, exactly as osdt is: a frozen prereg grid must not be obliged to
+    carry it."""
+    g = make_run(tmp_path, "cal-gsm8k", "gsm8k", cal_configs())
+    grid = pk.pick_runs([g])["gsm8k"]
+    assert not [c for c in grid["configs"] if c["policy"] == "c3b"]
+    assert len(grid["configs"]) == 21
+
+
+def test_c3b_is_picked_when_a_run_calibrated_it(tmp_path):
+    g = make_run(tmp_path, "cal-gsm8k", "gsm8k", cal_configs() + C3B_CAL)
+    grid = pk.pick_runs([g])["gsm8k"]
+    picked = [c for c in grid["configs"] if c["policy"] == "c3b"]
+    assert len(picked) == 3
+    assert all(set(c) == {"policy", "beta"} for c in picked)
+    assert [c["beta"] for c in picked] == sorted(c["beta"] for c in picked)
+    assert len(grid["configs"]) == 24
+
+
+def test_c3b_and_osdt_can_both_be_picked_in_one_run(tmp_path):
+    g = make_run(tmp_path, "cal-gsm8k", "gsm8k", cal_configs() + OSDT_CAL + C3B_CAL)
+    grid = pk.pick_runs([g])["gsm8k"]
+    assert len(grid["configs"]) == 27
+    for p in ("osdt", "c3b"):
+        assert len([c for c in grid["configs"] if c["policy"] == p]) == 3
