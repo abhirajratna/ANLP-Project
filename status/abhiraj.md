@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2026-12-30T08:11:33Z
-branch: abhiraj/c1-confound-2x2
+updated: 2026-12-30T08:30:25Z
+branch: abhiraj/c1-paper-corrected
 ---
-C1: all sensitivity, mask-rate and instruct whole-curse runs in; paper draft waits on 6 base/time-split curse runs and a simulation; 2x2: 1 of 3 new cells done; PRs 85-87 need a review
+c1: tail-knot sensitivity of the winner's curse on Ada (deviation 24), paper text of C1 under revision; 3rd 2x2 trace running
