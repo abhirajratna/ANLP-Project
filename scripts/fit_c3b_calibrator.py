@@ -144,13 +144,21 @@ def active_block_mask(df, block_length: int) -> np.ndarray:
     the fit-half gain rests on them.
     """
     position = df["position"].to_numpy(np.int64)
-    b = (position - df["span_start"].to_numpy(np.int64)) // max(int(block_length), 1)
+    span_start = df["span_start"].to_numpy(np.int64)
+    b = (position - span_start) // max(int(block_length), 1)
     state = df["state_id"].to_numpy(np.int64)
     order = np.argsort(state, kind="stable")
     lowest = np.empty(b.size, np.int64)
-    s_s, b_s = state[order], b[order]
+    s_s, b_s, ss_s = state[order], b[order], span_start[order]
     cuts = np.flatnonzero(np.r_[True, s_s[1:] != s_s[:-1], True])
     for lo, hi in zip(cuts[:-1], cuts[1:]):
+        # The grouping is by state_id alone, so a state_id reused by two documents --
+        # which concatenating two trace files could produce -- would silently merge two
+        # canvases and pick the lower of their block indices.  Both traces here keep
+        # state_id unique per document; refuse rather than assume it.
+        if ss_s[lo] != ss_s[hi - 1] or (ss_s[lo:hi] != ss_s[lo]).any():
+            raise SystemExit(f"state {int(s_s[lo])} carries more than one span_start; "
+                             f"state_id must identify one document's state")
         lowest[order[lo:hi]] = b_s[lo:hi].min()
     return b == lowest
 

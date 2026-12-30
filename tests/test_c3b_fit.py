@@ -366,3 +366,16 @@ def test_the_distance_is_measured_before_the_rows_are_dropped(tmp_path):
         if got is not None:
             assert got == pytest.approx(float(v)), (
                 "a surviving row's distance changed when the others were dropped")
+
+
+def test_a_state_id_shared_by_two_documents_is_refused():
+    """Grouping is by state_id alone, so two documents sharing one -- which
+    concatenating trace files could produce -- would merge two canvases and take the
+    lower of their block indices."""
+    import pandas as pd
+
+    mod = _fit_mod()
+    df = pd.DataFrame({"state_id": [4, 4], "position": [3, 70],
+                       "span_start": [0, 64]})      # one id, two spans
+    with pytest.raises(SystemExit, match="more than one span_start"):
+        mod.active_block_mask(df, 32)
