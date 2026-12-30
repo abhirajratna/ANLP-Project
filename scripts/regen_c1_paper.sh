@@ -26,4 +26,4 @@ done
     --fine artifacts/c1/c1_factorial_llada_fp16_finebands_v1.json \
     --two-stage artifacts/c1/two_stage_error_llada_fp16_v1.json
 # E1 by mask rate (deviations 22 and 27)
-"$PY" scripts/c1_mask_rate_outputs.py --results artifacts/c1/mask_rate
+"$PY" scripts/c1_mask_rate_outputs.py --results artifacts/c1/mask_rate --shares artifacts/c1/mask_rate_share

@@ -22,7 +22,7 @@ def run(res, tmp_path):
 
 def test_table_and_macros(tmp_path):
     tex, mac = run(RES, tmp_path)
-    assert all(n.isalpha() for n in mac) and len(mac) == 14
+    assert all(n.isalpha() for n in mac) and len(mac) == 16
     assert tex.count("dec. $k{=}4$") == len(O.ARMS) == 10
     top = [json.loads((RES / f"{a}_report.json").read_text())["by_mask_kind"]["decoder:topk_conf:k4"][-1]["E1"]["value"]
            for a in ("LladaInstructGsm", "LladaInstructMbpp", "DreamInstructGsm", "DreamInstructMbpp")]
@@ -31,6 +31,8 @@ def test_table_and_macros(tmp_path):
     assert float(mac["COneRateInstructTopMin"]) > 3 * float(mac["COneRateInstructBelowMax"])
     assert float(mac["COneRateInstructTopFitMin"]) > 3 * float(mac["COneRateInstructBelowFitMax"])
     assert float(mac["COneRateBaseMin"]) > 0
+    assert (mac["COneRateInstructTopShareMin"], mac["COneRateInstructTopShareMax"]) == ("90", "156")
+    assert (mac["COneRateInstructTopShareFitMin"], mac["COneRateInstructTopShareFitMax"]) == ("88", "126")
 
 
 def test_a_file_of_another_half_is_refused(tmp_path):

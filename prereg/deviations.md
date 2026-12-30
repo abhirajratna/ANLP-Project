@@ -413,7 +413,12 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       - interaction -0.044 [-0.058, -0.030], -0.029 [-0.042, -0.015]: kept by the rule, but it is +0.041
         [0.011, 0.071] above 0.9, and the appendix says so;
       - tuning on GSM8K and the text main effect change sign and hold 0 with both; they were not stated.
-      In uniform states only tuning on FineWeb-Edu changes (-0.012 [-0.015, -0.010], 0.000 [-0.005, 0.004]).
+      In uniform states only tuning on FineWeb-Edu changes (-0.012 [-0.015, -0.010], 0.000 [-0.004, 0.004]).
     - **The first-steps statement holds on the tasks only.** On FineWeb-Edu LLaDA-8B-Instruct's E1 is
       +0.030, +0.035, +0.032 and +0.074 from the lowest band to the highest. The abstract, the introduction and
       section 4 are worded accordingly.
+    - **Added after an internal audit of the above:** what the band above 0.9 adds to the E1 of all states
+      (`scripts/c1_mask_rate_share.py`, `artifacts/c1/mask_rate_share`; the bands' contributions sum to E1).
+      Report halves of the instruct arms: 156% [124, 212] LLaDA GSM8K, 94% [87, 101] LLaDA MBPP, 90% [83, 98] Dream
+      GSM8K, 101% [95, 108] Dream MBPP; fit halves 126%, 94%, 88%, 99%. The statements on the instruct models are for
+      the arms' chat prompts: with the few-shot prompt LLaDA-8B-Instruct's curse on GSM8K is not detected.
