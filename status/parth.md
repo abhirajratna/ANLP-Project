@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2026-12-30T19:03:36Z
-branch: parth/g0-baselines-fix
+updated: 2026-12-30T19:20:37Z
+branch: parth/g1-c3-plusplus
 ---
-parth: HOLDING at G0 for Antigravity sign-off (packet e7f30df, PR #89). No G1 work started. Analysed the -n auto flake for abhiraj; could not reproduce.
+parth G1 STARTED (Antigravity approved G0): branch parth/g1-c3-plusplus; first piece = block-local state features (C3a-Block), fit half only
