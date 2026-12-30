@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import c1_paper_outputs as P  # noqa: E402
 
 NEWCOMMAND = re.compile(r"^\\newcommand\{\\([^}]*)\}\{(.*)\}$")
-TABLES = ("c1_main", "c1_timesplit", "c1_e2_frozen", "c1_main_col", "c1_beta", "c1_gamma", "c1_shared", "c1_sensitivity", "c1_e3",
+TABLES = ("c1_main", "c1_timesplit", "c1_e2_frozen", "c1_main_col", "c1_beta", "c1_gamma", "c1_shared", "c1_sensitivity", "c1_curse", "c1_e3",
           "c1_t8",
           "c1_t8_precision")
 
@@ -308,34 +308,75 @@ def test_native_macros_per_level_with_doc_counts():
 
 
 def test_split_ranges_follow_their_rules():
-    def cell(e2, claimed, third, lo, add=0.004):
+    def cell(e2, claimed, third, lo, add=0.004, own=0.05):
         est = lambda v, l: {"value": v, "ci": [l, v + 0.01], "declared": True}  # noqa: E731
         return ({"field_contrast": est(e2, e2 - 0.01), "icc_residuals": {"icc": abs(third) + 0.001},
-                 "contrasts_two_stage": {"residual": est(third, lo)}},
+                 "field_contrast_frozen": est(e2, e2 - 0.01), "contrast": est(0.1, 0.05),
+                 "decomposition_frozen": [{"m": 1, "delta_own": 0.01}, {"m": 32, "delta_own": 0.05}],
+                 "contrasts_two_stage": {"residual": est(third, lo), "delta_own": est(own, 0.0)}},
                 {"field_contrast": {"claimed": claimed}}, {"field_contrast": est(add, add - 0.001)})
     dec = P.PRIMARY_MASKS[1]
     table = {(l, k): cell(0.001, True, 0.0, -0.01) for l in P.MAIN_ARMS for k in P.PRIMARY_MASKS}
     table["Mdlm", dec] = cell(-0.002, True, 0.0, -0.01)
-    table["LladaInstructGsm", dec] = cell(0.016, True, 0.004, -0.008)
+    table["LladaInstructGsm", dec] = cell(0.016, True, 0.004, -0.008, own=0.02)
+    table["DreamBase", dec] = cell(0.00242, True, 0.0, -0.01, own=0.12)
     table["LladaInstructMbpp", dec] = cell(0.008, False, 0.077, 0.047)       # not claimed: not in the range
     table["DreamInstructMbpp", "uniform"] = cell(0.104, True, 0.085, 0.05, add=0.037)
 
     class R:
         _holm = {k: v[1] for k, v in table.items()}
+        tail = {}
         def kind(self, l, k, v=None):
             return table[l, k][2 if v == "additive" else 0]
     m = P.Macros()
     P.split_range_macros(R(), m)
     got = dict(NEWCOMMAND.match(x).groups() for x in m.lines if x.startswith("\\newcommand"))
-    assert got["COneETwoBaseAbsMax"] == "0.002" and got["COneETwoInstructClaimed"] == "7"
+    assert got["COneETwoBaseAbsMax"] == "0.003" and got["COneETwoInstructClaimed"] == "7"
     assert (got["COneETwoInstructMin"], got["COneETwoInstructMax"]) == ("0.001", "0.104")
     assert (got["COneETwoInstructAdditiveMin"], got["COneETwoInstructAdditiveMax"]) == ("0.004", "0.037")
     assert (got["COneThirdInstructAbove"], got["COneThirdOverETwo"], got["COneThirdInstructMax"]) == ("2", "1", "0.085")
     assert got["COneICCInstructMax"] == "0.086" and got["COneICCBaseMax"] == "0.001"
+    # E1 = 0.1 everywhere, frozen own = 0.04, so the frozen curse is 0.06 and the corrected 0.05 or 0.08.
+    assert (got["COneOwnShareInstructMin"], got["COneOwnShareInstructMax"]) == ("20", "50")
+    assert got["COneOwnShareDreamBaseDecTopkConfKFour"] == "120"
+    assert (got["COneCurseFrozenMin"], got["COneCurseFrozenHigher"]) == ("0.060", "3")
+    assert got["COneETwoFrozenDeclared"] == "all 14"
+    assert "COneOwnShareTailBaseMin" not in got                               # no tail runs yet
+    R.tail = {k: {"delta_own": {"value": 0.04 if k[0] == "DreamBase" else 0.06},
+                  "curse": {"value": 0.05, "ci": [-0.01 if k[0] == "LladaInstructGsm" else 0.01, 0.1]}} for k in table}
+    m = P.Macros()
+    P.split_range_macros(R(), m)
+    got = dict(NEWCOMMAND.match(x).groups() for x in m.lines if x.startswith("\\newcommand"))
+    assert (got["COneOwnShareTailBaseMin"], got["COneOwnShareTailBaseMax"]) == ("40", "60")
+    assert got["COneCurseTailInstructAbove"] == "3" and got["COneCurseTailMdlmDecTopkConfKFourLo"] == "0.010"
     del table["Mdlm", dec][0]["contrasts_two_stage"]                          # an arm without the rerun
     m = P.Macros()
     P.split_range_macros(R(), m)
     assert not m.lines
+
+
+def test_tail_knot_runs_are_checked_and_shown_beside_the_main_ones(results, tmp_path):
+    d = tmp_path / "tail" / "LladaBase_tail"
+    d.mkdir(parents=True)
+    res = json.loads((results / "c1" / "LladaBase" / "results.json").read_text())
+    res["config"]["own_form"] = "spline_tail"
+    for k in P.PRIMARY_MASKS:
+        res["by_mask_kind"][k]["contrasts_two_stage"] = {
+            "delta_own": {"value": 0.0123, "ci": [0.01, 0.02]}, "curse": {"value": 0.0456, "ci": [0.04, 0.05]}}
+    (d / "results.json").write_text(json.dumps(res))
+    out = run(results, tmp_path, "--no-figures", "--tail", str(d.parent))
+    first = rows(table(out, "c1_curse"))[0]
+    assert "0.012" in first[5] and "0.046" in first[6] and first[3] == P.DASH
+    for path, value, msg in ((("config", "own_form"), "spline", "not a tail-knot run"),
+                             (("by_mask_kind", "uniform", "contrast", "value"), 9.0, "E1 differs")):
+        bad = json.loads(json.dumps(res))
+        node = bad
+        for key in path[:-1]:
+            node = node[key]
+        node[path[-1]] = value
+        (d / "results.json").write_text(json.dumps(bad))
+        with pytest.raises(SystemExit, match=msg):
+            run(results, tmp_path, "--no-figures", "--tail", str(d.parent))
 
 
 def test_independent_estimator_distance(tmp_path):

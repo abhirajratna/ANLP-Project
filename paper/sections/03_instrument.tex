@@ -104,7 +104,7 @@ $\hat\pi(\ell)$ is the same model without the features, so the two differ by con
 Documents and their states weigh equally (pool weights, Appendix~\ref{sec:c1-app}).
 This is a post hoc correction: the pre-registered $\hat\pi(\ell)$ was isotonic, both were fitted on
 every state, and the bootstrap held them fixed. That estimator reads high in simulation
-(\S\ref{sec:validation}), and we replaced it after its report-half results were known; Table~\ref{tab:c1-frozen} gives both.
+(\S\ref{sec:validation}), and we replaced it after its report-half results, and a first corrected run of the instruct arms, had been seen; Table~\ref{tab:c1-frozen} gives both.
 
 \paragraph{E1, E2 and the native gap.}
 E1 is $\Delta(m)$ \eqref{eq:gap}, with primary contrast $\Delta(\VivaPoolMax)-\Delta(1)$,
@@ -166,7 +166,10 @@ fixed effects strongly negative only in the third. Three findings shape \S\ref{s
 documents, E2 is unbiased where the truth is zero (its interval covers 0 in
 \ETwoSimCoverageCorrectedCalibrated{}\% and \ETwoSimCoverageCorrectedUniform{}\%), but reads high by
 \ETwoSimBiasCorrectedContext{} on a truth of \ETwoSimTruthContext{} where context matters
-(\ETwoSimCoverageCorrectedContext{}\% coverage); the pre-registered estimator covered the truth in
+(\ETwoSimCoverageCorrectedContext{}\% coverage). E2 plus Third is unbiased in the first two worlds and off by
+\ETwoSimBiasCurseContext{} in that one (\ETwoSimCoverageCurseContext{}\%): it reads low, because $\hat\pi(\ell)$ is linear in log-odds above its last knot, the 95th percentile, where
+most winners of large pools lie. Three more knots up there cut the bias to
+\ETwoSimBiasCurseTailContext{} (\ETwoSimCoverageCurseTailContext{}\%); we use them as a check (Appendix~\ref{sec:c1-app-robust}). The pre-registered estimator of E2 covered the truth in
 \ETwoSimCoverageFrozenCalibrated{}\%, \ETwoSimCoverageFrozenUniform{}\% and
 \ETwoSimCoverageFrozenContext{}\%. Second, fixed effects do not fully clean $\beta_z$ in the third
 world. Third, shared errors give a \emph{negative} field

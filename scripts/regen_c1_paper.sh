@@ -3,7 +3,8 @@
 #
 #   bash scripts/regen_c1_paper.sh [scratch dir]      # default runs/c1_merged (git-ignored)
 #
-# published results + corrected rerun + whole-curse rerun -> merged root -> Holm summary -> paper/.
+# published results + corrected rerun + whole-curse rerun -> merged root -> Holm summary
+#   (+ the tail-knot runs of deviation 24, a sensitivity check beside them) -> paper/.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT="${1:-runs/c1_merged}"
@@ -17,4 +18,4 @@ for a in LladaBase DreamBase LladaInstructGsm LladaInstructMbpp DreamInstructGsm
 done
 "$PY" scripts/summarize_c1.py --results "${inputs[@]}" --primary-arms uniform decoder:topk_conf:k4 \
     --out "$OUT/c1/summary"
-"$PY" scripts/c1_paper_outputs.py --results "$OUT"
+"$PY" scripts/c1_paper_outputs.py --results "$OUT" --tail artifacts/c1/corrected_tail/corrected

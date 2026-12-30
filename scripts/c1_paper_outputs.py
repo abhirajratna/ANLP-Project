@@ -33,6 +33,8 @@ and writes, under ``--out-tables`` (default paper/tables/c1) and ``--out-figures
                        ICC of the residuals a - pi(l,s)
   c1_sensitivity.tex   E1 / E2 under 5, 9, 13 knots, without contaminated documents, and E2 with
                        the additive context calibrator
+  c1_curse.tex         Own and the whole winner's curse (E2 + Third) with 9 knots and, from ``--tail``,
+                       with three more in the upper tail (deviations 23 and 24); the seven Holm arms
   c1_e3.tex            E3, type effect at equal confidence, matched-uniform and grid references
   c1_t8.tex            T8, E1 and E2 without / with position, token type, temperature controls
   c1_t8_precision.tex  T8 precision (fp16 vs 4-bit), when the run exists
@@ -166,9 +168,27 @@ class Results:
         self.precision = self._get("t8/LladaBasePrecision/ablation.json")
         self.t8_labels = [l for l in KNOWN if self.t8.get(l)]
         self.e3_labels = [l for l in KNOWN if self.e3.get(l)]
+        self.tail = {}                           # (label, mask) -> {"delta_own", "curse"}
         self._holm = {}
         for row in (self.summary or {}).get("rows", []):
             self._holm[(row["model"], row["arm"])] = row
+
+    def load_tail(self, root: Path) -> None:
+        """Own and the whole curse of the tail-knot run (deviation 24), and nothing else of it: its
+        E2 is not to be read.  E1 takes no calibrator, so it must be the main run's."""
+        for label in MAIN_ARMS:
+            p = Path(root) / f"{label}_tail" / "results.json"
+            res = _read(p) if p.exists() else None
+            if not res:
+                continue
+            if res["config"]["own_form"] != "spline_tail":
+                raise SystemExit(f"{p}: not a tail-knot run")
+            self.sources[f"tail/{label}"] = p
+            for mask in PRIMARY_MASKS:
+                new, old = res["by_mask_kind"][mask], self.kind(label, mask)
+                if old and abs(new["contrast"]["value"] - old["contrast"]["value"]) > 1e-9:
+                    raise SystemExit(f"{p} {mask}: E1 differs from the main run")
+                self.tail[label, mask] = {k: new["contrasts_two_stage"][k] for k in ("delta_own", "curse")}
 
     def _get(self, rel: str):
         p = self.root / rel
@@ -488,6 +508,19 @@ def sensitivity_table(R: Results) -> str:
         "% Markers: dagger = declared.\n")
 
 
+def curse_table(R: Results) -> str:
+    """Deviations 23 and 24, side by side whatever they show."""
+    def cells(label, mask):
+        r = R.kind(label, mask) or {}
+        two, tail = r.get("contrasts_two_stage") or {}, R.tail.get((label, mask)) or {}
+        return [num((r.get("contrast") or {}).get("value"), 3)] + [
+            est_ci(src.get(key), 3) for src in (two, tail) for key in ("delta_own", "curse")]
+
+    head = ["Arm", "Masks", "E1", "Own", "Curse", "Own, tail knots", "Curse, tail knots"]
+    body = _arm_rows(R, list(MAIN_ARMS), cells, 5)
+    return _table("llrllll", head, body, "results/c1/<Label>/results.json and the --tail runs")
+
+
 def _e3_arms(R: Results) -> list[tuple[str, int]]:
     found = set()
     for res in R.e3.values():
@@ -732,6 +765,26 @@ def native_macros(R: Results, m: Macros) -> None:
 INSTRUCT = tuple(l for l in MAIN_ARMS if "Instruct" in l)
 
 
+def own_share_macros(m: Macros, which: str, share: dict, curse: dict) -> None:
+    """Own / E1 in k = 4 decoder states, percent, and the range of the curse there: per arm, over the
+    instruct arms, and over the other three.  ``which`` is "" or "Tail" (the knots of deviation 24)."""
+    p, tag = "COne", arm_tag(PRIMARY_MASKS[1])
+    m.comment(f"{which or '9 knots'}: own miscalibration as a share of E1 in k = 4 decoder states, percent "
+              "(over 100: the curse is negative)")
+    for label, x in share.items():
+        m.add(f"{p}OwnShare{which}{label}{tag}", f"{x:.0f}")
+    base = [l for l in MAIN_ARMS if l not in INSTRUCT]
+    for name, labels in (("Instruct", INSTRUCT), ("Base", base)):
+        if all(l in share for l in labels):
+            m.add(f"{p}OwnShare{which}{name}Min", f"{min(share[l] for l in labels):.0f}")
+            m.add(f"{p}OwnShare{which}{name}Max", f"{max(share[l] for l in labels):.0f}")
+        if all(curse.get(l) for l in labels):
+            v = [curse[l]["value"] for l in labels]
+            m.add(f"{p}Curse{which}{name}Min", f"{min(v):.3f}")
+            m.add(f"{p}Curse{which}{name}Max", f"{max(v):.3f}")
+            m.add(f"{p}Curse{which}{name}Above", str(sum(curse[l]["ci"][0] > 0 for l in labels)))
+
+
 def split_range_macros(R: Results, m: Macros) -> None:
     """The ranges Sec. 4 quotes for the corrected split (deviation 20), over the primary cells.
 
@@ -759,12 +812,41 @@ def split_range_macros(R: Results, m: Macros) -> None:
         curse = R.kind(label, mask)["contrasts_two_stage"].get("curse")
         if curse:
             _est_macros(m, f"{p}Curse{label}{arm_tag(mask)}", curse)
+    dec = PRIMARY_MASKS[1]
+    share, frozen = {}, {}
+    for label in MAIN_ARMS:
+        r = R.kind(label, dec)
+        e1, own = r["contrast"]["value"], r["contrasts_two_stage"]["delta_own"]["value"]
+        if e1 > 0:
+            share[label] = 100 * own / e1
+        old = {row["m"]: row["delta_own"] for row in r.get("decomposition_frozen") or []}
+        if 1 in old and 32 in old:
+            frozen[label] = e1 - (old[32] - old[1])
+    own_share_macros(m, "", share, {l: R.kind(l, dec)["contrasts_two_stage"].get("curse") for l in MAIN_ARMS})
+    tail = {l: R.tail[l, dec] for l in MAIN_ARMS if (l, dec) in R.tail}
+    if len(tail) == len(MAIN_ARMS):
+        for (label, mask), t in R.tail.items():
+            _est_macros(m, f"{p}CurseTail{label}{arm_tag(mask)}", t["curse"])
+        own_share_macros(m, "Tail", {l: 100 * t["delta_own"]["value"] / R.kind(l, dec)["contrast"]["value"]
+                                     for l, t in tail.items()}, {l: t["curse"] for l, t in tail.items()})
+    if all(l in frozen for l in INSTRUCT):
+        now = {l: R.kind(l, dec)["contrast"]["value"] - R.kind(l, dec)["contrasts_two_stage"]["delta_own"]["value"]
+               for l in INSTRUCT}
+        m.comment("the curse of the pre-registered calibrators, instruct decoder cells: range, and cells above the corrected one")
+        m.add(f"{p}CurseFrozenMin", f"{min(frozen[l] for l in INSTRUCT):.3f}")
+        m.add(f"{p}CurseFrozenMax", f"{max(frozen[l] for l in INSTRUCT):.3f}")
+        m.add(f"{p}CurseFrozenHigher", {4: "all"}.get(n := sum(frozen[l] > now[l] for l in INSTRUCT), str(n)))
+    old = [R.kind(*c).get("field_contrast_frozen") for c in cells]
+    if all(old):
+        n = sum(bool(x["declared"]) for x in old)
+        m.add(f"{p}ETwoFrozenDeclared", f"all {n}" if n == len(old) else str(n))
     inst = [c for (label, _), c in cells.items() if label in INSTRUCT]
     base = [c for (label, _), c in cells.items() if label not in INSTRUCT]
     f = lambda x: f"{x:.3f}"  # noqa: E731
+    up = lambda x: f"{math.ceil(round(x * 1000, 6)) / 1000:.3f}"  # noqa: E731  (printed after "at most")
     m.comment("base = the two base models and the 110M model (6 cells), instruct = the other 8 cells")
-    m.add(f"{p}ETwoBaseAbsMax", f(max(abs(c["e2"]["value"]) for c in base)))
-    m.add(f"{p}ICCBaseMax", f(max(c["icc"] for c in base)))
+    m.add(f"{p}ETwoBaseAbsMax", up(max(abs(c["e2"]["value"]) for c in base)))
+    m.add(f"{p}ICCBaseMax", up(max(c["icc"] for c in base)))
     m.add(f"{p}ICCInstructMin", f(min(c["icc"] for c in inst)))
     m.add(f"{p}ICCInstructMax", f(max(c["icc"] for c in inst)))
     win = [c for c in inst if c["claimed"] and c["e2"]["value"] > 0]
@@ -1342,6 +1424,7 @@ def main(argv=None) -> int:
                          "(default: two levels above --out-tables, i.e. paper/)")
     ap.add_argument("--main-arm", default=None,
                     help="label of the arm for the single-arm figures (default LladaBase)")
+    ap.add_argument("--tail", help="directory of the tail-knot runs, <Label>_tail/results.json (deviation 24)")
     ap.add_argument("--no-figures", action="store_true")
     a = ap.parse_args(argv)
 
@@ -1349,6 +1432,8 @@ def main(argv=None) -> int:
     if not root.is_dir():
         raise SystemExit(f"{root}: no such results directory")
     R = Results(root)
+    if a.tail:
+        R.load_tail(a.tail)
     tables = Path(a.out_tables)
     tables.mkdir(parents=True, exist_ok=True)
     tex_root = Path(a.tex_root) if a.tex_root else tables.parent.parent
@@ -1358,7 +1443,7 @@ def main(argv=None) -> int:
     for name, fn in (("c1_main", main_table), ("c1_timesplit", lambda R: main_table(R, time_split=True)),
                      ("c1_e2_frozen", frozen_table), ("c1_main_col", main_col_table), ("c1_beta", beta_table),
                      ("c1_gamma", gamma_table), ("c1_shared", shared_table),
-                     ("c1_sensitivity", sensitivity_table), ("c1_e3", e3_table),
+                     ("c1_sensitivity", sensitivity_table), ("c1_curse", curse_table), ("c1_e3", e3_table),
                      ("c1_t8", t8_table), ("c1_t8_precision", precision_table)):
         p = tables / f"{name}.tex"
         p.write_text(fn(R), encoding="utf-8")

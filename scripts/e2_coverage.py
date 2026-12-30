@@ -85,7 +85,7 @@ def summarise(rows: list[dict], scenario: str) -> dict:
     for form in [c for c in rows[0] if c not in ("scenario", "seed", "exact")]:
         truth = 0.0 if form.endswith("_third") else e2_truth      # no residual selection in any world
         v = np.array([r[form]["value"] for r in rows])
-        cell = {"mean": float(v.mean()), "bias": float(v.mean() - truth),
+        cell = {"truth": truth, "mean": float(v.mean()), "bias": float(v.mean() - truth),
                 "bias_se": float(v.std(ddof=1) / np.sqrt(v.size)), "sd": float(v.std(ddof=1)),
                 "max_abs_error": float(np.abs(v - truth).max())}
         for kind in ("fixed", "two_stage"):
@@ -154,7 +154,7 @@ def main(argv=None) -> int:
         for form, c in r.items():
             if not isinstance(c, dict):
                 continue
-            print(f"[e2-cov] {sc:10s} {form:14s} truth {r['truth']:+.4f} bias {c['bias']:+.4f} +- {c['bias_se']:.4f} "
+            print(f"[e2-cov] {sc:10s} {form:14s} truth {c['truth']:+.4f} bias {c['bias']:+.4f} +- {c['bias_se']:.4f} "
                   f"sd {c['sd']:.4f} cover fixed {c['coverage_fixed']:.2f} two-stage {c['coverage_two_stage']:.2f}")
     return 0
 
