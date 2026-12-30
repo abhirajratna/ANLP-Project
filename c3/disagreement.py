@@ -20,6 +20,14 @@ reports proxies at the same states and committed positions:
   at the same k positions: Delta = conf - 1[argmax == true token] (positive =
   overconfident) and CE = -log p(true token).
 
+* **(A) in nats: D_par.**  Top-1 disagreement is blind to a shift that leaves the
+  argmax in place.  The same passes give, at each rank r >= 2, the sequential
+  distribution q_r (ranks 1..r-1 filled) and the parallel marginal m_r from the
+  state's own pass, both over the full vocabulary with [MASK] excluded;
+  D_par(S) = sum_r KL(q_r || m_r), with the Jensen-Shannon divergence beside it.
+  Under sampled commits the expectation of D_par is the total correlation (A);
+  along the one greedy chain used here it is a proxy, like the disagreement.
+
 A model whose prediction at one position ignores every other position gives
 zero disagreement; only dependence between the committed positions moves it.
 Whether it tracks (A) is checked on the probe: the same proxy is computed on the
@@ -161,8 +169,33 @@ def masked_stats(logits, rows, cols, mask_token_id: int, truth=None, chunk: int 
     return out
 
 
-def sequential_tokens(model, ids: np.ndarray, ranked: list, first, counter: dict | None = None
-                      ) -> list[np.ndarray]:
+def divergences(logq, logp):
+    """KL(q || p) and JSD(q, p) in nats along the last axis, from log-probabilities.
+
+    An excluded token is -inf in both and contributes nothing.
+    """
+    import torch
+
+    mid = torch.logaddexp(logq, logp) - float(np.log(2.0))
+
+    def kl(a, b):
+        return torch.where(torch.isneginf(a), 0.0, a.exp() * (a - b)).sum(-1).clamp_min(0.0)
+
+    return kl(logq, logp), (kl(logq, mid) + kl(logp, mid)) / 2
+
+
+def _log_probs(z, mask_id: int):
+    """float64 log-softmax with [MASK] excluded."""
+    import torch
+
+    z = z.double()
+    if 0 <= mask_id < z.shape[-1]:
+        z[..., mask_id] = float("-inf")
+    return torch.log_softmax(z, dim=-1)
+
+
+def sequential_tokens(model, ids: np.ndarray, ranked: list, first, counter: dict | None = None,
+                      marginals: list | None = None):
     """Commit each row's ranked positions one at a time; the argmax chosen at each.
 
     ``ids`` (B, L) are the states, [MASK] wherever masked.  ``ranked[b]`` is row
@@ -173,6 +206,10 @@ def sequential_tokens(model, ids: np.ndarray, ranked: list, first, counter: dict
     rank j ([MASK] excluded).  Rows are batched pass by pass; a row drops out once
     its set is done.  Rank j's token depends only on passes 1..j, so a longer
     chain never changes a shorter one's tokens: the sets of k = 2, 4, 8 nest.
+
+    With ``marginals`` (row b: the logits at ``ranked[b]`` from the state's own
+    pass, shape (depth_b, V)) it also returns, per row and rank, KL(sequential ||
+    parallel) and the JSD, read from the same passes (rank 1: 0).
     """
     import torch
 
@@ -186,6 +223,8 @@ def sequential_tokens(model, ids: np.ndarray, ranked: list, first, counter: dict
         if d:
             seq[b][0] = int(first[b])
     mask_id = int(model.mask_token_id)
+    kls = [np.zeros(d) for d in depth]
+    jsds = [np.zeros(d) for d in depth]
     for j in range(1, max(depth, default=0)):
         live = [b for b, d in enumerate(depth) if d > j]
         for b in live:
@@ -201,10 +240,15 @@ def sequential_tokens(model, ids: np.ndarray, ranked: list, first, counter: dict
             if 0 <= mask_id < z.shape[-1]:
                 z[:, mask_id] = float("-inf")
             tok = z.argmax(dim=-1).cpu().numpy()
+            if marginals is not None:
+                for i, b in enumerate(live):       # one row at a time: V is ~126k
+                    kl, jsd = divergences(_log_probs(z[i], mask_id),
+                                          _log_probs(marginals[b][j].to(z.device), mask_id))
+                    kls[b][j], jsds[b][j] = float(kl), float(jsd)
         counter["forward_passes"] += 1
         for b, v in zip(live, tok):
             seq[b][j] = int(v)
-    return seq
+    return seq if marginals is None else (seq, kls, jsds)
 
 
 # --------------------------------------------------------------------------- #
@@ -243,7 +287,8 @@ def text_states(docs, rates=T10_RATES, seed: int = 20260917, min_masked: int = m
 
 
 TEXT_COLUMNS = ("doc_id", "rate_idx", "target_rate", "mask_rate", "n_masked", "rank", "position",
-                "conf", "ell", "logp_true", "true", "parallel", "sequential")
+                "conf", "ell", "logp_true", "true", "parallel", "sequential",
+                "kl", "jsd")
 """One row per (state, rank) of the commit chain."""
 
 
@@ -285,16 +330,18 @@ def run_text(model, docs, rates=T10_RATES, depth: int = max(T10_KS), seed: int =
                 st = masked_stats(lg, rows, pos, mask_id, truth=truth[rows, pos],
                                   chunk=max(1, (32 << 20) // int(lg.shape[-1])),
                                   name=model.name, precision=getattr(model, "precision", "na"))
+                ranked, first, picks, marginals = [], [], [], []
+                for b in range(len(batch)):
+                    mine = np.flatnonzero(rows == b)
+                    order = mine[np.argsort(-st["ell"][mine], kind="stable")][:depth]
+                    picks.append(order)
+                    ranked.append(pos[order])
+                    first.append(st["top1"][order[0]])
+                    marginals.append(lg[b, torch.as_tensor(pos[order], device=lg.device)]
+                                     .float().cpu())
                 del lg
             counter["forward_passes"] += 1
-            ranked, first, picks = [], [], []
-            for b in range(len(batch)):
-                mine = np.flatnonzero(rows == b)
-                order = mine[np.argsort(-st["ell"][mine], kind="stable")][:depth]
-                picks.append(order)
-                ranked.append(pos[order])
-                first.append(st["top1"][order[0]])
-            seq = sequential_tokens(model, ids, ranked, first, counter)
+            seq, kls, jsds = sequential_tokens(model, ids, ranked, first, counter, marginals)
             for b, s in enumerate(batch):
                 o, n = picks[b], picks[b].size
                 for c, v in (("doc_id", s.doc_id), ("rate_idx", s.rate_idx),
@@ -308,6 +355,8 @@ def run_text(model, docs, rates=T10_RATES, depth: int = max(T10_KS), seed: int =
                 cols["true"].append(truth[b, pos[o]])
                 cols["parallel"].append(st["top1"][o])
                 cols["sequential"].append(seq[b])
+                cols["kl"].append(kls[b])
+                cols["jsd"].append(jsds[b])
             done += len(batch)
             if n_batches % 20 == 0 or done == len(states):
                 log(f"[t10] text: {done}/{len(states)} states, "
@@ -353,6 +402,10 @@ def summarise_text(cols: dict, ks=T10_KS, b_ks=B_KS, rates=T10_RATES, n_boot: in
     doc_idx = np.searchsorted(doc_ids, doc[idx])
     met = _metrics(*(np.asarray(cols[c])[idx] for c in
                      ("parallel", "sequential", "true", "conf", "logp_true")))
+    # D_par(S) is a sum over a state's k ranks; k times each rank's value makes the
+    # mean over the state's k rows that sum.
+    for name, col in (("D_par", "kl"), ("jsd", "jsd")):
+        met[name] = kcol * np.asarray(cols[col])[idx]
     by_k = {m: grouped_doc_mean(v, doc_idx, doc_ids.size, kcol, counts) for m, v in met.items()}
     by_kr = {m: grouped_doc_mean(v, doc_idx, doc_ids.size, kcol * 1000 + rcol, counts)
              for m, v in met.items()}
@@ -365,7 +418,7 @@ def summarise_text(cols: dict, ks=T10_KS, b_ks=B_KS, rates=T10_RATES, n_boot: in
 
     def wanted(m, k):
         # disagreement at k = 1 is kept as a check of the construction (exactly 0)
-        return (k in ks or k == 1) if m == "disagreement" else k in b_ks
+        return (k in ks or k == 1) if m in ("disagreement", "D_par", "jsd") else k in b_ks
 
     states = np.unique(np.stack([doc, np.asarray(cols["rate_idx"])]), axis=1).shape[1]
     per_k = []
@@ -389,7 +442,8 @@ def summarise_text(cols: dict, ks=T10_KS, b_ks=B_KS, rates=T10_RATES, n_boot: in
             rec.update({m: _est(gm, code) for m, gm in by_kr.items() if wanted(m, k)})
             per_k_rate.append(rec)
     contrasts = {}
-    for m, pairs in (("disagreement", [(4, 2), (8, 4), (8, 2)]), ("delta", [(8, 1)]),
+    for m, pairs in (("disagreement", [(4, 2), (8, 4), (8, 2)]),
+                     ("D_par", [(4, 2), (8, 4), (8, 2)]), ("delta", [(8, 1)]),
                      ("ce", [(8, 1)])):
         for hi, lo in pairs:
             if hi in by_k[m].levels and lo in by_k[m].levels:
@@ -411,13 +465,14 @@ def summarise_text(cols: dict, ks=T10_KS, b_ks=B_KS, rates=T10_RATES, n_boot: in
 # Probe calibration
 # --------------------------------------------------------------------------- #
 
-def score_probe(model, batch, obs) -> tuple[np.ndarray, list[dict]]:
+def score_probe(model, batch, obs) -> tuple[np.ndarray, list[dict], object]:
     """``c3.probe.grid.score`` plus each field's full-vocabulary argmax.
 
     The same operations in the same order, so log q and the top-1 probability
     -- and therefore the confidence rule's choices -- are the grid's bit for bit.
     Returns the masked input ids and, per instance, {field: (log q over its
-    values, top-1 probability, argmax token id)} for every masked field.
+    values, top-1 probability, argmax token id)} for every masked field; third,
+    the pass's logits (B, L, V), for the parallel marginals of D_par.
     """
     import torch
 
@@ -444,7 +499,7 @@ def score_probe(model, batch, obs) -> tuple[np.ndarray, list[dict]]:
             res[int(i)] = (row[torch.as_tensor(p.cand[i], device=row.device)].double().cpu().numpy(),
                            float(top[b, int(p.pos[i])]), int(arg[b, int(p.pos[i])]))
         out.append(res)
-    return ids, out
+    return ids, out, lg
 
 
 def probe_disagreement(model, spec, prepared, k: int, batch_size: int = 32,
@@ -460,6 +515,8 @@ def probe_disagreement(model, spec, prepared, k: int, batch_size: int = 32,
     ever masked or filled, so the rho marker stays visible and unscored, as in
     the grid.  One row per (instance, step).
     """
+    import torch
+
     from .probe.grid import select
     from .probe.truth import MASKED, decompose
 
@@ -478,16 +535,20 @@ def probe_disagreement(model, spec, prepared, k: int, batch_size: int = 32,
                 live = [b for b, o in enumerate(obs) if (o == MASKED).any()]
                 if not live:
                     break
-                ids, scored = score_probe(model, [batch[b] for b in live], [obs[b] for b in live])
+                ids, scored, lg = score_probe(model, [batch[b] for b in live],
+                                              [obs[b] for b in live])
                 counter["forward_passes"] += 1
-                ranked, first, sets = [], [], []
-                for b, sc in zip(live, scored):
+                ranked, first, sets, marginals = [], [], [], []
+                for j, (b, sc) in enumerate(zip(live, scored)):
                     S = select("confidence", sc, k, None)          # sorted, as the grid has it
                     order = sorted(S, key=lambda i: (-sc[i][1], i))
                     sets.append((S, order))
                     ranked.append(batch[b].pos[order])
                     first.append(sc[order[0]][2])
-                seq = sequential_tokens(model, ids, ranked, first, counter)
+                    marginals.append(lg[j, torch.as_tensor(batch[b].pos[order], device=lg.device)]
+                                     .cpu())
+                del lg
+                seq, kls, jsds = sequential_tokens(model, ids, ranked, first, counter, marginals)
                 for j, (b, sc) in enumerate(zip(live, scored)):
                     p, o, (S, order) = batch[b], obs[b], sets[j]
                     sch = spec.schemas[p.inst.schema]
@@ -499,6 +560,7 @@ def probe_disagreement(model, spec, prepared, k: int, batch_size: int = 32,
                         "rho": p.inst.rho, "k": k, "step": step, "n_fields": len(o),
                         "n_masked": len(sc), "n_commit": len(S), "A": d["A"], "B": d["B"],
                         "n_disagree": int((par != seq[j]).sum()),
+                        "D_par": float(kls[j].sum()), "jsd": float(jsds[j].sum()),
                         "n_agree_true_parallel": int((par == true).sum()),
                         "n_agree_true_sequential": int((seq[j] == true).sum()),
                         # summed in the grid's order, so equal states give equal floats
@@ -515,8 +577,12 @@ def spearman_draws(x: np.ndarray, y: np.ndarray) -> np.ndarray:
     """Row-wise Spearman correlation of two (n_draws, n_cells) arrays (average ranks for ties)."""
     from scipy.stats import rankdata
 
-    rx = rankdata(np.atleast_2d(x), axis=1)
-    ry = rankdata(np.atleast_2d(y), axis=1)
+    return pearson_draws(rankdata(np.atleast_2d(x), axis=1), rankdata(np.atleast_2d(y), axis=1))
+
+
+def pearson_draws(x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """Row-wise Pearson correlation of two (n_draws, n_cells) arrays; nan where one is constant."""
+    rx, ry = np.atleast_2d(np.asarray(x, np.float64)), np.atleast_2d(np.asarray(y, np.float64))
     rx = rx - rx.mean(axis=1, keepdims=True)
     ry = ry - ry.mean(axis=1, keepdims=True)
     den = np.sqrt((rx ** 2).sum(axis=1) * (ry ** 2).sum(axis=1))
@@ -548,7 +614,8 @@ def summarise_probe(rows: list[dict], grid: dict, n_boot: int = N_BOOT, seed: in
               .agg(n_disagree=("n_disagree", "sum"), n_commit=("n_commit", "sum"),
                    A=("A", "sum"), n_fields=("n_fields", "first"),
                    acc_par=("n_agree_true_parallel", "sum"),
-                   acc_seq=("n_agree_true_sequential", "sum"))
+                   acc_seq=("n_agree_true_sequential", "sum"),
+                   D_par=("D_par", "sum"), jsd=("jsd", "sum"))
               .reset_index())
     if (inst["n_commit"] != inst["n_fields"]).any():
         raise RuntimeError("a trajectory did not commit every field exactly once")
@@ -556,8 +623,11 @@ def summarise_probe(rows: list[dict], grid: dict, n_boot: int = N_BOOT, seed: in
     inst["A_pf"] = _zero_small(inst["A"]) / inst["n_fields"]
     grid_cells = {(c["k"], float(c["rho"])): c for c in grid.get("cells", [])
                   if c["rule"] == "confidence"}
+    for c in ("D_par", "jsd"):
+        inst[c + "_pf"] = inst[c] / inst["n_fields"]
     counts = {}
     cells, d_draws, a_draws = [], [], []
+    nat_draws = {"D_par": [], "jsd": []}
     for (k, rho), g in inst.groupby(["k", "rho"], sort=True):
         g = g.sort_values("instance_id")
         key = float(rho)
@@ -571,6 +641,12 @@ def summarise_probe(rows: list[dict], grid: dict, n_boot: int = N_BOOT, seed: in
         D, A = g["D"].to_numpy(), g["A_pf"].to_numpy()
         d_draws.append(C @ D / D.size)
         a_draws.append(C @ A / A.size)
+        nats = {}
+        for c in nat_draws:
+            v = g[c + "_pf"].to_numpy()
+            nat_draws[c].append(C @ v / v.size)
+            nats[c + "_per_field"] = {"mean": float(v.mean()),
+                                      "ci95": list(percentile_ci(nat_draws[c][-1]))}
         gc = grid_cells.get((int(k), key))
         grid_a = None if gc is None else float(_zero_small(gc["A_per_field"]["mean"]))
         cells.append({
@@ -582,22 +658,30 @@ def summarise_probe(rows: list[dict], grid: dict, n_boot: int = N_BOOT, seed: in
             "B_per_field_grid": None if gc is None else float(gc["B_per_field"]["mean"]),
             "acc_parallel": float((g["acc_par"] / g["n_commit"]).mean()),
             "acc_sequential": float((g["acc_seq"] / g["n_commit"]).mean()),
+            **nats,
         })
     use = [j for j, c in enumerate(cells) if c["k"] >= 2]
     out = {"cells": cells, "spearman": None}
     if len(use) >= 3:
-        d_pt = np.array([cells[j]["disagreement"]["mean"] for j in use])
         a_grid = [cells[j]["A_per_field_grid"] for j in use]
         a_pt = np.array([cells[j]["A_per_field_recomputed"] if a is None else a
                          for j, a in zip(use, a_grid)])
-        draws = spearman_draws(np.stack([d_draws[j] for j in use], axis=1),
-                               np.stack([a_draws[j] for j in use], axis=1))
-        out["spearman"] = {
-            "rho_s": float(spearman_draws(d_pt[None], a_pt[None])[0]),
-            "ci95": list(percentile_ci(draws)),
-            "n_cells": len(use), "against": "A_per_field (grid JSON, confidence rule)",
-            "n_boot": int(n_boot), "n_draws_defined": int(np.isfinite(draws).sum()),
-        }
+        a_boot = np.stack([a_draws[j] for j in use], axis=1)
+
+        def corr(mean_key, draws, fn, name):
+            x_pt = np.array([cells[j][mean_key]["mean"] for j in use])
+            boot = fn(np.stack([draws[j] for j in use], axis=1), a_boot)
+            return {name: float(fn(x_pt[None], a_pt[None])[0]),
+                    "ci95": list(percentile_ci(boot)), "n_cells": len(use),
+                    "against": "A_per_field (grid JSON, confidence rule)",
+                    "n_boot": int(n_boot), "n_draws_defined": int(np.isfinite(boot).sum())}
+
+        for tag, key, draws in (("disagreement", "disagreement", d_draws),
+                                ("D_par", "D_par_per_field", nat_draws["D_par"]),
+                                ("jsd", "jsd_per_field", nat_draws["jsd"])):
+            out["spearman" if tag == "disagreement" else f"spearman_{tag}"] = corr(
+                key, draws, spearman_draws, "rho_s")
+            out[f"pearson_{tag}"] = corr(key, draws, pearson_draws, "r")
     gap = [abs(c["A_per_field_recomputed"] - c["A_per_field_grid"]) for c in cells
            if c["A_per_field_grid"] is not None]
     out["max_abs_cell_A_recomputed_minus_grid"] = float(max(gap)) if gap else None
