@@ -268,6 +268,22 @@ def test_figures_are_written_as_pdf_and_png(results, tmp_path):
             assert (fig / f"{stem}.{ext}").stat().st_size > 5_000, stem
 
 
+def test_split_figure_needs_the_curse_of_every_main_arm(results, tmp_path):
+    out = run(results, tmp_path / "a")
+    assert not (out / "figures" / "c1" / "c1_split.pdf").exists()              # the fixture has no curse
+    for label in P.MAIN_ARMS:
+        f = results / "c1" / label / "results.json"
+        if not f.exists():
+            f.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(results / "c1" / "LladaBase" / "results.json", f)
+        d = json.loads(f.read_text())
+        d["by_mask_kind"][P.PRIMARY_MASKS[1]]["contrasts_two_stage"] = {
+            k: {"value": 0.01, "ci": [0.0, 0.02]} for k in ("delta_own", "curse")}
+        f.write_text(json.dumps(d))
+    out = run(results, tmp_path / "b")
+    assert (out / "figures" / "c1" / "c1_split.pdf").exists()
+
+
 def test_figures_degrade_with_missing_arms_and_e3(results, tmp_path):
     pytest.importorskip("matplotlib")
     shutil.rmtree(results / "e3")

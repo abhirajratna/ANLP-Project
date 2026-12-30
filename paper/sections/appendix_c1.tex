@@ -98,6 +98,29 @@ an exact all-subsets estimator with its own calibrator (after \citealt{dorigo202
 reproduces E1 in all four base cells and puts E2 within \Cres{COneIndependentMaxDiff} of ours; in Dream-7B-Base decoder states its interval, with the
 calibrator held fixed, excludes 0 and ours does not.
 
+\begin{table}[t]
+  \centering\footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}llrr@{}}
+    \hline
+    Model & Text & Prec. & Docs \\
+    \hline
+    LLaDA-8B-Base     & FineWeb-Edu & \VivaLladaBasePrecision & \VivaLladaBaseDocs \\
+    Dream-7B-Base     & FineWeb-Edu & \VivaDreamBasePrecision & \VivaDreamBaseDocs \\
+    Our 110M MDLM     & FineWeb-Edu & \VivaMdlmPrecision      & \VivaMdlmDocs \\
+    LLaDA-8B-Instruct & GSM8K       & \VivaLladaInstructGsmPrecision  & \VivaLladaInstructGsmDocs \\
+    LLaDA-8B-Instruct & MBPP        & \VivaLladaInstructMbppPrecision & \VivaLladaInstructMbppDocs \\
+    Dream-7B-Instruct & GSM8K       & \VivaDreamInstructGsmPrecision  & \VivaDreamInstructGsmDocs \\
+    Dream-7B-Instruct & MBPP        & \VivaDreamInstructMbppPrecision & \VivaDreamInstructMbppDocs \\
+    \hline
+  \end{tabular}
+  \caption{C1 trace runs: the seven primary arms. Also run: the time-split set
+    (\VivaLladaBaseTimeSplitDocs{} documents for each base model and the 110M model, same
+    precision) and LLaDA-8B-Base in 4-bit on \VivaLladaBaseFourBitDocs{} FineWeb-Edu documents.
+    In all, \VivaCOneRowsB{}B position rows, \VivaCOneGpuH{} GPU-hours.}
+  \label{tab:runs}
+\end{table}
+
 \begin{table*}[t]
   \centering
   \IfFileExists{tables/c1/c1_t8.tex}{\Cfit{\renewcommand{\addlinespace}[1][]{}\input{tables/c1/c1_t8.tex}}}{\Cpending{C1 controls table}}

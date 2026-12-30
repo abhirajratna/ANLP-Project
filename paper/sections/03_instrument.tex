@@ -10,7 +10,7 @@
 % run_controls.py, c3/{endpoints,calibrators,regression,stats}.py, and the frozen commands
 % prereg/analysis_commands.sh + prereg/deviations.md (branch ojas/prereg-eqboot, PR #19).
 %
-% Labels defined here: sec:instrument, sec:models, tab:runs, sec:traces, sec:estimands,
+% Labels defined here: sec:instrument, sec:models, sec:traces, sec:estimands,
 % eq:eqtwo, eq:eqthree, sec:inference, sec:validation.
 % =====================================================================================
 
@@ -46,30 +46,7 @@ stream excludes the calibration and reserve documents and matches no time-split 
 % Every set is split 50/50 by document with one fixed seed (FineWeb: \VivaNFit{}/\VivaNReport{}
 %before the length filter). Calibrators, the spline $f$ of Eqs.~\ref{eq:eqtwo}--\ref{eq:eqthree}, knots and temperatures are fitted on the fit half; every C1 number comes from the report half.
 %500 separate reserve documents served the pilot and the non-determinism floor.
-We evaluate models on sampled FineWeb-Edu documents, the GSM8K \citep{cobbe2021gsm8k} and MBPP \citep{austin2021mbpp} test sets, and a post-release Wikipedia set for robustness, with a 50/50 fit-and-report split; overly long documents are left out, and every C1 number comes from the report half. A document is contaminated if a 7--8B Base model, given its first \VivaLladaContamPrefix{} tokens, reproduces a run of $\ge\VivaContamThreshold$ of the next 50 (\VivaLladaContamFlagged/\VivaLladaContamDocs{} LLaDA, \VivaDreamContamFlagged/\VivaDreamContamDocs{} Dream); FineWeb endpoints are also reported without them.
-
-\begin{table}[t]
-  \centering\footnotesize
-  \setlength{\tabcolsep}{4pt}
-  \begin{tabular}{@{}llrr@{}}
-    \hline
-    Model & Text & Prec. & Docs \\
-    \hline
-    LLaDA-8B-Base     & FineWeb-Edu & \VivaLladaBasePrecision & \VivaLladaBaseDocs \\
-    Dream-7B-Base     & FineWeb-Edu & \VivaDreamBasePrecision & \VivaDreamBaseDocs \\
-    Our 110M MDLM     & FineWeb-Edu & \VivaMdlmPrecision      & \VivaMdlmDocs \\
-    LLaDA-8B-Instruct & GSM8K       & \VivaLladaInstructGsmPrecision  & \VivaLladaInstructGsmDocs \\
-    LLaDA-8B-Instruct & MBPP        & \VivaLladaInstructMbppPrecision & \VivaLladaInstructMbppDocs \\
-    Dream-7B-Instruct & GSM8K       & \VivaDreamInstructGsmPrecision  & \VivaDreamInstructGsmDocs \\
-    Dream-7B-Instruct & MBPP        & \VivaDreamInstructMbppPrecision & \VivaDreamInstructMbppDocs \\
-    \hline
-  \end{tabular}
-  \caption{C1 trace runs: the seven primary arms. Also run: the time-split set
-    (\VivaLladaBaseTimeSplitDocs{} documents for each base model and the 110M model, same
-    precision) and LLaDA-8B-Base in 4-bit on \VivaLladaBaseFourBitDocs{} FineWeb-Edu documents.
-    In all, \VivaCOneRowsB{}B position rows, \VivaCOneGpuH{} GPU-hours.}
-  \label{tab:runs}
-\end{table}
+Base and 110M models read sampled FineWeb-Edu documents and instruct models the GSM8K \citep{cobbe2021gsm8k} and MBPP \citep{austin2021mbpp} test sets: seven arms (Table~\ref{tab:runs}). A post-release Wikipedia set tests robustness. All are used with a 50/50 fit-and-report split; overly long documents are left out, and every C1 number comes from the report half. A document is contaminated if a 7--8B Base model, given its first \VivaLladaContamPrefix{} tokens, reproduces a run of $\ge\VivaContamThreshold$ of the next 50 (\VivaLladaContamFlagged/\VivaLladaContamDocs{} LLaDA, \VivaDreamContamFlagged/\VivaDreamContamDocs{} Dream); FineWeb endpoints are also reported without them.
 
 \subsection{Traces}
 \label{sec:traces}

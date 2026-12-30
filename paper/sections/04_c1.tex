@@ -61,12 +61,9 @@ and how much of that is a winner's curse (Proposition~\ref{prop:split}).
 % Claim rule: prereg/frozen_config.json settled.claim_rule (PR #19, deviations.md 16c,d);
 % alpha 0.05, family size 14, a missing member counts as p = 1.
 We claim an E1 or E2 effect only if it is declared \emph{and} Holm rejects it at $\alpha=0.05$
-in its family: the seven arms in uniform and $k{=}4$ decoder states (\S\ref{sec:inference};
-a missing cell counts as $p=1$). E2 claims are not confirmatory: their estimator was chosen after the
+in its family: the seven arms in uniform and $k{=}4$ decoder states (\S\ref{sec:inference}). E2 claims are not confirmatory: their estimator was chosen after the
 report half was read (\S\ref{sec:estimands}).
-Everything else is exploratory, with intervals and no claims: decoder states at
-$k\in\{2,8\}$, matched uniform states, $\beta_z$, $\gamma_k$, E3, the native gap, the controls
-and the robustness runs.
+Everything else is exploratory, with intervals and no claims.
 
 % ------------------------------------------------------------------- floats
 \begin{table*}[t]
@@ -79,6 +76,15 @@ and the robustness runs.
     ($^\ddagger$interval excludes 0).}
   \label{tab:c1-main}
 \end{table*}
+
+\begin{figure}[t]
+  \centering
+  \IfFileExists{figures/c1/c1_split.pdf}{\includegraphics[width=\columnwidth]{figures/c1/c1_split}}{\Cpending{C1 split figure}}
+  \caption{What the growth of the gap in $k{=}4$ decoder states is made of: E1 (bars) is own miscalibration plus the
+    winner's curse (E2 plus Third), with 95\% intervals; open markers: more knots in the upper tail
+    (Table~\ref{tab:c1-curse}). Scales differ. Exploratory.}
+  \label{fig:c1-split}
+\end{figure}
 
 % ------------------------------------------------------------------- E1 / E2
 \subsection{Does the gap grow with the field?}
@@ -93,8 +99,8 @@ The signs differ, so we do not pool. E1 is positive and claimed in every $k{=}4$
 cell and in uniform states of Dream-7B-Instruct on both tasks: there a token that wins a field of
 \VivaPoolMax{} is more overconfident than a random masked position. It is negative and claimed
 in uniform states of both base models and of LLaDA-8B-Instruct on GSM8K, where the gap
-shrinks with the field. The two cells without a claim, uniform states of LLaDA-8B-Instruct on
-MBPP and of the 110M model, are both declared but not claimed
+shrinks with the field. Uniform states of LLaDA-8B-Instruct on
+MBPP and of the 110M model are declared but not claimed
 (both $p_{\mathrm{Holm}}=\Cres{COneHolmPEOneLladaInstructMbppUni}$).
 % Regen check: COneHolmPEOneMdlmUni must equal COneHolmPEOneLladaInstructMbppUni (Holm step-down
 % ties them on v1 and the v1.1 dry run); if they differ, name both.
@@ -112,7 +118,7 @@ from which positions stay masked.
 \paragraph{How much is the winner's curse?}
 % Corrected split (deviation 20) and the whole curse (deviation 23): macros of split_range_macros in
 % scripts/c1_paper_outputs.py; each range is over cells picked by a rule, stated there.
-E2 plus Third is the winner's curse. It does not depend on the state features
+E2 plus Third is the winner's curse (Figure~\ref{fig:c1-split}). It does not depend on the state features
 (Proposition~\ref{prop:split}), but it does on the fit of $\hat\pi(\ell)$, whose misfit its intervals leave
 out and which makes it read low in simulation (\S\ref{sec:validation}). In $k{=}4$ decoder states of the instruct models it is
 \CresCI{COneCurseLladaInstructGsmDecTopkConfKFour} (LLaDA-8B) and

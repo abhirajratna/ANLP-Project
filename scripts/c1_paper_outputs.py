@@ -1343,6 +1343,58 @@ def figure_mechanisms(R: Results, F, plt, out: Path) -> list[Path]:
     return paths
 
 
+CURSE = "#d9562b"
+
+
+def figure_split(R: Results, F, plt, out: Path) -> list[Path]:
+    """Column width, the main-body figure: E1 in k = 4 decoder states as a bar, and its two parts, own
+    miscalibration and the whole winner's curse (E2 + Third), with their two-stage 95% intervals; the
+    parts with tail knots (deviation 24) as open markers, when --tail gives them."""
+    mask = PRIMARY_MASKS[1]
+    groups = [("Base and 110M", ["LladaBase", "DreamBase", "Mdlm"]),
+              ("Instruct", ["LladaInstructGsm", "DreamInstructGsm", "LladaInstructMbpp", "DreamInstructMbpp"])]
+    parts = {l: (R.kind(l, mask) or {}).get("contrasts_two_stage") or {} for l in MAIN_ARMS}
+    if not all("curse" in p for p in parts.values()):
+        return []                                    # the whole-curse rerun is not in this root
+    from matplotlib.lines import Line2D
+    own_c = COMPONENTS[0][2]
+    style = (("delta_own", own_c, "o", 0.17), ("curse", CURSE, "s", -0.17))
+    fig, axes = plt.subplots(1, 2, figsize=(F.COLUMN_IN, 1.62), layout="constrained")
+    for ax, (title, labels) in zip(axes.flat, groups):
+        F._style(ax, grid_y=False)
+        ys = list(range(len(labels)))[::-1]
+        for y, label in zip(ys, labels):
+            ax.barh(y, R.kind(label, mask)["contrast"]["value"], height=0.78, color="#e4e3dd",
+                    edgecolor="none", zorder=1)
+            for key, color, marker, dy in style:
+                e = parts[label][key]
+                ax.plot(e["ci"], [y + dy] * 2, color=color, linewidth=1.0, zorder=2)
+                ax.plot([e["value"]], [y + dy], linestyle="none", marker=marker, markersize=4.0, color=color,
+                        markeredgecolor="white", markeredgewidth=0.4, zorder=4)
+                t = R.tail.get((label, mask))
+                if t:
+                    ax.plot([t[key]["value"]], [y + dy], linestyle="none", marker=marker, markersize=5.6,
+                            markerfacecolor="none", markeredgecolor=color, markeredgewidth=0.7, zorder=3)
+        ax.set_yticks(ys, [SHORT.get(l, l) for l in labels], fontsize=6)
+        ax.set_ylim(-0.6, len(labels) - 0.4)
+        ax.axvline(0, color="#8f8e86", linewidth=0.6, zorder=1.5)
+        ax.locator_params(axis="x", nbins=4)
+        ax.set_title(title, fontsize=7)
+    fig.supxlabel("part of E1 $=\\Delta(32)-\\Delta(1)$", fontsize=7)
+    h = [Line2D([], [], color="#e4e3dd", linewidth=5)] + [
+        Line2D([], [], marker=marker, color=color, markersize=4.0, linewidth=1.0) for _, color, marker, _ in style]
+    names = ["E1", "own miscalibration", "winner's curse"]
+    if R.tail:
+        h.append(Line2D([], [], linestyle="none", marker="s", markerfacecolor="none", markeredgecolor="#6b6a64",
+                        markersize=5.0))
+        names.append("tail knots")
+    fig.legend(h, names, loc="outside upper center", ncol=len(h), frameon=False, fontsize=6, columnspacing=0.9,
+               handlelength=1.4, handletextpad=0.4)
+    paths = F._save(fig, out, "c1_split", "C1 E1 in decoder states: own miscalibration and winner's curse")
+    plt.close(fig)
+    return paths
+
+
 def figure_main_arm(R: Results, F, plt, out: Path, label: str) -> list[Path]:
     """Column width: Delta(m) (solid, with 95% CI) and the field term of Prop. 2 (dashed)."""
     if not any(R.kind(label, k) for k in PRIMARY_MASKS):
@@ -1458,6 +1510,7 @@ def make_figures(R: Results, out: Path, main_arm: str) -> list[Path]:
     paths = []
     paths += figure_overview(R, F, plt, out)
     paths += figure_mechanisms(R, F, plt, out)
+    paths += figure_split(R, F, plt, out)
     paths += figure_by_arm(R, F, plt, out, "c1_delta_m_all", "delta")
     paths += figure_by_arm(R, F, plt, out, "c1_field_m_all", "field")
     for fn in (figure_main_arm, figure_reliability, figure_e3):
