@@ -16,9 +16,35 @@ lambda, with lambda_max achieving L_i <= alpha,
 
 over the n + 1 exchangeable units.  Our loss grows with beta rather than shrinking, so
 lambda = -beta: the infimum becomes a supremum and we take the *largest* budget whose
-bound still clears alpha.  The substitution is exact, including the side condition, which
-becomes "the smallest budget on the grid must itself clear alpha" -- reported as
-``achieved``, never assumed.
+bound still clears alpha.
+
+THE GRID IS LOAD-BEARING, not a convenience.  Under that substitution our loss is
+*left*-continuous in lambda, not right-continuous: ``n(beta)`` jumps at beta = spent_j
+inclusive, because the rule uses ``searchsorted(..., side="right")``.  Right-continuity
+enters the proof at exactly one step, to make the infimum attained; on a finite grid
+fixed in advance the infimum is a minimum and is attained for free, so the theorem goes
+through verbatim with Lambda = the grid.  Two consequences.  The grid must stay
+data-independent -- derive it from observed losses and exchangeability breaks.  And
+beta_hat must not be interpolated upwards between grid points, nor found by a continuous
+optimiser: any beta <= beta_hat is covered, anything above it is not.
+
+EXCHANGEABILITY IS A CONSTRAINT ON pi_hat, NOT JUST ON THE SPLIT.  Each L_i is a
+functional of pi_hat, so if pi_hat is fitted on the same documents the budget is
+calibrated on, the calibration losses are in-sample and an unseen document's are not:
+not exchangeable, R_n optimistic, beta_hat too large.  ``scripts/fit_c3b_calibrator.py``
+therefore fits the calibrator on one half of the fit half and calibrates beta on the
+other, and freezes the half-fitted calibrator -- refitting on everything afterwards
+because "more data is better" would calibrate beta for a pi_hat the decoder does not use
+and reopen the hole.
+
+``achieved`` IS NOT THE PAPER'S SIDE CONDITION.  That condition is pointwise --
+L_i(beta_min) <= alpha for every unit, the unseen one included -- and its only role is
+the empty-set fallback.  ``achieved`` instead says some grid point clears the bound,
+which is a statement about the average plus B/(n + 1); neither implies the other.  The
+asymmetry that matters: when ``achieved`` is true the guarantee needs no side condition
+at all, and when it is false the returned floor budget carries a guarantee only if
+``floor_risk_max <= alpha``, which is reported beside it and is often false at small
+alpha.  Do not put an unachieved beta_hat in a table.
 
 WHICH RISK.  The theorem needs L_i monotone in lambda, and the obvious quantity is not.
 The error rate *among committed tokens* can fall as beta grows -- a step that commits one
@@ -34,12 +60,24 @@ so the numerator is non-decreasing and L_i lies in [0, 1], giving B = 1 and the 
 finite-sample correction available.  It reads as the share of a step's maskable positions
 that the decoder fills wrongly.
 
-WHAT THE GUARANTEE DOES NOT COVER.  The loss is replayed on the teacher-forced states of
-the traces, where the mask pattern is fixed.  A free-running decode chooses its own
-trajectory, and a larger beta changes which states are ever visited, so these states are
-not the ones a deployed decoder sees.  The bound is exact for the replay and is an
-extrapolation to free-running generation; the fit/report split makes it honest about
-documents, not about trajectories.  Any table quoting it has to say so.
+WHAT THE GUARANTEE DOES NOT COVER.  Three things, all of which belong beside any beta_hat
+that reaches a table.
+
+The states are not a decoder's.  The loss is replayed on the teacher-forced states of the
+traces, where the mask pattern is fixed.  A free-running decode chooses its own
+trajectory, and a larger beta changes which states are ever visited.  The bound is exact
+for the replay and an extrapolation to generation; the fit/report split makes it honest
+about documents, not about trajectories.
+
+The states are a mixture of arms.  The traces record every step of the k=2, k=4 and k=8
+``topk_conf`` trajectories, so a k=2 run contributes about four times the states of a
+k=8 one and each document's mean is dominated by k=2.  The guarantee is for that
+k-weighted mixture, not for any single arm.
+
+The controlled quantity is a macro average.  It is the mean over documents of the mean
+over that document's states of wrong/eligible -- not the corpus-wide share of eligible
+positions filled wrongly, which would weight documents by how many states and positions
+they have.
 """
 
 from __future__ import annotations
@@ -59,15 +97,36 @@ class CRCResult:
     bound: float                # (n / (n + 1)) R_n(lam) + B / (n + 1)
     n: int
     B: float
-    achieved: bool              # did any grid point clear alpha?
+    achieved: bool              # did any grid point clear the bound?
+    floor_risk_max: float = float("nan")      # max_i L_i at the safest grid lambda
+    floor_frac_above_alpha: float = float("nan")   # share of units above alpha there
     grid: list = field(default_factory=list)
     risk_curve: list = field(default_factory=list)
     bound_curve: list = field(default_factory=list)
 
+    @property
+    def side_condition_holds(self) -> bool:
+        """The paper's own condition: every unit clears alpha at the safest lambda.
+
+        Only needed when ``achieved`` is false, which is when the returned lambda is the
+        empty-set fallback.  ``achieved`` is a statement about the average plus
+        B/(n + 1) and does not imply this one, nor the other way round.
+        """
+        return bool(self.floor_risk_max <= self.alpha)
+
+    @property
+    def usable(self) -> bool:
+        """Is there a guarantee behind ``lam``?  Consumers should refuse when not."""
+        return bool(self.achieved or self.side_condition_holds)
+
     def to_dict(self) -> dict:
         return {"lambda": self.lam, "alpha": self.alpha, "risk": self.risk,
                 "bound": self.bound, "n_units": self.n, "B": self.B,
-                "achieved": self.achieved, "grid": list(self.grid),
+                "achieved": self.achieved, "usable": self.usable,
+                "side_condition_holds": self.side_condition_holds,
+                "floor_risk_max": self.floor_risk_max,
+                "floor_frac_above_alpha": self.floor_frac_above_alpha,
+                "grid": list(self.grid),
                 "risk_curve": list(self.risk_curve), "bound_curve": list(self.bound_curve)}
 
 
@@ -110,16 +169,24 @@ def crc_threshold(losses, lambdas, alpha: float, B: float = 1.0,
     risk = L.mean(axis=0)
     bound = (n / (n + 1.0)) * risk + B / (n + 1.0)
     ok = bound <= alpha
-    if not ok.any():
-        # Even the safest budget on the grid cannot promise alpha.  The theorem's side
-        # condition fails, so there is nothing to return but the safest point and a flag.
-        j = 0 if increasing else lam.size - 1
+    # The safest lambda on the grid, where the empty-set fallback lands.  The paper's
+    # side condition is about the losses there pointwise, not about their average, so
+    # both are recorded and the caller decides.
+    floor = 0 if increasing else lam.size - 1
+    floor_max = float(L[:, floor].max())
+    floor_frac = float((L[:, floor] > alpha).mean())
+
+    def _result(j: int, achieved: bool) -> CRCResult:
         return CRCResult(float(lam[j]), float(alpha), float(risk[j]), float(bound[j]),
-                         n, float(B), False, lam.tolist(), risk.tolist(), bound.tolist())
+                         n, float(B), achieved, floor_max, floor_frac,
+                         lam.tolist(), risk.tolist(), bound.tolist())
+
+    if not ok.any():
+        # No grid point clears the bound, so lambda_hat is the empty-set fallback.
+        # Whether that carries a guarantee is exactly the side condition.
+        return _result(floor, False)
     idx = np.flatnonzero(ok)
-    j = int(idx[-1] if increasing else idx[0])
-    return CRCResult(float(lam[j]), float(alpha), float(risk[j]), float(bound[j]),
-                     n, float(B), True, lam.tolist(), risk.tolist(), bound.tolist())
+    return _result(int(idx[-1] if increasing else idx[0]), True)
 
 
 def budget_loss_matrix(p, agree, state_id, doc_id, betas) -> tuple[np.ndarray, np.ndarray]:
@@ -140,6 +207,13 @@ def budget_loss_matrix(p, agree, state_id, doc_id, betas) -> tuple[np.ndarray, n
         raise ValueError("betas must be strictly increasing")
     if not (p.size == y.size == s.size == d.size):
         raise ValueError("p, agree, state_id and doc_id must have the same length")
+    # A pi_hat outside [0, 1] makes the running cost non-monotone and searchsorted
+    # meaningless; crc_threshold would then report a monotonicity failure whose cause is
+    # three functions away.  Catch it where it is introduced.
+    if p.size and (p.min() < 0.0 or p.max() > 1.0):
+        raise ValueError(f"pi_hat must lie in [0, 1]; got [{p.min()}, {p.max()}]")
+    if y.size and not np.all((y == 0.0) | (y == 1.0)):
+        raise ValueError("agree must be 0 or 1; the loss counts wrong commits")
 
     docs, doc_inv = np.unique(d, return_inverse=True)
     # A state belongs to one document.  If ids were ever reused across documents the

@@ -57,7 +57,13 @@ def summarise(rec: dict) -> dict:
         "converged": chk["converged"], "constant_features": chk.get("constant_features", []),
         "rankers": {},
         "budget_realisation": chk["budget_realisation"],
-        "crc": chk["crc"],
+        # Only the levels that carry a guarantee are quotable.  A level is usable when
+        # some grid budget cleared the bound, or -- for the floor fallback -- when every
+        # document clears alpha there, which is the theorem's own side condition and is
+        # not implied by "achieved".  Unusable levels are kept, separated, so the reason
+        # survives rather than the row quietly vanishing.
+        "crc": {"usable": [c for c in chk["crc"] if c.get("usable")],
+                "not_usable": [c for c in chk["crc"] if not c.get("usable")]},
     }
     for r in RANKERS:
         if r not in acc:
@@ -154,9 +160,12 @@ def main() -> int:
             "masks are scattered. A free-running decoder visits blockwise states it chooses "
             "itself, so these are fit-half development numbers, not decode results; the G3 "
             "sweep is what measures decoding.",
-            "The conformal budget's exchangeability is discussed in c3/crc.py. The "
-            "calibrator and the budget are fitted on the same fit-half documents in these "
-            "artifacts, which is not a valid split-conformal construction.",
+            "The conformal budget is a split-conformal construction: the frozen "
+            "calibrator is fitted on the model half of the fit half and beta is "
+            "calibrated on the disjoint calibration half, so a calibration document is "
+            "scored by a calibrator that never saw it. What that does NOT cover is "
+            "written down in c3/crc.py: the loss is replayed on teacher-forced states, "
+            "and a free-running decoder picks its own trajectory.",
         ],
         "inputs": inputs,
         "provenance": provenance(),
@@ -169,6 +178,10 @@ def main() -> int:
         print(f"[g1] {name}: top-1 commit {t['rankers']['ell']['top1_commit_acc']:.4f} -> "
               f"{t['rankers']['c3b']['top1_commit_acc']:.4f} "
               f"({d['top1_commit_acc']:+.4f}), AUC {d['within_state_auc']:+.4f}")
+        for c in t["crc"]["not_usable"]:
+            print(f"[g1] {name}: alpha={c['alpha']:g} carries NO guarantee "
+                  f"({c['floor_frac_above_alpha']:.0%} of documents exceed alpha at the "
+                  f"floor budget); excluded from the usable levels")
     print(f"[g1] -> {out}")
     return 0
 

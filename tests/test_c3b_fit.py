@@ -243,3 +243,52 @@ def test_ties_score_a_half():
     """Two positions a policy cannot tell apart are a coin flip, not a win."""
     got = _module().within_state_auc(np.ones(4), _Rows([0, 0, 0, 0], [1, 1, 0, 0]))
     assert got["macro"] == pytest.approx(0.5)
+
+
+# --------------------------------------------- the conformal budget's split
+
+
+def test_the_calibrator_and_the_budget_use_disjoint_documents(tmp_path):
+    """Split conformal, and the reason the guarantee means anything.
+
+    If pi_hat were fitted on the documents beta is calibrated on, the calibration losses
+    would come from a calibrator that had seen each of them while a report-half
+    document's would not.  They would not be exchangeable, R_n would be optimistic and
+    beta_hat would come out too large -- which is exactly what happened before this split
+    went in: on the real MBPP fit half beta_hat at alpha = 0.025 fell from 0.3705 to
+    0.2954 once the two halves were separated.
+    """
+    from c3.frame import hash_halves
+
+    _, path, man = _trace(tmp_path)
+    out = tmp_path / "c3b.json"
+    assert _run(path, man, out).returncode == 0
+    rec = json.loads(out.read_text())
+
+    fit_docs = np.array(sorted(int(d) for d, h in json.loads(man.read_text()).items()
+                               if int(h) == 0))
+    half = hash_halves(fit_docs, rec["crc"]["conformal_seed"])
+    model, calib = fit_docs[half == 0], fit_docs[half == 1]
+    assert set(model) & set(calib) == set(), "the two halves overlap"
+    assert rec["n_calibrator_docs"] == model.size
+    assert rec["crc"]["levels"][0]["n_units"] == calib.size
+    assert model.size + calib.size == rec["n_fit_docs"]
+
+
+def test_the_conformal_seed_differs_from_the_dev_check_seed(tmp_path):
+    """Sharing seed 1 would make the calibration half the dev-eval half, so the number
+    reported as held-out and the number beta was tuned on would be the same rows."""
+    _, path, man = _trace(tmp_path)
+    out = tmp_path / "c3b.json"
+    assert _run(path, man, out).returncode == 0
+    assert json.loads(out.read_text())["crc"]["conformal_seed"] != 1
+
+
+def test_the_split_cost_is_recorded_so_it_can_be_judged(tmp_path):
+    _, path, man = _trace(tmp_path)
+    out = tmp_path / "c3b.json"
+    assert _run(path, man, out).returncode == 0
+    cost = json.loads(out.read_text())["crc"]["split_cost"]
+    assert cost["n_model_docs"] > 0 and cost["n_calibration_docs"] > 0
+    assert 0.0 <= cost["frozen_top1_on_calibration_half"] <= 1.0
+    assert "upper bound" in cost["note"]

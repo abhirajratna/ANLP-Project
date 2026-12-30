@@ -108,48 +108,68 @@
      "n_states": 28681
     }
    ],
-   "crc": [
-    {
-     "alpha": 0.01,
-     "beta_hat": 0.005,
-     "achieved": false,
-     "risk_on_calibration": 0.008006597723063624,
-     "bound": 0.011058885114684967,
-     "n_calibration_docs": 324,
-     "realised_on_dev_eval": 0.008714910445553248,
-     "finite_sample_term": 0.003076923076923077
-    },
-    {
-     "alpha": 0.025,
-     "beta_hat": 0.5204410216292721,
-     "achieved": true,
-     "risk_on_calibration": 0.02006960863029214,
-     "bound": 0.023084779065275857,
-     "n_calibration_docs": 324,
-     "realised_on_dev_eval": 0.021860960396115695,
-     "finite_sample_term": 0.003076923076923077
-    },
-    {
-     "alpha": 0.05,
-     "beta_hat": 1.1502862433610115,
-     "achieved": true,
-     "risk_on_calibration": 0.0427373600839861,
-     "bound": 0.04568278359141999,
-     "n_calibration_docs": 324,
-     "realised_on_dev_eval": 0.045560208875145024,
-     "finite_sample_term": 0.003076923076923077
-    },
-    {
-     "alpha": 0.1,
-     "beta_hat": 2.8473787936291024,
-     "achieved": true,
-     "risk_on_calibration": 0.08994081973460472,
-     "bound": 0.092741001827729,
-     "n_calibration_docs": 324,
-     "realised_on_dev_eval": 0.0949898619199615,
-     "finite_sample_term": 0.003076923076923077
-    }
-   ],
+   "crc": {
+    "usable": [
+     {
+      "alpha": 0.025,
+      "beta_hat": 0.4646935085089845,
+      "achieved": true,
+      "usable": true,
+      "floor_risk_max": 0.05455712451861361,
+      "floor_frac_above_alpha": 0.07317073170731707,
+      "risk_on_calibration": 0.01753729892464673,
+      "bound": 0.02349161832510342,
+      "n_calibration_docs": 164,
+      "n_inner_fit_docs": 160,
+      "realised_on_dev_eval": 0.01976949521452378,
+      "finite_sample_term": 0.006060606060606061
+     },
+     {
+      "alpha": 0.05,
+      "beta_hat": 1.1502862433610115,
+      "achieved": true,
+      "usable": true,
+      "floor_risk_max": 0.05455712451861361,
+      "floor_frac_above_alpha": 0.006097560975609756,
+      "risk_on_calibration": 0.04194213519259521,
+      "bound": 0.04774854649445826,
+      "n_calibration_docs": 164,
+      "n_inner_fit_docs": 160,
+      "realised_on_dev_eval": 0.045560208875145024,
+      "finite_sample_term": 0.006060606060606061
+     },
+     {
+      "alpha": 0.1,
+      "beta_hat": 2.8473787936291024,
+      "achieved": true,
+      "usable": true,
+      "floor_risk_max": 0.05455712451861361,
+      "floor_frac_above_alpha": 0.0,
+      "risk_on_calibration": 0.08836768490957675,
+      "bound": 0.0938927292434581,
+      "n_calibration_docs": 164,
+      "n_inner_fit_docs": 160,
+      "realised_on_dev_eval": 0.0949898619199615,
+      "finite_sample_term": 0.006060606060606061
+     }
+    ],
+    "not_usable": [
+     {
+      "alpha": 0.01,
+      "beta_hat": 0.005,
+      "achieved": false,
+      "usable": false,
+      "floor_risk_max": 0.05455712451861361,
+      "floor_frac_above_alpha": 0.24390243902439024,
+      "risk_on_calibration": 0.007501464956934194,
+      "bound": 0.013516607593558836,
+      "n_calibration_docs": 164,
+      "n_inner_fit_docs": 160,
+      "realised_on_dev_eval": 0.008714910445553248,
+      "finite_sample_term": 0.006060606060606061
+     }
+    ]
+   },
    "delta_vs_ell": {
     "top1_commit_acc": 0.0029287681740524096,
     "top4_commit_acc": 0.0024353093285630623,
@@ -263,48 +283,68 @@
      "n_states": 7910
     }
    ],
-   "crc": [
-    {
-     "alpha": 0.01,
-     "beta_hat": 0.005,
-     "achieved": false,
-     "risk_on_calibration": 0.012477440479647077,
-     "bound": 0.02084627572981956,
-     "n_calibration_docs": 117,
-     "realised_on_dev_eval": 0.010514389439658474,
-     "finite_sample_term": 0.00847457627118644
-    },
-    {
-     "alpha": 0.025,
-     "beta_hat": 0.210248158411649,
-     "achieved": true,
-     "risk_on_calibration": 0.016606424101032385,
-     "bound": 0.024940267964582957,
-     "n_calibration_docs": 117,
-     "realised_on_dev_eval": 0.013365912371977505,
-     "finite_sample_term": 0.00847457627118644
-    },
-    {
-     "alpha": 0.05,
-     "beta_hat": 0.818825163987357,
-     "achieved": true,
-     "risk_on_calibration": 0.041829232239610575,
-     "bound": 0.049949323491817264,
-     "n_calibration_docs": 117,
-     "realised_on_dev_eval": 0.039291916114204135,
-     "finite_sample_term": 0.00847457627118644
-    },
-    {
-     "alpha": 0.1,
-     "beta_hat": 1.8097791732555197,
-     "achieved": true,
-     "risk_on_calibration": 0.0872626370981098,
-     "bound": 0.09499769949558345,
-     "n_calibration_docs": 117,
-     "realised_on_dev_eval": 0.08526016747732454,
-     "finite_sample_term": 0.00847457627118644
-    }
-   ],
+   "crc": {
+    "usable": [
+     {
+      "alpha": 0.05,
+      "beta_hat": 0.6528018113342948,
+      "achieved": true,
+      "usable": true,
+      "floor_risk_max": 0.10613987026824252,
+      "floor_frac_above_alpha": 0.017241379310344827,
+      "risk_on_calibration": 0.03341080312379406,
+      "bound": 0.049793670867458575,
+      "n_calibration_docs": 58,
+      "n_inner_fit_docs": 59,
+      "realised_on_dev_eval": 0.030967554479588596,
+      "finite_sample_term": 0.01694915254237288
+     },
+     {
+      "alpha": 0.1,
+      "beta_hat": 1.6159230319966302,
+      "achieved": true,
+      "usable": true,
+      "floor_risk_max": 0.10613987026824252,
+      "floor_frac_above_alpha": 0.017241379310344827,
+      "risk_on_calibration": 0.0812537297213676,
+      "bound": 0.09682570040405629,
+      "n_calibration_docs": 58,
+      "n_inner_fit_docs": 59,
+      "realised_on_dev_eval": 0.07749766068993993,
+      "finite_sample_term": 0.01694915254237288
+     }
+    ],
+    "not_usable": [
+     {
+      "alpha": 0.01,
+      "beta_hat": 0.005,
+      "achieved": false,
+      "usable": false,
+      "floor_risk_max": 0.10613987026824252,
+      "floor_frac_above_alpha": 0.5344827586206896,
+      "risk_on_calibration": 0.013946241664827361,
+      "bound": 0.03065901722983029,
+      "n_calibration_docs": 58,
+      "n_inner_fit_docs": 59,
+      "realised_on_dev_eval": 0.010514389439658474,
+      "finite_sample_term": 0.01694915254237288
+     },
+     {
+      "alpha": 0.025,
+      "beta_hat": 0.005,
+      "achieved": false,
+      "usable": false,
+      "floor_risk_max": 0.10613987026824252,
+      "floor_frac_above_alpha": 0.10344827586206896,
+      "risk_on_calibration": 0.013946241664827361,
+      "bound": 0.03065901722983029,
+      "n_calibration_docs": 58,
+      "n_inner_fit_docs": 59,
+      "realised_on_dev_eval": 0.010514389439658474,
+      "finite_sample_term": 0.01694915254237288
+     }
+    ]
+   },
    "delta_vs_ell": {
     "top1_commit_acc": 0.03539823008849552,
     "top4_commit_acc": 0.013729607494750384,
@@ -323,12 +363,12 @@
  ],
  "caveats": [
   "Every number is replayed on the teacher-forced states of the C1 traces, whose masks are scattered. A free-running decoder visits blockwise states it chooses itself, so these are fit-half development numbers, not decode results; the G3 sweep is what measures decoding.",
-  "The conformal budget's exchangeability is discussed in c3/crc.py. The calibrator and the budget are fitted on the same fit-half documents in these artifacts, which is not a valid split-conformal construction."
+  "The conformal budget is a split-conformal construction: the frozen calibrator is fitted on the model half of the fit half and beta is calibrated on the disjoint calibration half, so a calibration document is scored by a calibrator that never saw it. What that does NOT cover is written down in c3/crc.py: the loss is replayed on teacher-forced states, and a free-running decoder picks its own trajectory."
  ],
  "inputs": [
   {
    "path": "artifacts/c3/llada-8b-instruct_fp16_c3b-gsm8k.json",
-   "sha256": "df8e8ab5433a40acb50806c03e4c5c86226a696c05a4b60ddce6b3f0d82a3d00",
+   "sha256": "1c5be1ec6889a88ebedd0dd3b3ea987f5106e19bdb6eada18740591e3e5d7f05",
    "task": "gsm8k",
    "traces": "runs/traces/c1-llada-instruct-gsm8k/c1-llada-instruct-gsm8k.dataset.json",
    "traces_sha256": "ff2917ea79a6d7757c91d675b0a81b59092e24554a077a85138456dc8c598341",
@@ -336,7 +376,7 @@
   },
   {
    "path": "artifacts/c3/llada-8b-instruct_fp16_c3b-mbpp.json",
-   "sha256": "c945fe13331a9ca5dec83f972405cfffde88796afbb20a0a61a9c1ab79397fb1",
+   "sha256": "82a158b9de2a56070efb3ab477af69a64d5a3d7f496e1ebf9409c6efcf9b9613",
    "task": "mbpp",
    "traces": "runs/traces/c1-llada-instruct-mbpp-v2/c1-llada-instruct-mbpp-v2.dataset.json",
    "traces_sha256": "a61204573da1d2aa2127fd15b7b41d0bb3b248ddd3ecb36e89c5d4c4279a98f6",
@@ -344,8 +384,8 @@
   }
  ],
  "provenance": {
-  "git_commit": "ddcb3f64d8b0227e7900ce4f9c0c2a810760ef56",
-  "git_dirty": false,
+  "git_commit": "dbe928a4931f3c4a50923ab1f1036f8db1aa4bc4",
+  "git_dirty": true,
   "python": "3.12.12",
   "platform": "Windows-11-10.0.26300-SP0",
   "host": "HP-Victus-16",

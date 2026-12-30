@@ -342,8 +342,7 @@ def dev_check(rows: FitRows, position_features, field_features, knots: int,
     # Conformal risk control, honestly split: calibrate beta on dev-fit, measure what it
     # delivers on dev-eval.  Calibrating and scoring on the same documents would let the
     # budget chase the very errors it is meant to bound.
-    out["crc"] = crc_dev(c3b.predict_arrays(tr.pos.ell, tr.features(names)), tr,
-                         p_te, te, alphas, grid)
+    out["crc"] = crc_dev(c3b, tr, names, p_te, te, alphas, grid, seed=3)
     return out
 
 
@@ -352,26 +351,47 @@ def crc_grid(lo: float = 0.005, hi: float = 4.0, n: int = 60) -> np.ndarray:
     return np.geomspace(lo, hi, n)
 
 
-def crc_dev(p_fit, fit: FitRows, p_eval, ev: FitRows, alphas, grid) -> list:
-    """Calibrate beta on one set of documents, then score it on another.
+def crc_dev(cal, tr: FitRows, names, p_eval, ev: FitRows, alphas, grid, seed: int) -> list:
+    """Calibrate beta without letting the calibrator see the documents it is calibrated on.
 
-    ``achieved`` False means no budget on the grid could promise alpha: with the floor of
-    one commit per step there is a risk the policy cannot go below, and saying so is the
-    only honest answer.
+    ``cal`` was fitted on ``tr``, so scoring it on all of ``tr`` would be in-sample: the
+    calibration losses would be optimistic and beta_hat would come out too large, which
+    is the one hypothesis of the theorem that is easy to break without noticing.  ``tr``
+    is therefore sub-split, a calibrator refitted on one part and beta calibrated on the
+    other -- the same shape the frozen artifact uses.
+
+    ``realised_on_dev_eval`` is the honest number here.  ``risk_on_calibration`` and
+    ``bound`` describe the calibration documents.  ``achieved`` False means no grid
+    budget cleared the bound, and the floor returned then carries a guarantee only if
+    ``floor_risk_max <= alpha``; both travel with the result.
     """
     from c3.crc import budget_loss_matrix, crc_threshold
 
-    L_fit, _ = budget_loss_matrix(p_fit, fit.pos.agree, fit.pos.state_id,
-                                  fit.pos.doc_id, grid)
+    docs = np.unique(tr.pos.doc_id)
+    half = hash_halves(docs, seed)
+    sub_fit = tr.select(np.isin(tr.pos.doc_id, docs[half == 0]))
+    sub_cal = tr.select(np.isin(tr.pos.doc_id, docs[half == 1]))
+    inner = PositionLogistic(position_features=tuple(cal.position_features),
+                             field_features=tuple(cal.field_features), n_knots=cal.n_knots)
+    inner.fit(sub_fit.pos.ell, sub_fit.pos.agree, sub_fit.features(names),
+              pool_weights(sub_fit.pos))
+    p_cal = inner.predict_arrays(sub_cal.pos.ell, sub_cal.features(names))
+
+    L_cal, _ = budget_loss_matrix(p_cal, sub_cal.pos.agree, sub_cal.pos.state_id,
+                                  sub_cal.pos.doc_id, grid)
     L_ev, _ = budget_loss_matrix(p_eval, ev.pos.agree, ev.pos.state_id,
                                  ev.pos.doc_id, grid)
     out = []
     for alpha in alphas:
-        res = crc_threshold(L_fit, grid, alpha=float(alpha))
+        res = crc_threshold(L_cal, grid, alpha=float(alpha))
         j = int(np.searchsorted(grid, res.lam))
+        d = res.to_dict()
         out.append({"alpha": float(alpha), "beta_hat": res.lam, "achieved": res.achieved,
+                    "usable": d["usable"], "floor_risk_max": d["floor_risk_max"],
+                    "floor_frac_above_alpha": d["floor_frac_above_alpha"],
                     "risk_on_calibration": res.risk, "bound": res.bound,
                     "n_calibration_docs": res.n,
+                    "n_inner_fit_docs": int((half == 0).sum()),
                     "realised_on_dev_eval": float(L_ev[:, j].mean()),
                     "finite_sample_term": 1.0 / (res.n + 1.0)})
     return out
@@ -399,6 +419,10 @@ def main() -> int:
                     help="step-risk budgets the development check replays")
     ap.add_argument("--crc-alphas", type=float, nargs="+", default=[0.01, 0.025, 0.05, 0.1],
                     help="risk levels to calibrate a conformal budget for")
+    ap.add_argument("--conformal-seed", type=int, default=2,
+                    help="hash_halves seed splitting the fit half into the model half "
+                         "(fits the frozen calibrator) and the calibration half (sets "
+                         "beta); distinct from the dev check's 1 and crc_dev's 3")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
@@ -433,28 +457,75 @@ def main() -> int:
               flush=True)
 
     names = list(per_position) + list(a.field_features)
+
+    # SPLIT CONFORMAL.  The theorem needs the calibration losses to be exchangeable with
+    # an unseen document's, and each loss is a functional of pi_hat.  Fitting pi_hat on
+    # every fit-half document and then calibrating beta on those same documents breaks
+    # exactly that: the calibration losses are in-sample and a report-half document's are
+    # not, so R_n is optimistic and beta_hat comes out too large.  Measured on MBPP, that
+    # inflation was real: beta_hat at alpha = 0.025 fell from 0.3705 to 0.2954 once the
+    # halves were separated.  The frozen calibrator is therefore the MODEL-half fit, and
+    # beta is calibrated on the disjoint CALIBRATION half.  Refitting on everything
+    # afterwards because more data is better would calibrate beta for a pi_hat the
+    # decoder does not use, and reopen the hole.
+    docs = np.unique(rows.pos.doc_id)
+    half = hash_halves(docs, a.conformal_seed)
+    model_docs, calib_docs = docs[half == 0], docs[half == 1]
+    model_rows = rows.select(np.isin(rows.pos.doc_id, model_docs))
+    calib_rows = rows.select(np.isin(rows.pos.doc_id, calib_docs))
+
     cal = PositionLogistic(position_features=tuple(per_position),
                            field_features=tuple(a.field_features), n_knots=a.knots)
-    cal.fit(rows.pos.ell, rows.pos.agree, rows.features(names), pool_weights(rows.pos))
+    cal.fit(model_rows.pos.ell, model_rows.pos.agree, model_rows.features(names),
+            pool_weights(model_rows.pos))
     if not cal.converged:
         print("[c3b] WARNING: the final fit did not converge", flush=True)
     if cal.constant:
-        print(f"[c3b] WARNING: {cal.constant} never varied in the fit half", flush=True)
+        print(f"[c3b] WARNING: {cal.constant} never varied in the model half", flush=True)
+    print(f"[c3b] split conformal: calibrator on {model_docs.size} documents, budget on "
+          f"the disjoint {calib_docs.size}", flush=True)
 
-    # The budget a decoder would actually use: calibrated on every fit-half document
-    # with the frozen calibrator, so it inherits the fit/report split unchanged.
     from c3.crc import budget_loss_matrix, crc_threshold
 
-    p_fit = cal.predict_arrays(rows.pos.ell, rows.features(names))
-    L_all, _ = budget_loss_matrix(p_fit, rows.pos.agree, rows.pos.state_id,
-                                  rows.pos.doc_id, grid)
+    p_cal = cal.predict_arrays(calib_rows.pos.ell, calib_rows.features(names))
+    L_cal, _ = budget_loss_matrix(p_cal, calib_rows.pos.agree, calib_rows.pos.state_id,
+                                  calib_rows.pos.doc_id, grid)
     crc = []
     for alpha in a.crc_alphas:
-        res = crc_threshold(L_all, grid, alpha=float(alpha))
+        res = crc_threshold(L_cal, grid, alpha=float(alpha))
         crc.append(res.to_dict())
-        flag = "" if res.achieved else "  [NO BUDGET ON THE GRID CLEARS THIS ALPHA]"
+        if res.achieved:
+            flag = ""
+        elif res.side_condition_holds:
+            flag = "  [floor budget; guaranteed only because every document clears alpha there]"
+        else:
+            flag = ("  [NOT USABLE: no grid budget clears the bound and "
+                    f"{res.floor_frac_above_alpha:.0%} of documents exceed alpha at the "
+                    f"floor -- do not put this in a table]")
         print(f"[c3b] CRC alpha={alpha:<6g} beta_hat={res.lam:.4f} "
               f"(risk {res.risk:.4f}, bound {res.bound:.4f}, n={res.n}){flag}", flush=True)
+    if not any(r["usable"] for r in crc):
+        print("[c3b] WARNING: no requested alpha yielded a usable budget", flush=True)
+
+    # What the split costs the ranking, on the calibration half, which the frozen
+    # calibrator did not see.  The all-documents fit did see it, so its number here is an
+    # upper bound rather than a comparison -- it bounds the cost, it is not to be quoted.
+    full = PositionLogistic(position_features=tuple(per_position),
+                            field_features=tuple(a.field_features), n_knots=a.knots)
+    full.fit(rows.pos.ell, rows.pos.agree, rows.features(names), pool_weights(rows.pos))
+    split_cost = {
+        "n_model_docs": int(model_docs.size), "n_calibration_docs": int(calib_docs.size),
+        "frozen_top1_on_calibration_half": top_k_commit_accuracy(p_cal, calib_rows)["top1"],
+        "all_documents_top1_on_calibration_half_OPTIMISTIC": top_k_commit_accuracy(
+            full.predict_arrays(calib_rows.pos.ell, calib_rows.features(names)),
+            calib_rows)["top1"],
+        "note": "the second fit saw these documents, so it is an upper bound on what the "
+                "split costs, not a comparison, and is not to be quoted",
+    }
+    print(f"[c3b] split cost: top-1 on the calibration half "
+          f"{split_cost['frozen_top1_on_calibration_half']:.4f} frozen vs "
+          f"{split_cost['all_documents_top1_on_calibration_half_OPTIMISTIC']:.4f} "
+          f"all-documents (optimistic)", flush=True)
 
     meta = trace_meta(a.traces)
     rec = {
@@ -462,19 +533,31 @@ def main() -> int:
                 "statistics of the step plus the decode-time field features, fitted on "
                 "the fit half only",
         "calibrator": cal.to_dict(),
+        "calibrator_fitted_on": "the model half of the fit half; the conformal budget is "
+                                "calibrated on the disjoint calibration half, and this is "
+                                "the calibrator that budget belongs to (see crc.split)",
         "position_features": list(a.position_features),
         "structural_features": list(a.structural_features),
         "block_length": int(a.block_length),
         "field_features": list(a.field_features),
         "arms": list(a.arms), "weights": "pool (calibrators.pool_weights)",
         "n_fit_docs": n_docs, "n_fit_positions": int(len(rows)),
+        "n_calibrator_docs": int(model_docs.size),
+        "n_calibrator_positions": int(len(model_rows)),
         "n_fit_states": int(np.unique(rows.pos.state_id).size),
-        "feature_quantiles": feature_summary(rows, cal.used),
+        # Over the model half, so these and the calibrator's feature_ranges describe the
+        # same rows: the ones the frozen fit actually saw.
+        "feature_quantiles": feature_summary(model_rows, cal.used),
         "crc": {"what": "conformal step-risk budget, calibrated on the fit half; the "
                         "loss is the share of a step's eligible positions committed "
                         "wrongly, replayed on teacher-forced trace states (see c3.crc "
                         "on what free-running decode does not inherit)",
-                "grid": grid.tolist(), "levels": crc},
+                "grid": grid.tolist(), "levels": crc,
+                "split": "split conformal: the frozen calibrator is fitted on the model "
+                         "half and beta is calibrated on the disjoint calibration half, "
+                         "so a calibration document is scored by a calibrator that never "
+                         "saw it, as a report-half document will be",
+                "conformal_seed": int(a.conformal_seed), "split_cost": split_cost},
         "traces": {"path": a.traces, "sha256": sha256_file(a.traces),
                    **{k: meta.get(k) for k in ("model", "variant", "precision", "dataset",
                                                "git_commit", "revision") if k in meta}},
