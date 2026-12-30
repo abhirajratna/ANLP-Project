@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""The 2x2 for the paper: figure, tables and macros, from its two artifacts alone.
+"""The 2x2 for the paper: figure, tables and macros, from its artifacts alone.
 
     python scripts/c1_factorial_outputs.py --factorial artifacts/c1/c1_factorial_llada_fp16_v2.json \
-        --tail artifacts/c1/c1_factorial_llada_fp16_tail_v1.json
+        --tail artifacts/c1/c1_factorial_llada_fp16_tail_v1.json \\
+        --binned artifacts/c1/c1_binned_curse_llada_fp16_v1.json
 
 Writes, under ``--out-tables`` and ``--out-figures``:
 
@@ -12,7 +13,7 @@ Writes, under ``--out-tables`` and ``--out-figures``:
                            parts, stacked, with E1 and its 95% interval
   c1_factorial.tex         every cell and effect: E1 at matched mask rates, E1, and the three parts
   c1_factorial_curse.tex   Own and the whole winner's curse, without and with tail knots (deviation 25)
-  macros_c1_factorial.tex  COneFac<Effect or Cell><Quantity><Uni|Dec>[Lo|Hi]
+  macros_c1_factorial.tex  COneFac<Effect or Cell><Quantity><Uni|Dec>[Lo|Hi], COneFacBinned... (spline-free check)
 """
 from __future__ import annotations
 
@@ -115,6 +116,24 @@ def macros(res: dict, tail: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def binned_macros(b: dict) -> str:
+    """The spline-free check: every cell's curse; Instruct on FineWeb-Edu at equal confidence."""
+    lines = []
+    for key, c in b["cells"].items():
+        e = c["curse"]
+        nd = ci_decimals(e, 3)
+        for tail, v in (("", e["value"]), ("Lo", e["ci"][0]), ("Hi", e["ci"][1])):
+            lines.append(f"\\newcommand{{\\COneFacBinned{camel(key)}Curse{tail}}}{{{v:.{nd}f}}}")
+    bands = {tuple(r["conf"]): r for r in b["cells"]["instruct_fineweb"]["bands"]}
+    mid = bands[(.5, .7)]                                    # bands from 0.3: below, the mean confidences differ
+    used = [r for (lo, hi), r in bands.items() if lo >= .3 and hi <= .999]
+    above = sum(r["winners32"]["acc"] > r["all"]["acc"] for r in used)
+    for name, v in (("AccWinners", f"{100 * mid['winners32']['acc']:.0f}"), ("AccAll", f"{100 * mid['all']['acc']:.0f}"),
+                    ("BandsAbove", above), ("Bands", len(used))):
+        lines.append(f"\\newcommand{{\\COneFacBinned{name}}}{{{v}}}")
+    return "\n".join(lines) + "\n"
+
+
 def figure(res: dict, out: Path) -> list[Path]:
     import figures_t9 as F
     plt = F._plt()
@@ -180,17 +199,20 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--factorial", required=True)
     ap.add_argument("--tail", required=True)
+    ap.add_argument("--binned", required=True)
     ap.add_argument("--out-tables", default="paper/tables/c1")
     ap.add_argument("--out-figures", default="paper/figures/c1")
     a = ap.parse_args(argv)
-    res, tail = (json.loads(Path(p).read_text()) for p in (a.factorial, a.tail))
+    res, tail, binned = (json.loads(Path(p).read_text()) for p in (a.factorial, a.tail, a.binned))
     check_pair(res, tail)
+    if binned["inputs"] != res["inputs"]:
+        raise SystemExit("the spline-free check read different traces")
     t, f = Path(a.out_tables), Path(a.out_figures)
     t.mkdir(parents=True, exist_ok=True)
     f.mkdir(parents=True, exist_ok=True)
     (t / "c1_factorial.tex").write_text(table(res), encoding="utf-8")
     (t / "c1_factorial_curse.tex").write_text(curse_table(res, tail), encoding="utf-8")
-    (t / "macros_c1_factorial.tex").write_text(macros(res, tail), encoding="utf-8")
+    (t / "macros_c1_factorial.tex").write_text(macros(res, tail) + binned_macros(binned), encoding="utf-8")
     print("[factorial-outputs]", *(p.name for p in figure(res, f)), "c1_factorial.tex c1_factorial_curse.tex macros_c1_factorial.tex")
     return 0
 

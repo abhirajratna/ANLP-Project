@@ -36,11 +36,16 @@ def artifact(tmp_path):
                 del e["field"], e["residual"]                # a tail run has neither
                 e["curse"] = est(.777)
     q.write_text(json.dumps(res))
+    row = lambda lo, hi, a, w: {"conf": [lo, hi], "all": {"acc": a}, "winners32": {"acc": w}}  # noqa: E731
+    b = tmp_path / "binned.json"
+    b.write_text(json.dumps({"inputs": {"x": 1}, "cells": {c: {
+        "curse": est(-.2), "bands": [row(0, .3, .1, .2), row(.3, .5, .3, .2), row(.5, .7, .3, .5), row(.999, 1.0, .9, 1)]}
+        for c in F.CELLS}}))
     return p, q
 
 
 def run(artifact, tmp_path):
-    return O.main(["--factorial", str(artifact[0]), "--tail", str(artifact[1]),
+    return O.main(["--factorial", str(artifact[0]), "--tail", str(artifact[1]), "--binned", str(tmp_path / "binned.json"),
                    "--out-tables", str(tmp_path / "t"), "--out-figures", str(tmp_path / "f")])
 
 
@@ -52,10 +57,12 @@ def test_outputs(artifact, tmp_path):
     assert "scripts/c1_factorial_outputs.py" in tex and "---" not in tex.split("\\midrule")[1]
     mac = (tmp_path / "t/macros_c1_factorial.tex").read_text()
     names = re.findall(r"\\newcommand\{\\(\w+)\}", mac)
-    assert len(names) == len(set(names)) == 2 * (len(F.CELLS) + len(F.EFFECTS)) * (len(O.QUANTITY) + 3) * 3 + 4
+    assert len(names) == len(set(names)) == 2 * (len(F.CELLS) + len(F.EFFECTS)) * (len(O.QUANTITY) + 3) * 3 + 4 + 3 * len(F.CELLS) + 4
     assert all(n.isalpha() for n in names)                      # TeX control words take letters only
     assert "\\newcommand{\\COneFacTuningOnGsmEOneUni}{0.010}" in mac
     assert "\\newcommand{\\COneFacBaseGsmCurseDec}{0.010}" in mac and "\\newcommand{\\COneFacBaseGsmCurseTailDec}{0.777}" in mac
+    for want in ("AccWinners}{50}", "AccAll}{30}", "BandsAbove}{1}", "Bands}{2}", "InstructFinewebCurse}{-0.200}"):
+        assert "\\newcommand{\\COneFacBinned" + want in mac
     curse = (tmp_path / "t/c1_factorial_curse.tex").read_text()
     assert curse.count("$0.777$") == 2 * (len(F.EFFECTS) + len(F.CELLS)) and "---" not in curse.split("\\midrule")[1]
 

@@ -21,4 +21,5 @@ done
 "$PY" scripts/c1_paper_outputs.py --results "$OUT" --tail artifacts/c1/corrected_tail/corrected
 # the model x text 2x2 (deviations 21 and 25)
 "$PY" scripts/c1_factorial_outputs.py --factorial artifacts/c1/c1_factorial_llada_fp16_v2.json \
-    --tail artifacts/c1/c1_factorial_llada_fp16_tail_v1.json
+    --tail artifacts/c1/c1_factorial_llada_fp16_tail_v1.json \
+    --binned artifacts/c1/c1_binned_curse_llada_fp16_v1.json

@@ -110,7 +110,9 @@ weights over three mask-rate bands, $(0.35,0.55]$, $(0.55,0.75]$ and $(0.75,1]$ 
 In decoder states the text effect is \CresCI{COneFacTextInBaseMatchedDec} for Base and
 \CresCI{COneFacTextInInstructMatchedDec} for Instruct, an interaction of \CresCI{COneFacInteractionMatchedDec}: neither factor has one
 effect. In uniform states tuning and GSM8K each lower E1. The whole winner's curse (Table~\ref{tab:c1-factorial-curse}) in decoder states of
-LLaDA-8B-Instruct is negative on FineWeb-Edu, with the added knots too (\CresCI{COneFacInstructFinewebCurseTailDec}), is not detected on GSM8K
+LLaDA-8B-Instruct is negative on FineWeb-Edu, with the added knots too (\CresCI{COneFacInstructFinewebCurseTailDec}) and with accuracy by confidence bin in place of the spline
+(\CresCI{COneFacBinnedInstructFinewebCurse}): at confidence 0.5 to 0.7, winners of \VivaPoolMax{} are right \Cres{COneFacBinnedAccWinners}\% of the time and
+all masked positions \Cres{COneFacBinnedAccAll}\%, and winners are right more often in \Cres{COneFacBinnedBandsAbove} of \Cres{COneFacBinnedBands} bands from 0.3 to 0.999. It is not detected on GSM8K
 with the few-shot prompt, and is positive with the zero-shot chat prompt of the main arm (\CresCI{COneFacInstructGsmChatCurseDec}, on these
 questions). The two prompts differ by \CresCI{COneFacChatVsFewshotPromptCurseDec}, so we cannot say that the prompt causes
 this. The crossing covers one model family and carries no claims.

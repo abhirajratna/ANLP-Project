@@ -384,3 +384,9 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       pi_hat(l) by accuracy in 60-quantile confidence bins of the fit half (edges from all positions and
       from the winners), and compares the raw accuracy of winners of 32 and of all positions by
       confidence band. If its interval in that cell does not lie below 0, the sentence leaves the paper.
+    - **Result (31 Dec 2026, `artifacts/c1/c1_binned_curse_llada_fp16_v1.json`).** The sentence stays:
+      -0.051 [-0.055, -0.047] in that cell. The other four cells agree with the spline (-0.006, +0.005,
+      +0.007, +0.023, the same intervals on either side of 0). At confidence 0.5 to 0.7 the winners
+      of 32 are right 48% of the time and all masked positions 32%, and winners are right more often in
+      each of the seven bands from 0.3 to 0.999. (The edges give 117 to 119 bins, not 60: two
+      sets of 60-quantiles, merged.)
