@@ -76,7 +76,7 @@ values.
 \emph{Time split:} on unseen Wikipedia articles (a quarter of the documents) the small negative
 uniform-state E1 of the base models is not reproduced (LLaDA-8B-Base:
 \CresCI{COneLladaBaseTimeSplitContrastUni}): seen text, the change of domain, or too small to
-detect here; the 110M model's grows (\Cres{COneMdlmTimeSplitContrastUni}); it saw neither set, so
+detect here; the 110M model's grows ($\Cres{COneMdlmTimeSplitContrastUni}$); it saw neither set, so
 domain, not contamination, moves it. Decoder-state E1 stays positive, its interval excluding 0, for all three.
 \emph{Knots:} E2 keeps its sign and declared flag with 5 and 13 knots in \Cres{COneKnotsAgree} of
 \Cres{COneKnotsCells} cells.
@@ -90,7 +90,7 @@ the form, their size does.
 Table~\ref{tab:c1-curse} repeats Own and the whole curse with knots at the 98th, 99th and 99.8th percentiles added to $\hat\pi(\ell)$.
 We chose them on simulated traces, where the main fit reads the curse low (\S\ref{sec:validation}), before computing
 either on real ones; the runs with 5 and 13 knots also stop at the 95th percentile and cannot show this. In that
-simulation residual selection alone is off by \ETwoSimBiasThirdContext{} on a truth of 0, so the split of the curse into its two
+simulation residual selection alone is off by $\ETwoSimBiasThirdContext$ on a truth of 0, so the split of the curse into its two
 parts is less reliable than their sum. E2 keeps the main fit: with the added knots the two calibrators no longer share a form.
 \emph{Independent estimator:}
 % artifacts/c1/independent_estimator (HF 21130a52, report half): E2 = field_contrast_est at m = 32.

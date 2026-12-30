@@ -349,3 +349,9 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     - **Decision rule.** The paper says that a base model's growth in decoder states is mostly
       ordinary miscalibration only if Own is more than half of E1 with both sets of knots, and
       that an instruct arm has a winner's curse only if both intervals lie above 0.
+    - **Result (30 Dec 2026, `artifacts/c1/corrected_tail`).** Both parts of the rule hold in k=4
+      decoder states. Own is 186%, 76% and 130% of E1 for LLaDA-8B-Base, Dream-7B-Base and the
+      110M model with 9 knots, and 183%, 74% and 120% with the added ones. All four instruct
+      intervals of the whole curse lie above 0 with both. No contrast of the whole curse moves by
+      more than 0.005. In simulation the added knots remove the bias (-0.0067 to +0.0002,
+      `artifacts/t0/e2_coverage_tail_v1.json`), but they were chosen on that simulator.
