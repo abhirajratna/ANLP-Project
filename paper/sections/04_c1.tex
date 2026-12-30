@@ -112,10 +112,10 @@ neither tuning nor a task: it is \Cres{COneFacBaseFinewebEOneDec} to \Cres{COneF
 \paragraph{When in decoding?}
 % deviations 22 and 27: COneRate... macros of scripts/c1_mask_rate_outputs.py, COneFacFine... of c1_factorial_outputs.py
 In $k{=}4$ decoder states of the instruct models on the tasks E1 is \Cres{COneRateInstructTopMin} to \Cres{COneRateInstructTopMax} while over 90\% of the
-answer is masked (\Cres{COneRateInstructTopShareMin}--\Cres{COneRateInstructTopShareMax}\% of states) and
-$\Cres{COneRateInstructBelowMin}$ to \Cres{COneRateInstructBelowMax} at lower mask rates. In the base and 110M models it is
-\Cres{COneRateBaseMin} to \Cres{COneRateBaseMax} at every mask rate (Table~\ref{tab:c1-mask-rate}, exploratory).
-LLaDA-8B-Instruct's on FineWeb-Edu is \Cres{COneFacFineInstructFinewebLowDec} even at low rates (Table~\ref{tab:c1-factorial-bands}).
+answer is masked and
+$\Cres{COneRateInstructBelowMin}$ to \Cres{COneRateInstructBelowMax} at lower mask rates; the former states contribute \Cres{COneRateInstructTopShareMin}\% to \Cres{COneRateInstructTopShareMax}\% of E1. In the base and 110M models it is
+\Cres{COneRateBaseMin} to \Cres{COneRateBaseMax} at every mask rate on the main documents (Table~\ref{tab:c1-mask-rate}, exploratory).
+LLaDA-8B-Instruct's on FineWeb-Edu is \Cres{COneFacFineInstructFinewebLowDec} even in $(0.35,0.55]$ (Table~\ref{tab:c1-factorial-bands}).
 
 \paragraph{How much is the winner's curse?}
 % Corrected split (deviation 20) and the whole curse (deviation 23): macros of split_range_macros in
@@ -180,5 +180,5 @@ random-mask ECE (descriptive, \S\ref{sec:c1-app-native}).
 \label{sec:c1-robust}
 
 Decoder-state E1 keeps its sign in every arm when position, token type or temperature by mask rate is controlled, and on unseen articles, where the base models' small
-negative uniform-state E1 does not reappear; with token type its interval holds 0. A 4-bit check does not rule out an effect of precision.
-An additive calibrator shrinks E2 (exploratory; Appendix~\ref{sec:c1-app-robust}).
+negative uniform-state E1 does not reappear; with token type that E1's interval holds 0. A 4-bit check does not rule out an effect of precision.
+An additive calibrator shrinks E2 (all exploratory; Appendix~\ref{sec:c1-app-robust}).

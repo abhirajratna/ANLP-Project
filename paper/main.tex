@@ -63,7 +63,7 @@ visits, the gap between a committed token's confidence and its accuracy grows wi
 of candidates it beat in all seven model and task arms (Holm-corrected, held-out documents),
 and on the tokens it commits while 32--63 positions are still masked, confidence exceeds
 accuracy by \Cres{COneNativeRatioMin} to \Cres{COneNativeRatioMax} times the random-mask calibration error (descriptive).
-We estimate that in the base models this growth is mostly ordinary miscalibration, though a small winner's curse could go undetected; in the instruct models, on both tasks, it is mostly in the first steps, while over 90\% of the answer is masked, and a winner's curse is part of it; neither holds for LLaDA-8B-Instruct on web text (exploratory).
+We estimate that in the base models this growth is mostly ordinary miscalibration, though a small winner's curse could go undetected; in the instruct models, with chat prompts on both tasks, it is mostly in the first steps, while over 90\% of the answer is masked, and a winner's curse is part of it; neither holds for LLaDA-8B-Instruct on web text (exploratory).
 C2 computes the dependency and estimation errors of committing several tokens at once
 by using a JSON probe with a known joint distribution, showing that dependency dominates
 only for strongly coupled tokens committed several at a time, and on real text a weak proxy for it is near zero below the all-mask state.

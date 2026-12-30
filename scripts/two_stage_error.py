@@ -5,7 +5,7 @@
 
 tests/test_e2_boot.py bounds that error on simulated traces, and the field term only on the scale of its
 two components.  Here ``two_stage`` and ``exact_refit_draws`` get the same document resamples of the
-2x2's cells (500 documents; the seven arms have more, so a smaller error), corrected settings.  Per term:
+2x2's cells (500 documents; the seven arms have 499 to 1,979), corrected settings.  Per term:
   rms_over_width  rms(one-step - exact) over the width of the 95% interval of --cal-boot one-step draws
   sd_ratio        sd of the one-step draws over sd of the exact ones: how much too wide or narrow
   sd_exact, sd_fixed_calibrators: what refitting adds
