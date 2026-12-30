@@ -338,6 +338,21 @@ def test_split_ranges_follow_their_rules():
     assert not m.lines
 
 
+def test_independent_estimator_distance(tmp_path):
+    f = tmp_path / "s.csv"
+    row = "{},{},{},{},{},{}\n"
+    f.write_text(row.format("dataset", "kind", "m", "field_contrast_est", "field_contrast_lo", "field_contrast_hi")
+                 + "".join(row.format(d, k, mm, e, e - 0.001, e + 0.001) for d in P.INDEPENDENT_RUNS
+                           for k in P.PRIMARY_MASKS for mm, e in ((1, 0.5), (32, 0.002))))
+    R = type("R", (), {"sources": {}, "kind": lambda self, l, k, v=None:
+                       {"field_contrast": {"value": -0.001 if l == "LladaBase" else 0.001}}})()
+    m = P.Macros()
+    P.independent_macros(R, m, f)
+    assert "\\newcommand{\\COneIndependentMaxDiff}{0.0030}" in m.lines
+    assert "\\newcommand{\\COneIndependentDreamBaseUni}{0.002}" in m.lines
+    assert P.INDEPENDENT.exists() and list(R.sources.values()) == [f]
+
+
 def test_native_ratio_range_over_the_primary_arms():
     ece = dict(zip(P.MAIN_ARMS, (0.01, 0.02, 0.02, 0.02, 0.02, 0.02, 0.04)))
     row = {"level": 32, "delta": 0.05, "ci_low": 0.03, "ci_high": 0.07, "n_docs": 50}

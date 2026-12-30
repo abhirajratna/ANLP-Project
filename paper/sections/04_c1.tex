@@ -74,8 +74,8 @@ and the robustness runs.
   \centering
   \IfFileExists{tables/c1/c1_main.tex}{\Cfit{\input{tables/c1/c1_main.tex}}}{\Cpending{C1 main table}}
   \caption{C1 primary endpoints. E1 $=\Delta(\VivaPoolMax)-\Delta(1)$ and E2 $=$
-    field$(\VivaPoolMax)-$field$(1)$, with 95\% intervals (\VivaNBoot{} document resamples, calibrators held fixed for E2, \S\ref{sec:inference}; $\beta_z$: 1,000).
-    Own, Third: the same contrast of own miscalibration and of $\E_m[\hat\pi(\ell,s)-a]$ (\S\ref{sec:estimands}); Own${}+{}$E2${}+{}$Third${}={}$E1 up to rounding. $^\dagger$declared; $^*$claimed (E2: given the fitted calibrators). $\beta_z$,
+    field$(\VivaPoolMax)-$field$(1)$, with 95\% intervals (E1: \VivaNBoot{} document resamples; E2: 1,000 that also refit the calibrators, \S\ref{sec:inference}; $\beta_z$: 1,000).
+    Own, Third: the same contrast of own miscalibration and of $\E_m[\hat\pi(\ell,s)-a]$ (\S\ref{sec:estimands}); Own${}+{}$E2${}+{}$Third${}={}$E1 up to rounding. $^\dagger$declared; $^*$claimed (E2: with the corrected estimator, \S\ref{sec:estimands}). $\beta_z$,
     $\beta_z^{\mathrm{FE}}$: Eq.~\ref{eq:eqtwo} without and with state fixed effects
     ($^\ddagger$interval excludes 0).}
   \label{tab:c1-main}
@@ -110,63 +110,33 @@ from which positions stay masked.
 % 31 Oct (space): cut "for LLaDA-8B-Instruct on GSM8K they are already positive."
 % matched uniform: COneLladaBaseContrastUniMatchedTopkConfKFour, COneLladaInstructGsmContrastUniMatchedTopkConfKFour (CIs cut 31 Oct for space)
 
-% \paragraph{How much is the field term?}
-% % abhiraj, 31 Oct (review): field(1) = COne<Label>FieldOne{Uni,DecTopkConfKFour}: base and Mdlm
-% %   <= 0.001, uniform <= 0.005, instruct decoder 0.011..0.018.  Replaces the LLaDA-Base worked example.
-% E2 meets the claim rule in all \Cres{COneHolmETwoFamily} cells and is positive in 12, but only given the fitted calibrators: its intervals omit
-% their error (\S\ref{sec:inference}). The baseline field$(1)$,
-% near 0 for calibrators fitted on the averaged states alone (\S\ref{sec:estimands}), is at most
-% 0.005 except in the instruct models' decoder states (0.011 to 0.018), where E2 may also carry an
-% offset that varies with $\ell$. For the base and 110M
-% models every $|\mathrm{E2}|$ is below 0.005, of the order of what the estimator read on
-% simulated traces with no field term (\S\ref{sec:validation}), so we do not read these as a
-% winner's curse. In seven
-% of the eight instruct cells E2 is 0.013 to \Cres{COneFieldContrastDreamInstructMbppUni}
-% (Dream-7B-Instruct, MBPP, uniform states, where E1 is \Cres{COneDreamInstructMbppContrastUni}):
-% there the field term grows with $m$, as a winner's curse predicts: at equal confidence,
-% winners of large fields come from contexts where tokens are right less often. The eighth,
-% LLaDA-8B-Instruct on GSM8K in uniform states, is negative.
-% % Matched-form E2: the "without" E2 column of tables/c1/c1_t8.tex (c3/controls.py: logistic own and context).
-% A spline-logistic $\hat\pi(\ell)$, of $\hat\pi(\ell,s)$'s form (Table~\ref{tab:c1-t8}, without a
-% control), leaves E2's sign in every cell and its size within 0.003 except in uniform states of
-% Dream-7B-Instruct (GSM8K 0.014, MBPP 0.098), where the forms, not context, carry part of it.
-% Positions of a state share errors in every arm (within-state ICC of residuals above 0
-% throughout: at most 0.006 in the base and 110M models, 0.036 to 0.056 in the instruct models),
-% so the split has its third term (Table~\ref{tab:c1-main}, Third). It is near 0 in the base and 110M
-% models except LLaDA-8B-Base decoder states, and reaches 0.054 to 0.100 on MBPP and in
-% uniform states of Dream-7B-Instruct on GSM8K, larger than E2 in four of these five cells. There
-% winners are right less often than $\hat\pi(\ell,s)$ predicts, so selection acts more within states
-% (shared errors, or positions that differ at equal $\ell$) than through the field term;
-% E2 and $\beta_z$ are read with that in mind.
-% % 31 Oct (space): cut "Simulated shared errors gave a negative third term, unlike these cells, which does not rule them out."
+\paragraph{How much is the winner's curse?}
+% Corrected split (deviation 20) and the whole curse (deviation 23): macros of split_range_macros in
+% scripts/c1_paper_outputs.py; each range is over cells picked by a rule, stated there.
+E2 plus Third is the winner's curse, whatever the state features (Proposition~\ref{prop:split}). In
+$k{=}4$ decoder states of the instruct models it adds
+\CresCI{COneCurseLladaInstructGsmDecTopkConfKFour} (LLaDA-8B) and
+\CresCI{COneCurseDreamInstructGsmDecTopkConfKFour} (Dream-7B) to the gap on GSM8K, and
+\CresCI{COneCurseLladaInstructMbppDecTopkConfKFour} and
+\CresCI{COneCurseDreamInstructMbppDecTopkConfKFour} on MBPP (exploratory).
 
-\paragraph{How much is the field term?}
-% abhiraj, 31 Oct (review): field(1) = COne<Label>FieldOne{Uni,DecTopkConfKFour}: base and Mdlm
-%   <= 0.001, uniform <= 0.005, instruct decoder 0.011..0.018.  Replaces the LLaDA-Base worked example.
-E2 meets the claim rule in all \Cres{COneHolmETwoFamily} cells and is positive in 12. This holds
-only given the fitted calibrators, since its intervals leave out their error (\S\ref{sec:inference}).
-The baseline field$(1)$ is near 0 when calibrators are fitted on averaged states alone
-(\S\ref{sec:estimands}). It is at most 0.005, except in instruct decoder states (0.011 to 0.018),
-where E2 may also hold an offset that varies with $\ell$. In the base and 110M models every
-$|\mathrm{E2}|$ is below 0.005, as small as the estimator gave on simulated traces with no field
-term (\S\ref{sec:validation}), so we do not read a winner's curse there. In seven of the eight
-instruct cells E2 runs from 0.013 to \Cres{COneFieldContrastDreamInstructMbppUni}
-(Dream-7B-Instruct, MBPP, uniform states; E1 is \Cres{COneDreamInstructMbppContrastUni}). There the
-field term grows with $m$, as a winner's curse predicts: at equal confidence, winners of large
-fields come from contexts where tokens are right less often. The eighth (LLaDA-8B-Instruct, GSM8K,
-uniform) is negative.
-% Matched-form E2: the "without" E2 column of tables/c1/c1_t8.tex (c3/controls.py: logistic own and context).
-A spline-logistic $\hat\pi(\ell)$ of the same form as $\hat\pi(\ell,s)$ (Table~\ref{tab:c1-t8}, no
-control) keeps E2's sign in every cell and its size within 0.003. The exception is uniform states
-of Dream-7B-Instruct (GSM8K 0.014, MBPP 0.098), where the model form, not context, carries part of E2.
-Residuals correlate within states in every arm (ICC at most 0.006
-in base and 110M models, 0.036 to 0.056 in instruct models). Residual selection, the split's third term
-(Table~\ref{tab:c1-main}, Third), is near 0 in base and 110M models, except LLaDA-8B-Base decoder
-states. It reaches 0.054 to 0.100 on MBPP and in Dream-7B-Instruct uniform states on GSM8K, and is
-larger than E2 in four of these five cells. In those cells winners are right less often than
-$\hat\pi(\ell,s)$ predicts, so selection works more through what our state features miss
-than through the field term. E2 and $\beta_z$ should be read with this in mind.
-% 31 Oct (space): cut "Simulated shared errors gave a negative third term, unlike these cells, which does not rule them out."
+E2, the part the features explain, meets the claim rule in \Cres{COneConfirmedETwo} of
+\Cres{COneHolmETwoFamily} cells. In the base and 110M models $|\mathrm{E2}|$ is at most
+\Cres{COneETwoBaseAbsMax}, and in decoder states of both base models its interval holds 0: there the
+gap grows through own miscalibration, not a winner's curse. In \Cres{COneETwoInstructClaimed} of the
+eight instruct cells E2 is claimed and positive, \Cres{COneETwoInstructMin} to
+\Cres{COneETwoInstructMax}: at equal confidence, winners of large fields come from contexts where
+tokens are right less often. The other two are LLaDA-8B-Instruct in uniform states on GSM8K, where
+E2 is near 0, and in decoder states on MBPP
+(\CresCI{COneFieldContrastLladaInstructMbppDecTopkConfKFour}). In the latter the curse is residual
+selection (\CresCI{COneThirdLladaInstructMbppDecTopkConfKFour}).
+
+Residual selection is not small elsewhere either: its interval lies above 0 in
+\Cres{COneThirdInstructAbove} of the eight instruct cells (up to \Cres{COneThirdInstructMax}), and in
+\Cres{COneThirdOverETwo} of them it exceeds $|\mathrm{E2}|$. Winners there are right less often than
+$\hat\pi(\ell,s)$ predicts, so selection also works through what our state features miss.
+Residuals correlate within states in every arm (ICC at most \Cres{COneICCBaseMax} in base and 110M
+models, \Cres{COneICCInstructMin} to \Cres{COneICCInstructMax} in instruct models).
 
 % ------------------------------------------------------------------- beta_z
 \subsection{The selection diagnostic $\beta_z$}
@@ -175,7 +145,7 @@ than through the field term. E2 and $\beta_z$ should be read with this in mind.
 $\beta_z$ (Eq.~\ref{eq:eqtwo}) asks whether winning a larger field predicts correctness beyond
 the winner's own log-odds; we read it beside the sign of E2 (\S\ref{sec:validation}).
 Without fixed effects it excludes 0 in all 14 cells (Table~\ref{tab:c1-main}) and is negative in
-12, and with them its interval holds 0 in 8 of those 12: the pattern of a field effect; E2 is positive in all of them but uniform states of LLaDA-8B-Instruct on GSM8K.
+12, and with them its interval holds 0 in 8 of those 12: the pattern of a field effect.
 % 31 Oct (space): cut "The two positive cells, LLaDA-8B-Base and 110M decoder states, have E2 near the estimator's bias."
 % counts: \ddagger markers of tab:c1-main (regen of 28 Oct; recheck at the final regen)
 Holm, run within each arm and kind of state, rejects \Cres{COneHolmGammaReject} of the
@@ -197,10 +167,9 @@ in every arm and at every $k\in\{2,4,8\}$ (sup-$t$ $p\le0.002$; exploratory): to
 the base and 110M models and 0.03 to 0.06 in the instruct models, so C3a's calibrator is fitted on
 decoder states (\S\ref{sec:c3}).
 % ranges and p from tables/c1/c1_e3.tex, matched columns (regen of 28 Oct; recheck)
-The decoder's own commits are more overconfident still: with 32--63 positions masked, $c-a$ on the $k{=}4$ decoder's commits is 1.8 to 4.4 times its
+The decoder's own commits are more overconfident still: with 32--63 positions masked, $c-a$ on the $k{=}4$ decoder's commits is \Cres{COneNativeRatioMin} to \Cres{COneNativeRatioMax} times its
 arm's random-mask ECE in every arm, its interval above it (descriptive;
 Appendix~\ref{sec:c1-app-native}).
-% Hand-typed, re-check at the regen: 1.8, 4.4 (unrounded ratios 1.85 DreamBase .. 4.35 DreamInstructMbpp).
 
 % ------------------------------------------------------------------- controls, robustness
 \subsection{Controls and robustness}
@@ -210,7 +179,7 @@ Appendix~\ref{sec:c1-app-native}).
 Position, token type and a temperature per mask-rate bin leave decoder-state E1 with its
 sign in every arm, but not LLaDA-8B-Base's small uniform-state E1, which token type takes
 to 0; a 4-bit check does not rule out an effect of precision (Appendix~\ref{sec:c1-app}). Five checks repeat the contrasts outside the Holm families
-(code archive).
+(Tables~\ref{tab:c1-sens} and~\ref{tab:c1-ts}).
 \emph{Contamination:} without the \VivaLladaContamFlagged{} LLaDA and \VivaDreamContamFlagged{}
 Dream documents the screen flagged (\S\ref{sec:models}), both base models' E1 equal their main
 values.
@@ -221,20 +190,13 @@ detect here; the 110M model's grows (\Cres{COneMdlmTimeSplitContrastUni}); it sa
 domain, not contamination, moves it. Decoder-state E1 stays positive, its interval excluding 0, for all three.
 \emph{Knots:} E2 keeps its sign and declared flag with 5 and 13 knots in \Cres{COneKnotsAgree} of
 \Cres{COneKnotsCells} cells.
-% abhiraj, 31 Oct (review): additive E2 (COneFieldContrast<Label>Additive<Tag>): LladaInstructMbpp Uni
-%   0.000 [-0.004, 0.004]; Mdlm Dec 0.001 (sign flip); other six positive instruct cells 0.013 (LI-GSM dec),
-%   0.007 (LI-MBPP dec), 0.005 (DI-GSM uni), 0.013 (DI-GSM dec), 0.098 (DI-MBPP uni), 0.039 (DI-MBPP dec).
 \emph{Calibrator form:} with the additive calibrator (\S\ref{sec:estimands}) it does in
-\Cres{COneAdditiveAgree} of \Cres{COneAdditiveCells} cells. The two exceptions, claimed cells whose E2
-we therefore do not rely on, are uniform states of LLaDA-8B-Instruct on MBPP, where E2 falls from
-0.013 to 0.000 (interval holding 0), and 110M decoder states, where it goes from $-0.002$ to $0.001$. The other six
-positive instruct-model E2s shrink to 0.005--0.098, two of them (Dream-7B-Instruct on GSM8K,
-uniform; LLaDA-8B-Instruct on MBPP, decoder) to 0.005 and 0.007, close to the base models' E2.
-% cells: COneFieldAdditiveAgree<Label><Tag> = no (regen of 28 Oct; recheck)
+\Cres{COneAdditiveAgree} of \Cres{COneAdditiveCells} cells. The \Cres{COneETwoInstructClaimed}
+positive instruct-model E2s shrink to
+\Cres{COneETwoInstructAdditiveMin}--\Cres{COneETwoInstructAdditiveMax}, and
+\Cres{COneETwoInstructAdditiveAbove} of them keep an interval above 0: their sign does not depend on
+the form, their size does.
 \emph{Independent estimator:}
-% dorigo/report-40754 (HF 21130a52), report half, k4 arms; numbers hand-typed from summary_e2.csv
-% (E1 rounded to 3 dp as in tab:c1-main); field_contrast_est decoder:topk_conf:k4 from summary_e2.csv;
-% null floor 0.0031 from summary.md.  Text: abhiraj 20261027T203627Z-abhiraj-f000 (ayush agreed).
+% artifacts/c1/independent_estimator (HF 21130a52, report half): E2 = field_contrast_est at m = 32.
 an exact all-subsets estimator with its own calibrator (after \citealt{dorigo2026greedy})
-reproduces E1 in all four base cells and matches E2 in sign and size (at most the $0.003$ it reads
-with no field term), except in LLaDA decoder states ($-0.0004$ vs $0.004$).
+reproduces E1 in all four base cells and puts E2 within \Cres{COneIndependentMaxDiff} of ours.

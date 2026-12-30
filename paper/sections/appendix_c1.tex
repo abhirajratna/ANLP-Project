@@ -60,7 +60,7 @@ base models' E2.
 \label{sec:c1-app-native}
 % Native gap (sec:estimands): macros COne<Label>Native<level>DecTopkConfKFour[Lo|Hi] (PR #57),
 % groups of >= 10 documents.  Native at |M_t| 32-63 / uniform-state ECE = 1.85 (DreamBase) ..
-% 4.35 (DreamInstructMbpp), CI low end above the ECE in all 7.  Re-check at the regen.
+% 3.41 (DreamInstructMbpp) with the corrected ECE, CI low end above the ECE in all 7.
 For tokens the $k{=}4$ decoder commits with 32--63 positions masked, $c-a$ is
 \CresCI{COneLladaInstructGsmNativeThirtyTwoDecTopkConfKFour} for LLaDA-8B-Instruct on GSM8K,
 against an ECE of \Cres{COneLladaInstructGsmECEUni} over random masks; it is 0.013 to 0.018 for
@@ -73,9 +73,33 @@ with lost context, so this describes and does not test E1.
   \IfFileExists{tables/c1/c1_t8.tex}{\Cfit{\renewcommand{\addlinespace}[1][]{}\input{tables/c1/c1_t8.tex}}}{\Cpending{C1 controls table}}
   \caption{Controls: E1 and E2 without a control and with position, token type, or a
     temperature per mask-rate bin (it rescales confidence only: no E2). E2 here
-    uses logistic calibrators for both $\hat\pi(\ell)$ and $\hat\pi(\ell,s)$, so with and without
-    differ only by the control; its ``without'' value differs from the isotonic E2 of
-    Table~\ref{tab:c1-main}. $^\ddagger$the paired with-minus-without difference has a 95\%
+    comes from the pre-registered control analysis: calibrators fitted on every state and held fixed
+    in the bootstrap, so its ``without'' value and interval differ from the E2 of Table~\ref{tab:c1-main}. $^\ddagger$the paired with-minus-without difference has a 95\%
     interval excluding 0. Exploratory.}
   \label{tab:c1-t8}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \Cfit{\input{tables/c1/c1_e2_frozen.tex}}
+  \caption{The correction of \S\ref{sec:estimands}, every arm: E2 and ECE as pre-registered (frozen) and corrected.
+    Frozen E2 intervals hold the calibrators fixed; corrected ones refit them. The frozen ECE left out states
+    with fewer than \VivaPoolMax{} masked positions by mistake; the corrected one covers all masked positions.
+    TS: time-split documents. $^\dagger$declared.}
+  \label{tab:c1-frozen}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \Cfit{\input{tables/c1/c1_sensitivity.tex}}
+  \caption{E1 and E2 with 5, 9 and 13 knots and without the documents the contamination screen flagged,
+    and E2 with the additive calibrator (E2 add.). Exploratory.}
+  \label{tab:c1-sens}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \Cfit{\input{tables/c1/c1_timesplit.tex}}
+  \caption{The columns of Table~\ref{tab:c1-main} on the time-split documents. Exploratory.}
+  \label{tab:c1-ts}
 \end{table*}

@@ -95,14 +95,16 @@ positions of those states. Answers under \VivaPoolMax{} tokens give none: 8/659 
 \label{sec:estimands}
 
 \paragraph{Calibrators.}
-Both are fitted on the fit half, per kind of state. $\hat\pi(\ell)$ is isotonic in $\ell$. $\hat\pi(\ell,s)$ is
+Both are fitted on the fit half, per kind of state, on the states the averages use (at least
+\VivaPoolMax{} masked positions), so the field term is near 0 at $m=1$. $\hat\pi(\ell,s)$ is
 logistic in a restricted cubic spline of $\ell$ plus the state's field features (median $\ell$
 of its masked positions, mask rate, $\log|M|$, decoding step, not in uniform states), which are
 our $\phi(s)$ in \eqref{eq:gapsplit}, and their products with $\ell$, so the slope varies too; an additive form, without these products, is a sensitivity check.
-Documents and their states weigh equally (pool weights, Appendix~\ref{sec:c1-app}). The
-calibrators are fitted on every state but the averages use only states with at
-least \VivaPoolMax{} masked positions, so the estimated field term need not be zero at $m=1$:
-E2, a contrast, removes only an offset constant in $\ell$.
+$\hat\pi(\ell)$ is the same model without the features, so the two differ by context only.
+Documents and their states weigh equally (pool weights, Appendix~\ref{sec:c1-app}).
+This is a post hoc correction: the pre-registered $\hat\pi(\ell)$ was isotonic, both were fitted on
+every state, and the bootstrap held them fixed. That estimator reads high in simulation
+(\S\ref{sec:validation}), and we replaced it after its report-half results were known; Table~\ref{tab:c1-frozen} gives both.
 
 \paragraph{E1, E2 and the native gap.}
 E1 is $\Delta(m)$ \eqref{eq:gap}, with primary contrast $\Delta(\VivaPoolMax)-\Delta(1)$,
@@ -140,8 +142,9 @@ states at equal confidence and mask rate) and the controls are defined in Append
 The document is the unit. Intervals are 95\% percentile intervals over \VivaNBoot{} document
 resamples, one matrix per run shared across pool sizes, estimands and arms, so contrasts
 come from differenced draws. Eqs.~\ref{eq:eqtwo}--\ref{eq:eqthree} are refit per resample and use 1,000 (knot runs: 200).
-Calibrators are not refitted: E2 intervals carry only the report half's spread in $(\ell,s)$, not
-the calibrators' estimation error, so they understate E2's uncertainty.
+Intervals of the three parts of the gap use 1,000 resamples of both halves and refit both
+calibrators in each (one Newton step), so they carry the calibrators' estimation error; those of the
+controls (Table~\ref{tab:c1-t8}) hold the calibrators fixed.
 
 \paragraph{Declaring effects, multiple testing.}
 An effect is declared only if its interval excludes 0 \emph{and} its magnitude exceeds twice
@@ -159,10 +162,14 @@ We ran the pipeline on simulated traces (code archive) in four worlds: calibrate
 miscalibrated alike in every context; miscalibrated by context (the winner's curse of
 Proposition~\ref{prop:split}); and errors shared within a state (violating
 Proposition~\ref{prop:select}). The E1 contrast was zero only in the first, and $\beta_z$ without
-fixed effects strongly negative only in the third. Three findings shape \S\ref{sec:c1}:
-the field-term estimator reads high (at $m=\VivaPoolMax$, \TZeroFieldCalibrated{} and
-\TZeroFieldUniform{} where the truth is zero; above it otherwise); fixed effects do
-not fully clean $\beta_z$ there; and shared errors give a \emph{negative} field
+fixed effects strongly negative only in the third. Three findings shape \S\ref{sec:c1}. First, over \ETwoSimRuns{} simulated data sets of \ETwoSimDocs{}
+documents, E2 is unbiased where the truth is zero (its interval covers 0 in
+\ETwoSimCoverageCorrectedCalibrated{}\% and \ETwoSimCoverageCorrectedUniform{}\%), but reads high by
+\ETwoSimBiasCorrectedContext{} on a truth of \ETwoSimTruthContext{} where context matters
+(\ETwoSimCoverageCorrectedContext{}\% coverage); the pre-registered estimator covered the truth in
+\ETwoSimCoverageFrozenCalibrated{}\%, \ETwoSimCoverageFrozenUniform{}\% and
+\ETwoSimCoverageFrozenContext{}\%. Second, fixed effects do not fully clean $\beta_z$ in the third
+world. Third, shared errors give a \emph{negative} field
 term with a \emph{positive} $\beta_z$ without fixed effects. Too few knots let curvature load onto $z_{r,m}$; we use \VivaKnots{}.
 
 % \subsection{Inference}

@@ -64,6 +64,7 @@ table is a bare ``tabular`` inside a ``\\footnotesize`` group; the caption is th
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import math
 import os
@@ -753,6 +754,11 @@ def split_range_macros(R: Results, m: Macros) -> None:
     m.comment("residual selection, contrast m = 32 minus 1, two-stage interval: COneThird<Label><Tag>[Lo|Hi]")
     for (label, mask), c in cells.items():
         _est_macros(m, f"{p}Third{label}{arm_tag(mask)}", c["third"])
+    m.comment("the whole winner's curse, E2 + Third (deviation 23), where the rerun has it: COneCurse<Label><Tag>[Lo|Hi]")
+    for (label, mask) in cells:
+        curse = R.kind(label, mask)["contrasts_two_stage"].get("curse")
+        if curse:
+            _est_macros(m, f"{p}Curse{label}{arm_tag(mask)}", curse)
     inst = [c for (label, _), c in cells.items() if label in INSTRUCT]
     base = [c for (label, _), c in cells.items() if label not in INSTRUCT]
     f = lambda x: f"{x:.3f}"  # noqa: E731
@@ -778,6 +784,31 @@ def split_range_macros(R: Results, m: Macros) -> None:
     if above:
         m.add(f"{p}ThirdInstructMax", f(max(c["third"]["value"] for c in above)))
         m.add(f"{p}ThirdOverETwo", str(sum(c["third"]["value"] > abs(c["e2"]["value"]) for c in above)))
+
+
+INDEPENDENT = ROOT / "artifacts/c1/independent_estimator/summary_e2.csv"
+INDEPENDENT_RUNS = {"c1-llada-base": "LladaBase", "c1-dream-base": "DreamBase"}
+
+
+def independent_macros(R: Results, m: Macros, path: Path = INDEPENDENT) -> None:
+    """E2 of the independent estimator in the four base cells, and its largest distance from ours."""
+    if not path.exists():
+        return
+    got = {}
+    with open(path, newline="") as f:
+        for row in csv.DictReader(f):
+            if row["m"] == "32" and row["dataset"] in INDEPENDENT_RUNS and row["kind"] in PRIMARY_MASKS:
+                got[INDEPENDENT_RUNS[row["dataset"]], row["kind"]] = {
+                    "value": float(row["field_contrast_est"]),
+                    "ci": [float(row["field_contrast_lo"]), float(row["field_contrast_hi"])]}
+    ours = {c: (R.kind(*c) or {}).get("field_contrast") for c in got}
+    if len(got) != 4 or not all(ours.values()):
+        return
+    m.comment(f"independent estimator ({path.name}): its E2 in the four base cells, and max |its E2 - ours|")
+    for (label, mask), e in got.items():
+        _est_macros(m, f"COneIndependent{label}{arm_tag(mask)}", e)
+    m.add("COneIndependentMaxDiff", f"{max(abs(e['value'] - ours[c]['value']) for c, e in got.items()):.4f}")
+    R.sources["independent_estimator/summary_e2.csv"] = path
 
 
 def holm_footnote_macros(R: Results, m: Macros) -> None:
@@ -863,6 +894,7 @@ def summary_macros(R: Results, m: Macros) -> None:
     shared_error_macros(R, m)
     native_macros(R, m)
     split_range_macros(R, m)
+    independent_macros(R, m)
     if not R.summary:
         m.comment("no results/c1/summary/c1_summary.json yet: no Holm macros")
         return

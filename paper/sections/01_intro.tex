@@ -45,8 +45,8 @@ Three contributions follow.
   On teacher-forced traces from LLaDA-8B, Dream-7B and a 110M-parameter model that we trained,
   we measure the committed-token gap and its winner's-curse field term against how many candidates a token beat,
   with Holm-corrected tests on held-out documents.
-  In the states a confidence decoder visits, the gap grows with field size for every model, and the field term grows for both instruct models on both tasks.
-  For the base and 110M models the field term is near the bias of the estimator. At
+  In the states a confidence decoder visits, the gap grows with field size for every model. For the instruct models a winner's curse is part of that growth on both tasks;
+  for the base and 110M models the field term is at most \COneETwoBaseAbsMax{}. At
   equal confidence, tokens are right less often in those states than in random masks of the same size, in every model (exploratory).
   
 \item \textbf{C2, an instrument for the two errors of parallel commitment}
