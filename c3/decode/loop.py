@@ -133,11 +133,15 @@ def decode(model, x_init, policy, block_length: int | None = None, max_steps: in
                 for j, pos in enumerate(positions.tolist()):
                     if pos in prev_logp:
                         old = prev_logp[pos]
-                        # KL(p_prev || p_now), full vocabulary (KLASS Eq. 6).  The mask
-                        # token is -inf in both, and 0 * (-inf - -inf) would make it NaN.
-                        p_old = old.exp()
-                        terms = torch.where(p_old > 0, p_old * (old - logp[j]),
-                                            torch.zeros_like(p_old))
+                        # KL(p_now || p_prev), full vocabulary (KLASS Eq. 6).  This is the
+                        # direction the official implementation uses -- llada_klass.py
+                        # computes p_curr * (log p_curr - log p_prev) -- and KL is not
+                        # symmetric, so the order decides which positions read as stable.
+                        # The mask token is -inf in both, and 0 * (-inf - -inf) would be NaN.
+                        now = logp[j]
+                        p_now = now.exp()
+                        terms = torch.where(p_now > 0, p_now * (now - old),
+                                            torch.zeros_like(p_now))
                         kl = float(terms.sum().clamp_min(0.0))
                         kl_history.setdefault(pos, []).append(kl)
                     prev_logp[pos] = logp[j].clone()
