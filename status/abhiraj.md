@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2026-12-30T09:48:02Z
-branch: abhiraj/c1-paper-corrected
+updated: 2026-12-30T10:15:59Z
+branch: abhiraj/c1-confound-2x2
 ---
-c1: appendix now has every C1 table, quoted ranges are macros (local branch); still waiting for the campus VPN to fetch Ada results (tail-knot runs, 3rd 2x2 trace)
+c1: #85 approved; #86, #87, #88 need review; paper branch pushed, waits for the campus VPN to fetch the last Ada runs
