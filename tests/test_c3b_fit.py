@@ -292,3 +292,77 @@ def test_the_split_cost_is_recorded_so_it_can_be_judged(tmp_path):
     assert cost["n_model_docs"] > 0 and cost["n_calibration_docs"] > 0
     assert 0.0 <= cost["frozen_top1_on_calibration_half"] <= 1.0
     assert "upper bound" in cost["note"]
+
+
+# --- the active-block restriction -------------------------------------------------
+# c3.decode.loop scores only the lowest masked block and drains it before the next
+# begins; the traces have no blocks at all.  active_block_mask names the rows that
+# survive that difference, so these pin down what it selects and that the structural
+# features are still measured against the full canvas.
+
+def _fit_mod():
+    spec = importlib.util.spec_from_file_location(
+        "fit_c3b", Path(__file__).resolve().parents[1] / "scripts" / "fit_c3b_calibrator.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_the_active_block_is_the_lowest_masked_block_of_each_state():
+    import pandas as pd
+
+    mod = _fit_mod()
+    df = pd.DataFrame({      # state 7 spans blocks 0/1/2; state 9 sits wholly in block 1
+        "state_id":   [7, 7, 7, 7, 9, 9],
+        "position":   [10, 11, 70, 102, 45, 50],
+        "span_start": [10, 10, 10, 10, 10, 10],
+    })                       # offsets 0,1,60,92 -> blocks 0,0,1,2 | 35,40 -> blocks 1,1
+    keep = mod.active_block_mask(df, 32)
+    assert list(keep) == [True, True, False, False, True, True]
+
+
+def test_a_state_entirely_inside_one_block_keeps_every_row():
+    import pandas as pd
+
+    mod = _fit_mod()
+    df = pd.DataFrame({"state_id": [1, 1, 1], "position": [5, 6, 7],
+                       "span_start": [0, 0, 0]})
+    assert mod.active_block_mask(df, 32).all()
+
+
+def test_the_restriction_drops_rows_and_is_recorded(tmp_path):
+    _, path, man = _trace(tmp_path)
+    full, cut = tmp_path / "full.json", tmp_path / "cut.json"
+    assert _run(path, man, full).returncode == 0
+    assert _run(path, man, cut, "--active-block-only").returncode == 0
+    a, b = json.loads(full.read_text()), json.loads(cut.read_text())
+    assert b["active_block_only"] is True and a["active_block_only"] is False
+    assert b["n_fit_positions"] < a["n_fit_positions"]
+    assert b["n_fit_docs"] == a["n_fit_docs"], "whole documents must not be dropped"
+
+
+def test_the_distance_is_measured_before_the_rows_are_dropped(tmp_path):
+    """The canvas a distance is measured against is the state's full masked set.  If the
+    restriction ran first, a dropped later block would look unmasked and every surviving
+    distance would shrink, so the fitted coefficient would mean something the decoder
+    never reproduces."""
+    mod = _fit_mod()
+    _, path, man = _trace(tmp_path)
+    docs = sorted(int(d) for d, h in json.loads(Path(man).read_text()).items() if h == 0)
+    kw = dict(structural=("log_dist_unmasked", "block_rel_pos"), block_length=32)
+    full = mod.load_fit_rows(path, mod.ARMS, docs, POSITION_FEATURES, **kw)
+    cut = mod.load_fit_rows(path, mod.ARMS, docs, POSITION_FEATURES,
+                            active_block_only=True, **kw)
+    import pandas as pd
+    keep = mod.active_block_mask(pd.DataFrame({
+        "state_id": full.pos.state_id, "position": full.pos.position,
+        "span_start": np.zeros(len(full), np.int64)}), 10 ** 9)
+    del keep  # the layout above is a single block; the real check is value equality
+    kept = {(int(s), int(p)): float(v) for s, p, v in zip(
+        cut.pos.state_id, cut.pos.position, cut.extra["log_dist_unmasked"])}
+    for s, p, v in zip(full.pos.state_id, full.pos.position,
+                       full.extra["log_dist_unmasked"]):
+        got = kept.get((int(s), int(p)))
+        if got is not None:
+            assert got == pytest.approx(float(v)), (
+                "a surviving row's distance changed when the others were dropped")

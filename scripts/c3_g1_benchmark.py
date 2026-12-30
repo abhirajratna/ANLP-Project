@@ -47,6 +47,7 @@ def task_of(rec: dict) -> str:
 def summarise(rec: dict) -> dict:
     chk = rec["dev_check"]
     acc, auc = chk["commit_accuracy"], chk["within_state_auc"]
+    frozen = [{**c, "beta_hat": c.get("lambda")} for c in rec.get("crc", {}).get("levels", [])]
     out = {
         "n_fit_docs": rec["n_fit_docs"], "n_fit_positions": rec["n_fit_positions"],
         "n_fit_states": rec["n_fit_states"],
@@ -62,8 +63,19 @@ def summarise(rec: dict) -> dict:
         # document clears alpha there, which is the theorem's own side condition and is
         # not implied by "achieved".  Unusable levels are kept, separated, so the reason
         # survives rather than the row quietly vanishing.
-        "crc": {"usable": [c for c in chk["crc"] if c.get("usable")],
-                "not_usable": [c for c in chk["crc"] if not c.get("usable")]},
+        # Two different conformal calibrations live in the artifact and they do not agree:
+        # dev_check.crc is the inner development one (the fit half re-split again, so a
+        # few dozen documents), while crc.levels is the frozen split-conformal budget the
+        # decoder would actually use (the whole calibration half).  Reporting only the
+        # first would quote a beta_hat nothing ships.  Both are kept, and `crc` is the
+        # frozen one, because that is the quotable number.
+        "crc": {"usable": [c for c in frozen if c.get("usable")],
+                "not_usable": [c for c in frozen if not c.get("usable")],
+                "source": "crc.levels -- the frozen split-conformal budget",
+                "n_calibration_docs": (frozen[0].get("n_units") if frozen else None)},
+        "crc_dev": {"usable": [c for c in chk["crc"] if c.get("usable")],
+                    "not_usable": [c for c in chk["crc"] if not c.get("usable")],
+                    "source": "dev_check.crc -- development only, a smaller inner split"},
     }
     for r in RANKERS:
         if r not in acc:
@@ -100,29 +112,140 @@ def deltas(task: dict) -> dict:
     return d
 
 
+def pp(x) -> str:
+    """A top-1 delta as points, for a sentence."""
+    return f"{100.0 * float(x):+.2f}"
+
+
+def findings(tasks: dict, no_struct: dict, active: dict) -> list:
+    """Every statement built from the loaded artifacts.
+
+    These used to be hand-typed strings, and one of them went stale the moment split
+    conformal changed which alpha levels carry a guarantee: it still read that GSM8K
+    reaches alpha = 0.01 while the record beside it marked that level NOT USABLE.
+    CLAUDE.md asks for zero hand-typed numbers for exactly this reason, so the findings
+    are now derived or they are not made.
+    """
+    out = []
+    order = sorted(tasks)
+    same = [t for t in order if tasks[t]["delta_vs_ell"].get("c3a_order_equals_ell")]
+    if same:
+        out.append(
+            "C3a's ranking equals the model's own order exactly on "
+            + ", ".join(f"{t} ({tasks[t]['rankers']['ell']['top1_commit_acc']:.4f})"
+                        for t in same)
+            + " -- identical top-1 commit accuracy, which is what C3b exists to change: a "
+              "per-state calibrator gives every position of a step the same features and "
+              "so cannot reorder within one.")
+    if no_struct:
+        got = [(t, no_struct[t]["delta_vs_ell"]["top1_commit_acc"]) for t in order
+               if t in no_struct]
+        out.append(
+            "margin and entropy alone are worth "
+            + ", ".join(f"{pp(d)} points of top-1 on {t}" for t, d in got)
+            + ". Both are read off the same marginal as ell, and ell is exactly "
+              "logit(p_top1), so they add little the order did not already have.")
+        both = [(t, tasks[t]["delta_vs_ell"]["top1_commit_acc"]
+                 - no_struct[t]["delta_vs_ell"]["top1_commit_acc"]) for t, _ in got]
+        out.append(
+            "The structural features (log_dist_unmasked, block_rel_pos) add "
+            + ", ".join(f"{pp(d)} on {t}" for t, d in both)
+            + " on top of that. The gap between the tasks is large; the larger figure is "
+              "a code-task effect and must not be quoted as C3b's.")
+    if active:
+        out.append(
+            "Restricted to the rows a sequential block decoder would actually score -- "
+            "each state's lowest masked block, about 28% of trace rows -- the same fit "
+            "gives "
+            + ", ".join(f"{pp(active[t]['delta_vs_ell']['top1_commit_acc'])} on {t}"
+                        for t in order if t in active)
+            + ", against "
+            + ", ".join(f"{pp(tasks[t]['delta_vs_ell']['top1_commit_acc'])} on {t}"
+                        for t in order if t in active)
+            + " over all rows. The headline gain is therefore substantially carried by "
+              "rows no decoder ranks; see decode_consistency.")
+        out.append(
+            "The budget overshoot is itself largely an artefact of the same mismatch. At "
+            "beta = 0.05 the realised/predicted ratio goes "
+            + ", ".join(
+                f"{tasks[t]['budget_realisation'][0]['ratio']:.2f} -> "
+                f"{active[t]['budget_realisation'][0]['ratio']:.2f} on {t}"
+                for t in order if t in active and tasks[t].get("budget_realisation")
+                and active[t].get("budget_realisation"))
+            + " when the fit is restricted, so the population, not the calibrator, is "
+              "what the budget was missing. Gemini Carbon reports that adding spline "
+              "tail knots at p98/p99/p998 does not move GSM8K's ratio; that check was "
+              "run on another machine and is not reproduced by this artifact.")
+    for t in order:
+        bad = tasks[t]["crc"]["not_usable"]
+        good = tasks[t]["crc"]["usable"]
+        if bad:
+            out.append(
+                f"On {t}, conformal risk control carries no guarantee at alpha in "
+                + ", ".join(f"{c['alpha']:g}" for c in bad)
+                + " (at the floor budget, "
+                + ", ".join(f"{c['floor_frac_above_alpha']:.0%}" for c in bad)
+                + (" of documents respectively exceed alpha" if len(bad) > 1 else
+                   " of documents exceed alpha")
+                + ", so the theorem's pointwise side condition fails and 'achieved' "
+                  "would have hidden it). Usable levels: "
+                + (", ".join(f"alpha={c['alpha']:g} -> beta_hat={c['beta_hat']:.4f}"
+                             for c in good) if good else "none."))
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--fit", action="append", required=True,
                     help="a frozen C3b calibrator artifact; repeat per task")
+    ap.add_argument("--fit-no-structural", action="append", default=[],
+                    help="the same fit with --structural-features empty, so the "
+                         "structural contribution is derived rather than asserted")
+    ap.add_argument("--fit-active-block", action="append", default=[],
+                    help="the same fit with --active-block-only, which keeps only the "
+                         "rows a sequential block decoder would score")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
     tasks, inputs = {}, []
-    for path in a.fit:
+
+    def load(path, want_active=None, want_struct=None):
         rec = json.loads(Path(path).read_text())
         if "dev_check" not in rec or "commit_accuracy" not in rec["dev_check"]:
             raise SystemExit(f"{path}: no dev_check.commit_accuracy; refit with the current "
                              f"scripts/fit_c3b_calibrator.py")
+        if want_active is not None and bool(rec.get("active_block_only")) != want_active:
+            raise SystemExit(f"{path}: active_block_only is "
+                             f"{bool(rec.get('active_block_only'))}, expected {want_active}")
+        if want_struct is False and rec.get("structural_features"):
+            raise SystemExit(f"{path}: has structural features {rec['structural_features']}; "
+                             f"--fit-no-structural wants the fit without them")
+        if want_struct is True and not rec.get("structural_features"):
+            raise SystemExit(f"{path}: has no structural features")
         name = task_of(rec)
-        if name in tasks:
-            raise SystemExit(f"two fits for task {name!r}")
-        tasks[name] = summarise(rec)
-        tasks[name]["delta_vs_ell"] = deltas(tasks[name])
+        s = summarise(rec)
+        s["delta_vs_ell"] = deltas(s)
         inputs.append({"path": path, "sha256": sha256_file(path), "task": name,
+                       "active_block_only": bool(rec.get("active_block_only")),
+                       "structural_features": rec.get("structural_features", []),
                        "traces": rec["traces"].get("path"),
                        "traces_sha256": rec["traces"].get("sha256"),
                        "split": rec["split"]["path"]})
+        return name, s
+
+    for path in a.fit:
+        name, s = load(path, want_active=False, want_struct=True)
+        if name in tasks:
+            raise SystemExit(f"two fits for task {name!r}")
+        tasks[name] = s
+    no_struct, active = {}, {}
+    for path in a.fit_no_structural:
+        name, s = load(path, want_active=False, want_struct=False)
+        no_struct[name] = s
+    for path in a.fit_active_block:
+        name, s = load(path, want_active=True)
+        active[name] = s
 
     rec = {
         "what": "G1 fit-half benchmark: C3b (per-position ranker + step-risk budget + "
@@ -135,26 +258,25 @@ def main() -> int:
                            "wrong headline: it averages over every (agree, disagree) pair "
                            "of a state and a step commits ~2-5 positions.",
         "tasks": tasks,
-        "findings": [
-            "C3a's ranking equals the model's own order exactly on both tasks "
-            "(top-1 commit accuracy identical to ell), which is what C3b exists to "
-            "change: a per-state calibrator gives every position of a step the same "
-            "features and so cannot reorder within one.",
-            "margin and entropy are worth almost nothing (+0.23pp top-1 on MBPP). Both "
-            "are read off the same marginal as ell, and ell is exactly logit(p_top1).",
-            "The structural features (log_dist_unmasked, block_rel_pos) are worth 3.54 "
-            "points of top-1 commit accuracy on MBPP and 0.29 on GSM8K. This is a "
-            "code-task effect, not a general one, and the MBPP figure must not be quoted "
-            "as C3b's.",
-            "The step-risk budget under-predicts its own errors by 10-13% on GSM8K at "
-            "every beta, unchanged by the structural features. On MBPP the same overshoot "
-            "(1.12) went to 0.98 once the ranking was fixed. The two tasks need different "
-            "remedies; the spline-tail knots of PR #90 remain the open candidate for GSM8K.",
-            "Conformal calibration reaches alpha = 0.01 on GSM8K (660 fit documents) and "
-            "cannot on MBPP (249), because the finite-sample term B/(n+1) is 1/661 against "
-            "1/250. What limits the tight levels is the number of calibration documents, "
-            "not the calibrator.",
-        ],
+        "ablations": {"no_structural": no_struct, "active_block_only": active},
+        "decode_consistency": {
+            "what": "c3.decode.loop.decode takes b = the first block with any masked "
+                    "position, scores ONLY that block's masked positions, and drains it "
+                    "before b+1 begins. The C1 traces were collected without blocks: a "
+                    "state's rows are every masked position of the span and commits land "
+                    "anywhere in it. So the rows the calibrator is fitted on are not the "
+                    "rows it will be asked to rank.",
+            "measured_by": "scripts/c3_decode_shift.py",
+            "why_the_clamp_misses_it": "Every decode-time value of log_dist_unmasked "
+                    "falls inside the fitted feature_ranges, so the clamp in "
+                    "C3b.features never fires. This is a density shift inside the "
+                    "support, which a range guard cannot see.",
+            "remedy_here": "--active-block-only keeps each state's lowest masked block. "
+                    "It does not reproduce block decoding -- earlier blocks are not "
+                    "fully committed in a trace -- so it bounds the effect rather than "
+                    "removing it. Block-decoded traces are the real fix and are G3 work.",
+        },
+        "findings": findings(tasks, no_struct, active),
         "caveats": [
             "Every number is replayed on the teacher-forced states of the C1 traces, whose "
             "masks are scattered. A free-running decoder visits blockwise states it chooses "

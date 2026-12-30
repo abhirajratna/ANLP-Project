@@ -124,14 +124,47 @@ def structural_on_traces(df, block_length: int) -> dict:
             "block_rel_pos": (position - lo) / np.maximum(hi - lo, 1).astype(np.float64)}
 
 
+def active_block_mask(df, block_length: int) -> np.ndarray:
+    """Rows in the block a sequential block decoder would be working on at that state.
+
+    ``c3.decode.loop.decode`` takes ``b = first block with any masked position``, scores
+    ONLY that block's masked positions, and drains it before block b+1 begins.  The
+    traces were collected without blocks: every masked position of the span is scored and
+    commits land anywhere in it.  So a fit over all trace rows estimates the structural
+    coefficients mostly from rows no decoder ever ranks -- on these traces about 71%
+    (MBPP) and 74% (GSM8K) of them -- and from a different distance distribution:
+    median log1p(distance) 2.83/2.94 in the trace against 1.61 under a replayed block
+    decode.  Every decode-time value still lands inside the fitted range, so the
+    ``feature_ranges`` clamp in ``C3b.features`` does not fire: this is a density shift
+    inside the support, which a range guard cannot see.
+
+    Keeping only the lowest masked block of each state does not reproduce block decoding
+    -- earlier blocks are not fully committed in a trace -- but it removes the rows that
+    are certainly off-distribution, and refitting with and without it says how much of
+    the fit-half gain rests on them.
+    """
+    position = df["position"].to_numpy(np.int64)
+    b = (position - df["span_start"].to_numpy(np.int64)) // max(int(block_length), 1)
+    state = df["state_id"].to_numpy(np.int64)
+    order = np.argsort(state, kind="stable")
+    lowest = np.empty(b.size, np.int64)
+    s_s, b_s = state[order], b[order]
+    cuts = np.flatnonzero(np.r_[True, s_s[1:] != s_s[:-1], True])
+    for lo, hi in zip(cuts[:-1], cuts[1:]):
+        lowest[order[lo:hi]] = b_s[lo:hi].min()
+    return b == lowest
+
+
 def load_fit_rows(path: str, arms, fit_docs, position_features,
-                  structural=(), block_length: int = 32) -> FitRows:
+                  structural=(), block_length: int = 32,
+                  active_block_only: bool = False) -> FitRows:
     import pandas as pd
 
     ids = [int(d) for d in fit_docs]
     needs_struct = bool(structural)
+    needs_span = needs_struct or bool(active_block_only)
     columns = BASE_COLUMNS + list(position_features)
-    if needs_struct:
+    if needs_span:
         columns = columns + ["doc_len", "span_start", "span_len"]
     parts = [read_trace_table(path, columns=columns,
                               filters=arm_filter(arm) + [("doc_id", "in", ids)]).to_pandas()
@@ -143,7 +176,7 @@ def load_fit_rows(path: str, arms, fit_docs, position_features,
     # were recorded would therefore fit a C3b that is secretly C3a, and nothing downstream
     # would say so, so refuse here instead.
     absent = [c for c in position_features if c not in df.columns]
-    if needs_struct:
+    if needs_span:
         absent += [c for c in ("doc_len", "span_start", "span_len") if c not in df.columns]
     if absent:
         raise SystemExit(f"{path} has no {absent} column; these traces predate "
@@ -163,7 +196,16 @@ def load_fit_rows(path: str, arms, fit_docs, position_features,
     for c, v in extra.items():
         if not np.all(np.isfinite(v)):
             raise SystemExit(f"column {c} has non-finite values in the fit half")
-    return FitRows(PositionFrame.from_frame(df), extra)
+    rows = FitRows(PositionFrame.from_frame(df), extra)
+    if active_block_only:
+        # After the structural features, never before: distance_to_unmasked reads the
+        # canvas off the rows of a state, so dropping rows first would measure the
+        # distance to a mask that has holes the decoder's canvas does not have.
+        keep = active_block_mask(df, block_length)
+        if not keep.any():
+            raise SystemExit("--active-block-only kept no rows")
+        rows = rows.select(keep)
+    return rows
 
 
 def within_state_auc(score: np.ndarray, rows: FitRows) -> dict:
@@ -412,6 +454,11 @@ def main() -> int:
                          "are what the ranking is actually made of (see the docstring)")
     ap.add_argument("--block-length", type=int, default=32,
                     help="the block layout the decoder will use, for block_rel_pos")
+    ap.add_argument("--active-block-only", action="store_true",
+                    help="keep only each state's lowest masked block, the one a "
+                         "sequential block decoder would be scoring; see "
+                         "active_block_mask for why the other ~72%% of trace rows are "
+                         "off-distribution at decode time")
     ap.add_argument("--knots", type=int, default=DEFAULT_KNOTS)
     ap.add_argument("--n-boot", type=int, default=2000, help="for the development check")
     ap.add_argument("--seed", type=int, default=0)
@@ -429,7 +476,8 @@ def main() -> int:
     split = {int(k): int(v) for k, v in json.loads(Path(a.manifest).read_text()).items()}
     fit_docs = sorted(d for d, h in split.items() if h == 0)
     rows = load_fit_rows(a.traces, a.arms, fit_docs, a.position_features,
-                         a.structural_features, a.block_length)
+                         a.structural_features, a.block_length,
+                         active_block_only=a.active_block_only)
     # Structural features are per-position too, so the calibrator sees one list.
     per_position = tuple(a.position_features) + tuple(a.structural_features)
     n_docs = int(np.unique(rows.pos.doc_id).size)
@@ -539,6 +587,7 @@ def main() -> int:
         "position_features": list(a.position_features),
         "structural_features": list(a.structural_features),
         "block_length": int(a.block_length),
+        "active_block_only": bool(a.active_block_only),
         "field_features": list(a.field_features),
         "arms": list(a.arms), "weights": "pool (calibrators.pool_weights)",
         "n_fit_docs": n_docs, "n_fit_positions": int(len(rows)),
