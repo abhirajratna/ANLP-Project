@@ -126,7 +126,14 @@ def test_analyze_traces_reports_both_intervals(tmp_path):
     assert res["config"]["cal_boot"] == 100 and res["config"]["calibrator_population"] == "eval"
     for a, b in zip(r["decomposition"], r["decomposition_two_stage"]):
         assert a["field"] == b["field"] and a["field_ci"] != b["field_ci"]
-    assert set(r["contrasts_two_stage"]) == {"delta_own", "field", "residual"}
+    c = r["contrasts_two_stage"]
+    assert set(c) == {"delta_own", "field", "residual", "curse"}
+    assert c["curse"]["value"] == pytest.approx(c["field"]["value"] + c["residual"]["value"])
+    assert c["curse"]["value"] == pytest.approx(r["contrast"]["value"] - c["delta_own"]["value"])
+    lo, hi = c["curse"]["ci"]
+    assert lo < c["curse"]["value"] < hi
+    # The parts trade off across resamples, so the interval of the sum is not the sum of the intervals.
+    assert hi - lo != pytest.approx(sum(c[k]["ci"][1] - c[k]["ci"][0] for k in ("field", "residual")))
 
 
 def test_mask_kinds_reads_only_those_arms_and_keeps_their_names(tmp_path):

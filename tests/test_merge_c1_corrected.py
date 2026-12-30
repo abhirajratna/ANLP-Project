@@ -46,7 +46,7 @@ def test_merge_takes_each_number_from_the_right_run(roots, tmp_path):
     assert r["field_contrast"]["declared"] in (True, False)
     assert r["field_contrast_frozen"]["value"] != r["field_contrast"]["value"]
     c = r["contrasts_two_stage"]
-    assert sum(c[k]["value"] for k in c) == pytest.approx(r["contrast"]["value"])
+    assert sum(c[k]["value"] for k in ("delta_own", "field", "residual")) == pytest.approx(r["contrast"]["value"])
 
 
 def test_unrerun_arms_lose_the_stale_numbers(roots, tmp_path):

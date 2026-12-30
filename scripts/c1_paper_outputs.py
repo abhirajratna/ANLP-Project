@@ -728,6 +728,58 @@ def native_macros(R: Results, m: Macros) -> None:
         m.add(f"{p}NativeAboveECE", str(sum(above for _, above in ratios)))
 
 
+INSTRUCT = tuple(l for l in MAIN_ARMS if "Instruct" in l)
+
+
+def split_range_macros(R: Results, m: Macros) -> None:
+    """The ranges Sec. 4 quotes for the corrected split (deviation 20), over the primary cells.
+
+    Needs every primary cell, the Holm summary and the two-stage contrasts of
+    merge_c1_corrected.py; otherwise nothing is written, as a range over fewer cells would not
+    say so.  Each set of cells is defined by a rule, never by name.
+    """
+    p = "COne"
+    cells = {}
+    for label in MAIN_ARMS:
+        for mask in PRIMARY_MASKS:
+            r = R.kind(label, mask) or {}
+            third = (r.get("contrasts_two_stage") or {}).get("residual")
+            holm = (R._holm.get((label, mask)) or {}).get("field_contrast")
+            if not (third and holm and r.get("field_contrast") and r.get("icc_residuals")):
+                return
+            cells[label, mask] = {"e2": r["field_contrast"], "third": third, "claimed": claimed(holm),
+                                  "icc": r["icc_residuals"]["icc"],
+                                  "additive": (R.kind(label, mask, "additive") or {}).get("field_contrast")}
+    m.comment("residual selection, contrast m = 32 minus 1, two-stage interval: COneThird<Label><Tag>[Lo|Hi]")
+    for (label, mask), c in cells.items():
+        _est_macros(m, f"{p}Third{label}{arm_tag(mask)}", c["third"])
+    inst = [c for (label, _), c in cells.items() if label in INSTRUCT]
+    base = [c for (label, _), c in cells.items() if label not in INSTRUCT]
+    f = lambda x: f"{x:.3f}"  # noqa: E731
+    m.comment("base = the two base models and the 110M model (6 cells), instruct = the other 8 cells")
+    m.add(f"{p}ETwoBaseAbsMax", f(max(abs(c["e2"]["value"]) for c in base)))
+    m.add(f"{p}ICCBaseMax", f(max(c["icc"] for c in base)))
+    m.add(f"{p}ICCInstructMin", f(min(c["icc"] for c in inst)))
+    m.add(f"{p}ICCInstructMax", f(max(c["icc"] for c in inst)))
+    win = [c for c in inst if c["claimed"] and c["e2"]["value"] > 0]
+    m.comment("instruct cells whose E2 is claimed and positive: count, range, range with the additive calibrator")
+    m.add(f"{p}ETwoInstructClaimed", str(len(win)))
+    if win:
+        m.add(f"{p}ETwoInstructMin", f(min(c["e2"]["value"] for c in win)))
+        m.add(f"{p}ETwoInstructMax", f(max(c["e2"]["value"] for c in win)))
+        if all(c["additive"] for c in win):
+            add = [c["additive"] for c in win]
+            m.add(f"{p}ETwoInstructAdditiveMin", f(min(x["value"] for x in add)))
+            m.add(f"{p}ETwoInstructAdditiveMax", f(max(x["value"] for x in add)))
+            m.add(f"{p}ETwoInstructAdditiveAbove", str(sum(x["ci"][0] > 0 for x in add)))
+    above = [c for c in inst if c["third"]["ci"][0] > 0]
+    m.comment("instruct cells whose Third interval lies above 0: count, largest, and how many exceed |E2|")
+    m.add(f"{p}ThirdInstructAbove", str(len(above)))
+    if above:
+        m.add(f"{p}ThirdInstructMax", f(max(c["third"]["value"] for c in above)))
+        m.add(f"{p}ThirdOverETwo", str(sum(c["third"]["value"] > abs(c["e2"]["value"]) for c in above)))
+
+
 def holm_footnote_macros(R: Results, m: Macros) -> None:
     """The Holm family size and its missing members, for the footnote of the starred tables."""
     p = "COne"
@@ -810,6 +862,7 @@ def summary_macros(R: Results, m: Macros) -> None:
     sensitivity_macros(R, m)
     shared_error_macros(R, m)
     native_macros(R, m)
+    split_range_macros(R, m)
     if not R.summary:
         m.comment("no results/c1/summary/c1_summary.json yet: no Holm macros")
         return

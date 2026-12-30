@@ -204,9 +204,11 @@ def analyze_kind(df_k, kind, codes, counts, args, fit_info):
                        report_mask, fit_min_state_size=fit_min, **ex)
         res["decomposition_two_stage"] = ts.to_records()
         res["contrasts_two_stage"] = {}
-        for name in ("delta_own", "field", "residual"):
-            v, d = getattr(ts, name).contrast(hi, lo)
-            res["contrasts_two_stage"][name] = {"name": f"{name}({hi}) - {name}({lo})", "value": v,
+        parts = {name: getattr(ts, name).contrast(hi, lo) for name in ("delta_own", "field", "residual")}
+        # Field term + residual selection: the whole winner's curse of Prop. 1, whatever phi is.
+        parts["curse"] = tuple(x + y for x, y in zip(parts["field"], parts["residual"]))
+        for name, (v, d) in parts.items():
+            res["contrasts_two_stage"][name] = {"name": f"{name}({hi}) - {name}({lo})", "value": float(v),
                                                 "ci": list(percentile_ci(d)), "p_boot": boot_pvalue(d)}
     f_per_doc = dec.field.per_doc_contrast(hi, lo)
     sigma_f = float(np.std(f_per_doc, ddof=1)) if f_per_doc.size > 1 else float("nan")

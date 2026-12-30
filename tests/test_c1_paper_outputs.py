@@ -307,6 +307,37 @@ def test_native_macros_per_level_with_doc_counts():
     assert "NativeRatio" not in body                     # a range needs every primary arm
 
 
+def test_split_ranges_follow_their_rules():
+    def cell(e2, claimed, third, lo, add=0.004):
+        est = lambda v, l: {"value": v, "ci": [l, v + 0.01], "declared": True}  # noqa: E731
+        return ({"field_contrast": est(e2, e2 - 0.01), "icc_residuals": {"icc": abs(third) + 0.001},
+                 "contrasts_two_stage": {"residual": est(third, lo)}},
+                {"field_contrast": {"claimed": claimed}}, {"field_contrast": est(add, add - 0.001)})
+    dec = P.PRIMARY_MASKS[1]
+    table = {(l, k): cell(0.001, True, 0.0, -0.01) for l in P.MAIN_ARMS for k in P.PRIMARY_MASKS}
+    table["Mdlm", dec] = cell(-0.002, True, 0.0, -0.01)
+    table["LladaInstructGsm", dec] = cell(0.016, True, 0.004, -0.008)
+    table["LladaInstructMbpp", dec] = cell(0.008, False, 0.077, 0.047)       # not claimed: not in the range
+    table["DreamInstructMbpp", "uniform"] = cell(0.104, True, 0.085, 0.05, add=0.037)
+
+    class R:
+        _holm = {k: v[1] for k, v in table.items()}
+        def kind(self, l, k, v=None):
+            return table[l, k][2 if v == "additive" else 0]
+    m = P.Macros()
+    P.split_range_macros(R(), m)
+    got = dict(NEWCOMMAND.match(x).groups() for x in m.lines if x.startswith("\\newcommand"))
+    assert got["COneETwoBaseAbsMax"] == "0.002" and got["COneETwoInstructClaimed"] == "7"
+    assert (got["COneETwoInstructMin"], got["COneETwoInstructMax"]) == ("0.001", "0.104")
+    assert (got["COneETwoInstructAdditiveMin"], got["COneETwoInstructAdditiveMax"]) == ("0.004", "0.037")
+    assert (got["COneThirdInstructAbove"], got["COneThirdOverETwo"], got["COneThirdInstructMax"]) == ("2", "1", "0.085")
+    assert got["COneICCInstructMax"] == "0.086" and got["COneICCBaseMax"] == "0.001"
+    del table["Mdlm", dec][0]["contrasts_two_stage"]                          # an arm without the rerun
+    m = P.Macros()
+    P.split_range_macros(R(), m)
+    assert not m.lines
+
+
 def test_native_ratio_range_over_the_primary_arms():
     ece = dict(zip(P.MAIN_ARMS, (0.01, 0.02, 0.02, 0.02, 0.02, 0.02, 0.04)))
     row = {"level": 32, "delta": 0.05, "ci_low": 0.03, "ci_high": 0.07, "n_docs": 50}

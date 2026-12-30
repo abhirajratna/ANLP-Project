@@ -317,3 +317,12 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     between -0.05 and +0.04 below it. The band edges were chosen before that look, except 0.9,
     which was added for it. Intervals only, no claims. A decoding rule may use the fit halves
     only.
+
+23. **C1: the whole winner's curse (new, exploratory).** By Proposition 1 the field term plus
+    residual selection is the winner's curse, and the sum does not depend on the features the
+    context calibrator uses. Its m = 32 minus m = 1 contrast (E1 minus the Own contrast) is
+    reported with a two-stage interval for every primary cell, uniform and k=4 decoder states.
+    The point estimates could be read off Table 2 before this entry was written; the intervals
+    could not. Intervals only, no claims, no Holm family. Needed because the split between the
+    two parts moved with the estimator (deviation 20), while their sum can move only through
+    the own-confidence calibrator.
