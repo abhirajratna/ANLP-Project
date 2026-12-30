@@ -224,7 +224,7 @@ def feature_summary(rows: FitRows, names) -> dict:
 
 
 def dev_check(rows: FitRows, position_features, field_features, knots: int,
-              n_boot: int, seed: int, betas) -> dict:
+              n_boot: int, seed: int, betas, alphas, grid) -> dict:
     """Fit on dev-fit, score on dev-eval: C3b against C3a and against raw sigma(ell).
 
     The same ``hash_halves(., 1)`` re-split every other development analysis uses.  It is
@@ -268,8 +268,43 @@ def dev_check(rows: FitRows, position_features, field_features, knots: int,
     out["within_state_auc"] = {"ell": within_state_auc(te.pos.ell, te),
                                **{k: arms[k]["auc"] for k in arms}}
     # What beta actually buys, which is neither of the above.
-    out["budget_realisation"] = budget_realisation(
-        c3b.predict_arrays(te.pos.ell, te.features(names)), te, betas)
+    p_te = c3b.predict_arrays(te.pos.ell, te.features(names))
+    out["budget_realisation"] = budget_realisation(p_te, te, betas)
+    # Conformal risk control, honestly split: calibrate beta on dev-fit, measure what it
+    # delivers on dev-eval.  Calibrating and scoring on the same documents would let the
+    # budget chase the very errors it is meant to bound.
+    out["crc"] = crc_dev(c3b.predict_arrays(tr.pos.ell, tr.features(names)), tr,
+                         p_te, te, alphas, grid)
+    return out
+
+
+def crc_grid(lo: float = 0.005, hi: float = 4.0, n: int = 60) -> np.ndarray:
+    """A geometric budget grid: tight budgets need fine spacing, loose ones do not."""
+    return np.geomspace(lo, hi, n)
+
+
+def crc_dev(p_fit, fit: FitRows, p_eval, ev: FitRows, alphas, grid) -> list:
+    """Calibrate beta on one set of documents, then score it on another.
+
+    ``achieved`` False means no budget on the grid could promise alpha: with the floor of
+    one commit per step there is a risk the policy cannot go below, and saying so is the
+    only honest answer.
+    """
+    from c3.crc import budget_loss_matrix, crc_threshold
+
+    L_fit, _ = budget_loss_matrix(p_fit, fit.pos.agree, fit.pos.state_id,
+                                  fit.pos.doc_id, grid)
+    L_ev, _ = budget_loss_matrix(p_eval, ev.pos.agree, ev.pos.state_id,
+                                 ev.pos.doc_id, grid)
+    out = []
+    for alpha in alphas:
+        res = crc_threshold(L_fit, grid, alpha=float(alpha))
+        j = int(np.searchsorted(grid, res.lam))
+        out.append({"alpha": float(alpha), "beta_hat": res.lam, "achieved": res.achieved,
+                    "risk_on_calibration": res.risk, "bound": res.bound,
+                    "n_calibration_docs": res.n,
+                    "realised_on_dev_eval": float(L_ev[:, j].mean()),
+                    "finite_sample_term": 1.0 / (res.n + 1.0)})
     return out
 
 
@@ -288,6 +323,8 @@ def main() -> int:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--betas", type=float, nargs="+", default=[0.05, 0.1, 0.25, 0.5, 1.0],
                     help="step-risk budgets the development check replays")
+    ap.add_argument("--crc-alphas", type=float, nargs="+", default=[0.01, 0.025, 0.05, 0.1],
+                    help="risk levels to calibrate a conformal budget for")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
@@ -298,8 +335,9 @@ def main() -> int:
     print(f"[c3b] {len(rows):,} decoder-state positions from {n_docs} fit-half documents "
           f"({', '.join(a.arms)})", flush=True)
 
+    grid = crc_grid()
     check = dev_check(rows, a.position_features, a.field_features, a.knots, a.n_boot,
-                      a.seed, a.betas)
+                      a.seed, a.betas, a.crc_alphas, grid)
     auc = check["within_state_auc"]
     print(f"[c3b] dev check: within-state AUC ell {auc['ell']['macro']:.4f} -> c3b "
           f"{auc['c3b']['macro']:.4f}"
@@ -321,6 +359,21 @@ def main() -> int:
     if cal.constant:
         print(f"[c3b] WARNING: {cal.constant} never varied in the fit half", flush=True)
 
+    # The budget a decoder would actually use: calibrated on every fit-half document
+    # with the frozen calibrator, so it inherits the fit/report split unchanged.
+    from c3.crc import budget_loss_matrix, crc_threshold
+
+    p_fit = cal.predict_arrays(rows.pos.ell, rows.features(names))
+    L_all, _ = budget_loss_matrix(p_fit, rows.pos.agree, rows.pos.state_id,
+                                  rows.pos.doc_id, grid)
+    crc = []
+    for alpha in a.crc_alphas:
+        res = crc_threshold(L_all, grid, alpha=float(alpha))
+        crc.append(res.to_dict())
+        flag = "" if res.achieved else "  [NO BUDGET ON THE GRID CLEARS THIS ALPHA]"
+        print(f"[c3b] CRC alpha={alpha:<6g} beta_hat={res.lam:.4f} "
+              f"(risk {res.risk:.4f}, bound {res.bound:.4f}, n={res.n}){flag}", flush=True)
+
     meta = trace_meta(a.traces)
     rec = {
         "what": "C3b calibrator (G1), frozen: pi_hat(ell, x_i, s) on the per-position "
@@ -333,6 +386,11 @@ def main() -> int:
         "n_fit_docs": n_docs, "n_fit_positions": int(len(rows)),
         "n_fit_states": int(np.unique(rows.pos.state_id).size),
         "feature_quantiles": feature_summary(rows, cal.used),
+        "crc": {"what": "conformal step-risk budget, calibrated on the fit half; the "
+                        "loss is the share of a step's eligible positions committed "
+                        "wrongly, replayed on teacher-forced trace states (see c3.crc "
+                        "on what free-running decode does not inherit)",
+                "grid": grid.tolist(), "levels": crc},
         "traces": {"path": a.traces, "sha256": sha256_file(a.traces),
                    **{k: meta.get(k) for k in ("model", "variant", "precision", "dataset",
                                                "git_commit", "revision") if k in meta}},
