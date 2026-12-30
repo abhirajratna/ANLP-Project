@@ -17,6 +17,9 @@ We evaluate two 7--8B families (fp16 traces) and one 110M MDLM across FineWeb-Ed
 \paragraph{Design and estimators.}
 Since C1 is teacher-forced, its states are those of an always-right decoder,
 and a valid rewording counts as an error.
+Its top-$k$ decoder ranks every masked position of the answer. Decoders that fill one block after another, as in
+\S\ref{sec:c3}, rank only the active block of 32: there a token beats fewer others, all of them near filled text, and
+we did not measure E1 or its parts in such states.
 The split of the gap is exact, but where its third term, residual selection, is large (\S\ref{sec:c1-main}), E2 alone does not
 measure what selection does to the gap, and we cannot say which of that term's sources (\S\ref{sec:setup}) produces it.
 The field term is only as context-aware as the state features of $\hat\pi(\ell,s)$: up
