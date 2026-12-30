@@ -5915,9 +5915,9 @@
   "margin and entropy alone are worth +0.12 points of top-1 on gsm8k, +0.23 points of top-1 on mbpp. Both are read off the same marginal as ell, and ell is exactly logit(p_top1), so they add little the order did not already have.",
   "The structural features (log_dist_unmasked, block_rel_pos) add +0.18 on gsm8k, +3.31 on mbpp on top of that. The gap between the tasks is large; the larger figure is a code-task effect and must not be quoted as C3b's.",
   "Restricted to the rows a sequential block decoder would actually score -- each state's lowest masked block, about 28% of trace rows -- the same fit gives +0.26 on gsm8k, +0.83 on mbpp, against +0.29 on gsm8k, +3.54 on mbpp over all rows. The headline gain is therefore substantially carried by rows no decoder ranks; see decode_consistency.",
-  "The budget overshoot is itself largely an artefact of the same mismatch. At beta = 0.05 the realised/predicted ratio goes 1.13 -> 1.04 on gsm8k, 0.98 -> 0.95 on mbpp when the fit is restricted. Spline-tail knots do not move it (Gemini Carbon measured 1.133 -> 1.131 on GSM8K fit-half with 12 knots), so the population, not the tail of the link, is what the budget was missing.",
-  "On gsm8k, conformal risk control carries no guarantee at alpha in 0.01 (at the floor budget, 28% of documents respectively exceed alpha, so the theorem's pointwise side condition fails and 'achieved' would have hidden it). Usable levels: alpha=0.025 -> beta_hat=0.5204, alpha=0.05 -> beta_hat=1.2883, alpha=0.1 -> beta_hat=2.8474",
-  "On mbpp, conformal risk control carries no guarantee at alpha in 0.01 (at the floor budget, 34% of documents respectively exceed alpha, so the theorem's pointwise side condition fails and 'achieved' would have hidden it). Usable levels: alpha=0.025 -> beta_hat=0.2954, alpha=0.05 -> beta_hat=0.8188, alpha=0.1 -> beta_hat=1.8098"
+  "The budget overshoot is itself largely an artefact of the same mismatch. At beta = 0.05 the realised/predicted ratio goes 1.13 -> 1.04 on gsm8k, 0.98 -> 0.95 on mbpp when the fit is restricted, so the population, not the calibrator, is what the budget was missing. Gemini Carbon reports that adding spline tail knots at p98/p99/p998 does not move GSM8K's ratio; that check was run on another machine and is not reproduced by this artifact.",
+  "On gsm8k, conformal risk control carries no guarantee at alpha in 0.01 (at the floor budget, 28% of documents exceed alpha, so the theorem's pointwise side condition fails and 'achieved' would have hidden it). Usable levels: alpha=0.025 -> beta_hat=0.5204, alpha=0.05 -> beta_hat=1.2883, alpha=0.1 -> beta_hat=2.8474",
+  "On mbpp, conformal risk control carries no guarantee at alpha in 0.01 (at the floor budget, 34% of documents exceed alpha, so the theorem's pointwise side condition fails and 'achieved' would have hidden it). Usable levels: alpha=0.025 -> beta_hat=0.2954, alpha=0.05 -> beta_hat=0.8188, alpha=0.1 -> beta_hat=1.8098"
  ],
  "caveats": [
   "Every number is replayed on the teacher-forced states of the C1 traces, whose masks are scattered. A free-running decoder visits blockwise states it chooses itself, so these are fit-half development numbers, not decode results; the G3 sweep is what measures decoding.",
@@ -5998,8 +5998,8 @@
   }
  ],
  "provenance": {
-  "git_commit": "8c69d4cfb2576e442631a3500d16b38c45619ad4",
-  "git_dirty": true,
+  "git_commit": "de5689254e635f4ad75fdac848c748af7abc9ecd",
+  "git_dirty": false,
   "python": "3.12.12",
   "platform": "Windows-11-10.0.26300-SP0",
   "host": "HP-Victus-16",
