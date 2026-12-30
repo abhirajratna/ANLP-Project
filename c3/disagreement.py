@@ -25,11 +25,16 @@ reports proxies at the same states and committed positions:
   distribution q_r (ranks 1..r-1 filled) and the parallel marginal m_r from the
   state's own pass, both over the full vocabulary with [MASK] excluded;
   D_par(S) = sum_r KL(q_r || m_r), with the Jensen-Shannon divergence beside it.
-  Under sampled commits the expectation of D_par is the total correlation (A);
-  along the one greedy chain used here it is a proxy, like the disagreement.
+  It is a proxy, like the disagreement, not an estimate of (A).  Even averaged
+  over sampled commits it would be the model's total correlation plus
+  sum_r KL(Q_r || m_r), Q_r being the chain's marginal at rank r, which a masked
+  LM does not force to equal m_r; and (A) is the total correlation of p*, not of
+  the model.  Here one greedy chain is followed.
 
 A model whose prediction at one position ignores every other position gives
 zero disagreement; only dependence between the committed positions moves it.
+D_par is also zero there, but it moves when a slot is merely filled, whatever
+the token.
 Whether it tracks (A) is checked on the probe: the same proxy is computed on the
 very states ``scripts/run_probe.py`` decodes (``probe_disagreement`` mirrors
 ``c3.probe.grid.run_trajectories`` under the confidence rule) and rank-correlated
