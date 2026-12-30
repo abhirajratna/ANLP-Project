@@ -200,6 +200,29 @@ def state_field_features(ell_masked: np.ndarray, n_masked: int, region_size: int
             "log_n_masked": float(np.log(max(int(n_masked), 1)))}
 
 
+def block_field_features(ell_eligible: np.ndarray, n_eligible: int, block_size: int,
+                         block: int, n_blocks: int) -> dict:
+    """The same field features read over the ACTIVE BLOCK rather than the whole region.
+
+    C3a's calibrator was fitted on traces with no blocks, so its ``mask_rate`` is the share
+    of the whole generated region still masked.  Under block decoding that number is
+    dominated by the blocks not yet started: on a 256-token canvas in blocks of 32, block 0
+    begins at 0.875 and block 4 at 0.5, even though every token of the active block is
+    masked in both cases.  Anything keyed on the region-wide rate therefore reads the
+    position in the canvas, not how unanchored the block being decoded is.
+
+    These are the block-local counterparts, so a policy can tell the two apart:
+    ``block_mask_rate`` is 1.0 at the first step of any block and falls to 0 as the block
+    fills, independently of where the block sits.  ``block_progress`` keeps the canvas
+    position that ``mask_rate`` used to carry, so neither signal is lost.
+    """
+    ell = np.asarray(ell_eligible, dtype=np.float64)
+    return {"block_median_ell": float(np.median(ell)) if ell.size else float("nan"),
+            "block_mask_rate": float(n_eligible) / float(max(int(block_size), 1)),
+            "log_n_eligible": float(np.log(max(int(n_eligible), 1))),
+            "block_progress": float(block) / float(max(int(n_blocks), 1))}
+
+
 def _features_exact(pos: PositionFrame, names) -> np.ndarray:
     """Field features by name with no constant-column dropping."""
     cols = []

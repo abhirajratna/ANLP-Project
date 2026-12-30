@@ -66,6 +66,7 @@ class StepContext:
     state: dict | None = None             # decode-time field features (policies with needs_state)
     block: int = 0                        # index of the active block (0 when undivided)
     block_step: int = 0                   # steps taken so far inside the active block
+    block_state: dict | None = None       # active-block field features (needs_block_state)
 
 
 def _stable_order(key: np.ndarray) -> np.ndarray:

@@ -79,6 +79,7 @@ def decode(model, x_init, policy, block_length: int | None = None, max_steps: in
     """Decode every masked slot of ``x_init`` (one sequence) with ``policy``."""
     import torch
 
+    from ..calibrators import block_field_features
     from ..traces.models import check_finite_logits
 
     x = np.array(x_init, dtype=np.int64, copy=True)
@@ -91,6 +92,7 @@ def decode(model, x_init, policy, block_length: int | None = None, max_steps: in
     gen = torch.Generator().manual_seed(int(seed))
     needs_kl = bool(getattr(policy, "needs_kl", False))
     needs_state = bool(getattr(policy, "needs_state", False))
+    needs_block_state = bool(getattr(policy, "needs_block_state", False))
     region_size = int(region.sum())
     prev_logp: dict[int, object] = {}
     kl_history: dict[int, list] = {}
@@ -117,7 +119,12 @@ def decode(model, x_init, policy, block_length: int | None = None, max_steps: in
             stats = position_stats(lg, eligible[None, :], mask_id,
                                    true_ids=None if ref is None else ref[None, :], topk=topk,
                                    chunk=256)
-            state = None
+            state = block_state = None
+            if needs_block_state:
+                # block_mask_rate is the share of the ACTIVE BLOCK still masked, which the
+                # region-wide mask_rate cannot express under block decoding.
+                block_state = block_field_features(stats["ell"], int(positions.size),
+                                                   int(blocks[b].size), b, len(blocks))
             if needs_state:
                 # The field features the calibrator was fitted on: over every masked
                 # position of the generated region (the traces have no blocks), with
@@ -159,7 +166,8 @@ def decode(model, x_init, policy, block_length: int | None = None, max_steps: in
 
         block_step = block_steps.get(b, 0)
         ctx = StepContext(step=step, positions=positions, gen_start=gen_start,
-                          kl_history=kl_history, state=state, block=b, block_step=block_step)
+                          kl_history=kl_history, state=state, block=b, block_step=block_step,
+                          block_state=block_state)
         block_steps[b] = block_step + 1
         order, n_commit = policy.select(stats, ctx)
         n_commit = max(1, min(int(n_commit), positions.size))
