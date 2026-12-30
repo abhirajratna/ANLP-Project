@@ -24,7 +24,8 @@ reports proxies at the same states and committed positions:
   argmax in place.  The same passes give, at each rank r >= 2, the sequential
   distribution q_r (ranks 1..r-1 filled) and the parallel marginal m_r from the
   state's own pass, both over the full vocabulary with [MASK] excluded;
-  D_par(S) = sum_r KL(q_r || m_r), with the Jensen-Shannon divergence beside it.
+  D_par(S) = sum_r KL(q_r || m_r), with the Jensen-Shannon divergence summed
+  over the same ranks beside it (so up to (k - 1) log 2, not log 2).
   It is a proxy, like the disagreement, not an estimate of (A).  Even averaged
   over sampled commits it would be the model's total correlation plus
   sum_r KL(Q_r || m_r), Q_r being the chain's marginal at rank r, which a masked
@@ -193,7 +194,7 @@ def _log_probs(z, mask_id: int):
     """float64 log-softmax with [MASK] excluded."""
     import torch
 
-    z = z.double()
+    z = z.to(torch.float64, copy=True)
     if 0 <= mask_id < z.shape[-1]:
         z[..., mask_id] = float("-inf")
     return torch.log_softmax(z, dim=-1)

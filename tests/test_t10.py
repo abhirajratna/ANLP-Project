@@ -360,3 +360,12 @@ def test_probe_states_are_the_grids_states(gpt2):
         assert all(r["D_par"] >= 0 and 0 <= r["jsd"] <= r["n_commit"] * np.log(2) for r in mine)
         assert all(r["D_par"] == 0 for r in mine if r["n_commit"] == 1)
         assert any(r["D_par"] > 0 for r in mine)
+
+
+def test_log_probs_leaves_the_callers_logits_alone():
+    torch = pytest.importorskip("torch")
+    from c3.disagreement import _log_probs
+
+    z = torch.zeros(8, dtype=torch.float64)
+    _log_probs(z, 7)
+    assert torch.equal(z, torch.zeros(8, dtype=torch.float64))
