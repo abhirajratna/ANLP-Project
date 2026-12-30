@@ -1220,7 +1220,7 @@ def figure_overview(R: Results, F, plt, out: Path) -> list[Path]:
 
 COMPONENTS = (("delta_own", "own miscalibration", "#6250d6", "o"),
               ("field", "field term", "#1baf7a", "s"),
-              ("residual", "shared errors", "#eda100", "^"))
+              ("residual", "residual selection", "#eda100", "^"))
 
 
 def _contrast(r, key, m_hi=32, m_lo=1):
@@ -1280,7 +1280,7 @@ def figure_mechanisms(R: Results, F, plt, out: Path) -> list[Path]:
     l.append("field term, additive calibrator (sensitivity)")
     fig.legend(h, l, loc="outside upper center", ncol=5, frameon=False, fontsize=6.5,
                columnspacing=1.2)
-    paths = F._save(fig, out, "c1_mechanisms", "C1 E1 split into own, field and shared errors")
+    paths = F._save(fig, out, "c1_mechanisms", "C1 E1 split into own, field and residual selection")
     plt.close(fig)
     return paths
 
