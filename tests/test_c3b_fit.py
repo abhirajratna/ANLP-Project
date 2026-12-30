@@ -33,6 +33,9 @@ def _trace(tmp_path, with_position_features=True):
     """A simulated trace plus per-position columns, margin carrying real signal."""
     df = simulate_design("noisy", n_docs=60, doc_len=64, ks=(2, 4), matched=False, seed=5)
     df["policy"] = np.where(df["mask_kind"] == "decoder", "topk_conf", "")
+    # The simulator gives doc_len and span_start but not span_len; the generated span
+    # runs to the end of the document, as it does in the real traces.
+    df["span_len"] = df["doc_len"] - df["span_start"]
     if with_position_features:
         rng = np.random.default_rng(11)
         n = len(df)
@@ -84,9 +87,12 @@ def test_fit_reads_only_the_fit_half_and_freezes_a_loadable_calibrator(tmp_path)
     for name, q in rec["feature_quantiles"].items():
         r = cal.feature_ranges[name]
         assert r["min"] <= q["p05"] <= q["p50"] <= q["p95"] <= r["max"]
+    assert rec["structural_features"] == ["log_dist_unmasked", "block_rel_pos"]
     got = cal.predict_arrays(np.array([-2.0, 0.0, 3.0]),
                              {"margin": 0.5, "entropy": 2.0, "median_ell": 0.5,
-                              "mask_rate": 0.4, "log_n_masked": np.log(20)})
+                              "mask_rate": 0.4, "log_n_masked": np.log(20),
+                              "log_dist_unmasked": np.log1p([1.0, 3.0, 9.0]),
+                              "block_rel_pos": [0.0, 0.5, 0.9]})
     assert np.all((got > 0) & (got < 1))
 
 
@@ -94,7 +100,8 @@ def test_margin_earns_its_place_on_the_within_state_ranking(tmp_path):
     """The trace is built so margin carries signal ell does not; the fit must find it."""
     _, path, man = _trace(tmp_path)
     out = tmp_path / "c3b.json"
-    assert _run(path, man, out).returncode == 0
+    # Structural features off, so this isolates what margin alone is worth.
+    assert _run(path, man, out, "--structural-features").returncode == 0
     auc = json.loads(out.read_text())["dev_check"]["within_state_auc"]
     assert auc["c3b"]["macro"] > auc["ell"]["macro"] + 0.02
 
@@ -111,9 +118,10 @@ def test_a_trace_without_the_per_position_columns_is_refused(tmp_path):
 def test_dropping_the_missing_feature_is_the_documented_way_out(tmp_path):
     _, path, man = _trace(tmp_path, with_position_features=False)
     out = tmp_path / "x.json"
-    p = _run(path, man, out, "--position-features")          # none at all
+    p = _run(path, man, out, "--position-features", "--structural-features")  # none at all
     assert p.returncode == 0, p.stderr
-    assert json.loads(out.read_text())["position_features"] == []
+    rec = json.loads(out.read_text())
+    assert rec["position_features"] == [] and rec["structural_features"] == []
 
 
 def test_fit_refuses_when_no_fit_half_rows_match(tmp_path):

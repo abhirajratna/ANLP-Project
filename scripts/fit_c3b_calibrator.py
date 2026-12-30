@@ -45,8 +45,8 @@ import numpy as np
 
 from c3 import DEFAULT_KNOTS
 from c3.assemble import read_trace_table, trace_meta
-from c3.calibrators import (DECODE_FEATURES, POSITION_FEATURES, ContextLogistic,
-                            PositionLogistic, pool_weights)
+from c3.calibrators import (DECODE_FEATURES, POSITION_FEATURES, STRUCTURAL_FEATURES,
+                            ContextLogistic, PositionLogistic, pool_weights)
 from c3.frame import PositionFrame, hash_halves
 from c3.metrics import ece_equal_mass
 from c3.provenance import collect as provenance, sha256_file
@@ -100,11 +100,39 @@ class FitRows:
         return len(self.pos)
 
 
-def load_fit_rows(path: str, arms, fit_docs, position_features) -> FitRows:
+def structural_on_traces(df, block_length: int) -> dict:
+    """``log_dist_unmasked`` and ``block_rel_pos`` for trace rows.
+
+    The traces have no blocks -- a state's masked positions are scattered over the whole
+    generated span -- so the block a position would belong to is reconstructed from its
+    offset into the span, exactly as the decoder lays blocks out.  The distance comes
+    from ``c3.controls.distance_to_unmasked``, whose decode-time twin is
+    ``c3.calibrators.distance_to_visible``; ``tests/test_c3b_structural.py`` holds the
+    two to the same answer.
+    """
+    from c3.controls import distance_to_unmasked
+
+    position = df["position"].to_numpy(np.int64)
+    span_start = df["span_start"].to_numpy(np.int64)
+    span_len = df["span_len"].to_numpy(np.int64)
+    d = distance_to_unmasked(df["state_id"].to_numpy(np.int64), position,
+                             df["doc_len"].to_numpy(np.int64))
+    b = (position - span_start) // max(int(block_length), 1)
+    lo = span_start + b * int(block_length)
+    hi = np.minimum(lo + int(block_length), span_start + span_len)
+    return {"log_dist_unmasked": np.log1p(d.astype(np.float64)),
+            "block_rel_pos": (position - lo) / np.maximum(hi - lo, 1).astype(np.float64)}
+
+
+def load_fit_rows(path: str, arms, fit_docs, position_features,
+                  structural=(), block_length: int = 32) -> FitRows:
     import pandas as pd
 
     ids = [int(d) for d in fit_docs]
+    needs_struct = bool(structural)
     columns = BASE_COLUMNS + list(position_features)
+    if needs_struct:
+        columns = columns + ["doc_len", "span_start", "span_len"]
     parts = [read_trace_table(path, columns=columns,
                               filters=arm_filter(arm) + [("doc_id", "in", ids)]).to_pandas()
              for arm in arms]
@@ -115,14 +143,23 @@ def load_fit_rows(path: str, arms, fit_docs, position_features) -> FitRows:
     # were recorded would therefore fit a C3b that is secretly C3a, and nothing downstream
     # would say so, so refuse here instead.
     absent = [c for c in position_features if c not in df.columns]
+    if needs_struct:
+        absent += [c for c in ("doc_len", "span_start", "span_len") if c not in df.columns]
     if absent:
         raise SystemExit(f"{path} has no {absent} column; these traces predate "
                          f"c3.traces.collect recording them, so C3b cannot be fitted on "
-                         f"them -- recollect, or drop the feature with --position-features")
+                         f"them -- recollect, or drop the feature with --position-features "
+                         f"/ --structural-features")
     leaked = set(df["doc_id"].unique().tolist()) - set(ids)
     if leaked:                                       # the read filter is the guard; check it
         raise SystemExit(f"{len(leaked)} non-fit documents read; refusing")
     extra = {c: df[c].to_numpy(np.float64) for c in position_features}
+    if needs_struct:
+        built = structural_on_traces(df, block_length)
+        unknown = [c for c in structural if c not in built]
+        if unknown:
+            raise SystemExit(f"unknown structural features {unknown}; known: {sorted(built)}")
+        extra.update({c: built[c] for c in structural})
     for c, v in extra.items():
         if not np.all(np.isfinite(v)):
             raise SystemExit(f"column {c} has non-finite values in the fit half")
@@ -159,6 +196,34 @@ def within_state_auc(score: np.ndarray, rows: FitRows) -> dict:
         return {"macro": float("nan"), "pooled": float("nan"), "n_states": 0, "n_pairs": 0}
     return {"macro": float(np.mean(per_state)), "pooled": float(pairs_won / pairs_total),
             "n_states": len(per_state), "n_pairs": int(pairs_total)}
+
+
+def top_k_commit_accuracy(score: np.ndarray, rows: FitRows, ks=(1, 2, 4, 8)) -> dict:
+    """Of the k positions a step would commit first, what share agree?
+
+    The metric that tracks what the policy does, and the one the AUC hides.  On the MBPP
+    fit half, adding structural features moves within-state AUC by 0.0022 and top-1
+    commit accuracy by 3.54 points: the AUC averages over every (agree, disagree) pair of
+    a state, and a decoder at a realistic budget commits one or two positions, so almost
+    none of those pairs is a comparison it ever makes.  k = 1 is the forced single commit
+    every policy falls back to, which makes it the floor case worth watching.
+    """
+    agree = rows.pos.agree
+    order = np.argsort(rows.pos.state_id, kind="stable")
+    s, y, v = rows.pos.state_id[order], agree[order], np.asarray(score)[order]
+    groups = np.split(np.arange(s.size), np.flatnonzero(np.diff(s)) + 1)
+    out = {}
+    for k in ks:
+        hit = tot = 0.0
+        for sl in groups:
+            vv = v[sl]
+            take = min(int(k), vv.size)
+            top = np.argsort(-vv, kind="stable")[:take]
+            hit += float(y[sl][top].sum())
+            tot += take
+        out[f"top{k}"] = float(hit / tot) if tot else float("nan")
+    out["n_states"] = len(groups)
+    return out
 
 
 def budget_realisation(p: np.ndarray, rows: FitRows, betas) -> list:
@@ -213,6 +278,7 @@ def scores(p: np.ndarray, rows: FitRows, counts: np.ndarray, codes: np.ndarray) 
     e = ece_equal_mass(p, pos.agree, n_bins=15, doc_idx=doc_idx, counts=counts)
     out["ece"] = {"value": e.ece, "ci": list(e.ci)}
     out["auc"] = within_state_auc(p, rows)
+    out["commit_acc"] = top_k_commit_accuracy(p, rows)
     return out
 
 
@@ -267,6 +333,9 @@ def dev_check(rows: FitRows, position_features, field_features, knots: int,
     # decides whether a per-position fit changes any commit.
     out["within_state_auc"] = {"ell": within_state_auc(te.pos.ell, te),
                                **{k: arms[k]["auc"] for k in arms}}
+    # The comparison the AUC hides; see top_k_commit_accuracy.
+    out["commit_accuracy"] = {"ell": top_k_commit_accuracy(te.pos.ell, te),
+                              **{k: arms[k]["commit_acc"] for k in arms}}
     # What beta actually buys, which is neither of the above.
     p_te = c3b.predict_arrays(te.pos.ell, te.features(names))
     out["budget_realisation"] = budget_realisation(p_te, te, betas)
@@ -318,6 +387,11 @@ def main() -> int:
                     help="per-position, from the step's own forward pass")
     ap.add_argument("--field-features", nargs="*", default=list(DECODE_FEATURES),
                     help="per-state; pass none for a purely per-position fit")
+    ap.add_argument("--structural-features", nargs="*", default=list(STRUCTURAL_FEATURES),
+                    help="per-position, read off the canvas rather than the logits; these "
+                         "are what the ranking is actually made of (see the docstring)")
+    ap.add_argument("--block-length", type=int, default=32,
+                    help="the block layout the decoder will use, for block_rel_pos")
     ap.add_argument("--knots", type=int, default=DEFAULT_KNOTS)
     ap.add_argument("--n-boot", type=int, default=2000, help="for the development check")
     ap.add_argument("--seed", type=int, default=0)
@@ -330,18 +404,26 @@ def main() -> int:
 
     split = {int(k): int(v) for k, v in json.loads(Path(a.manifest).read_text()).items()}
     fit_docs = sorted(d for d, h in split.items() if h == 0)
-    rows = load_fit_rows(a.traces, a.arms, fit_docs, a.position_features)
+    rows = load_fit_rows(a.traces, a.arms, fit_docs, a.position_features,
+                         a.structural_features, a.block_length)
+    # Structural features are per-position too, so the calibrator sees one list.
+    per_position = tuple(a.position_features) + tuple(a.structural_features)
     n_docs = int(np.unique(rows.pos.doc_id).size)
     print(f"[c3b] {len(rows):,} decoder-state positions from {n_docs} fit-half documents "
           f"({', '.join(a.arms)})", flush=True)
 
     grid = crc_grid()
-    check = dev_check(rows, a.position_features, a.field_features, a.knots, a.n_boot,
+    check = dev_check(rows, per_position, a.field_features, a.knots, a.n_boot,
                       a.seed, a.betas, a.crc_alphas, grid)
     auc = check["within_state_auc"]
     print(f"[c3b] dev check: within-state AUC ell {auc['ell']['macro']:.4f} -> c3b "
           f"{auc['c3b']['macro']:.4f}"
           + (f" (c3a {auc['c3a']['macro']:.4f})" if "c3a" in auc else ""), flush=True)
+    acc = check["commit_accuracy"]
+    print(f"[c3b] dev check: top-1 commit acc ell {acc['ell']['top1']:.4f} -> c3b "
+          f"{acc['c3b']['top1']:.4f}"
+          + (f" (c3a {acc['c3a']['top1']:.4f})" if "c3a" in acc else "")
+          + f"; top-4 {acc['ell']['top4']:.4f} -> {acc['c3b']['top4']:.4f}", flush=True)
     print(f"[c3b] dev check: log-loss {check['log_loss']['raw']:.4f} (raw) -> "
           f"{check['log_loss']['c3b']:.4f} (c3b)", flush=True)
     for b in check["budget_realisation"]:
@@ -350,8 +432,8 @@ def main() -> int:
               f"{b['realised_errors_per_step']:.4f} errors/step (ratio {b['ratio']:.2f})",
               flush=True)
 
-    names = list(a.position_features) + list(a.field_features)
-    cal = PositionLogistic(position_features=tuple(a.position_features),
+    names = list(per_position) + list(a.field_features)
+    cal = PositionLogistic(position_features=tuple(per_position),
                            field_features=tuple(a.field_features), n_knots=a.knots)
     cal.fit(rows.pos.ell, rows.pos.agree, rows.features(names), pool_weights(rows.pos))
     if not cal.converged:
@@ -381,6 +463,8 @@ def main() -> int:
                 "the fit half only",
         "calibrator": cal.to_dict(),
         "position_features": list(a.position_features),
+        "structural_features": list(a.structural_features),
+        "block_length": int(a.block_length),
         "field_features": list(a.field_features),
         "arms": list(a.arms), "weights": "pool (calibrators.pool_weights)",
         "n_fit_docs": n_docs, "n_fit_positions": int(len(rows)),
@@ -400,7 +484,10 @@ def main() -> int:
     }
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(rec, indent=1, default=float))
+    # newline="" so the bytes do not depend on the platform: Python's text mode turns
+    # "\n" into "\r\n" on Windows, and an artifact carries a sha256 that other artifacts
+    # record, so the same fit on two machines would otherwise disagree about its own hash.
+    out.write_text(json.dumps(rec, indent=1, default=float), newline="")
     print(f"[c3b] calibrator ({', '.join(cal.used)}) -> {out}")
     return 0
 
