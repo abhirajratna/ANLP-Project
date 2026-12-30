@@ -131,6 +131,9 @@ def check_split_manifests() -> dict:
     }
 
 
+SUITE_TIMEOUT = 1800
+
+
 def check_pytest(run_tests: bool = False) -> dict:
     if not run_tests:
         return {
@@ -140,7 +143,10 @@ def check_pytest(run_tests: bool = False) -> dict:
             "detail": "pass --run-pytest to execute full test suite",
         }
     py = _python_for_pytest()
-    rc, out, err = _run([py, "-m", "pytest", "tests/", "-q"], timeout=300)
+    # Serially the suite takes more than 5 minutes; pytest-xdist, where installed, shares it out.
+    rc, _, _ = _run([py, "-c", "import xdist"], timeout=30)
+    parallel = ["-n", "auto"] if rc == 0 else []
+    rc, out, err = _run([py, "-m", "pytest", "tests/", "-q", *parallel], timeout=SUITE_TIMEOUT)
     tail = "\n".join((out or err).splitlines()[-5:])
     return {
         "ok": rc == 0,
