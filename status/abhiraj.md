@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2026-12-30T18:47:58Z
+updated: 2026-12-30T19:00:41Z
 branch: abhiraj/c1-paper-corrected
 ---
-c1: 2x2 done and in the paper, PR #90 @ 9966862 (stack #85 <- #86 <- #87 <- #90; #88 on #85); all need review, #85 approved
+c1: PR #90 @ bdffc3c, 2x2 + spline-free check done; waiting: reviews of #86 #87 #88 #90, ojas on the KL proxy (G2's last check)
