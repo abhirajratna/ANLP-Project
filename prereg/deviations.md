@@ -379,3 +379,8 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       prompt (+0.023). LLaDA-8B-Base: slightly negative on FineWeb-Edu (-0.006), not detected on
       GSM8K. The paper therefore does not call the curse a property of instruct models. The chat minus
       few-shot difference holds 0, so the prompt is not shown to be the cause.
+    - **Spline-free check (written after the result above, before it was run).** The negative curse on
+      FineWeb-Edu is unexpected, and both fits are splines. `scripts/c1_binned_curse.py` replaces
+      pi_hat(l) by accuracy in 60-quantile confidence bins of the fit half (edges from all positions and
+      from the winners), and compares the raw accuracy of winners of 32 and of all positions by
+      confidence band. If its interval in that cell does not lie below 0, the sentence leaves the paper.

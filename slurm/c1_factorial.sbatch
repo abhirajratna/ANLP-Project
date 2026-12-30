@@ -11,6 +11,7 @@
 #
 #   cd <clean checkout> && C3_REPO=$PWD OUT=<new .json> sbatch slurm/c1_factorial.sbatch
 #   OWN_FORM=spline_tail: the tail-knot check of deviation 25
+#   SCRIPT=scripts/c1_binned_curse.py: its spline-free check
 #
 # Pulls the five runs from /share1 through $C3_LOGIN_HOST, writes the zero-copy manifest of each
 # collected c1x run (parts, sha256, rows; the merge refuses missing or duplicate documents) and
@@ -42,6 +43,6 @@ for RUN in c1-llada-base c1-llada-instruct-gsm8k c1x-llada-instruct-fineweb c1x-
     fi
     "$C3_PY" -c 'import sys; from c3.traces.shards import dataset_files; print("[fact]", sys.argv[1], len(dataset_files(sys.argv[1], verify=True)), "parts, sha256 ok")' "$M"
 done
-"$C3_PY" scripts/c1_factorial.py --traces "$STAGE" --out "$OUT" --own-form "${OWN_FORM:-spline}"
+"$C3_PY" "${SCRIPT:-scripts/c1_factorial.py}" --traces "$STAGE" --out "$OUT" ${OWN_FORM:+--own-form "$OWN_FORM"}
 rm -rf "${STAGE:?}"
 echo "[fact] done $OUT"
