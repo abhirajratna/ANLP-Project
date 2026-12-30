@@ -1800,3 +1800,49 @@ def test_the_completeness_filter_stays_on_in_sensitivity_mode(tmp_path):
     assert run_main(paths, *SENS, "--allow-partial") == 0                 # ... and filtered to complete problems
     t = sens_summary(paths)["tasks"]["gsm8k"]
     assert t["n"] == t["n_complete"] == 20 and t["n_planned"] == N_DOCS and t["partial"] is True
+
+
+# --- runs that differ only in their calibrators -----------------------------------
+# run_t12 can take one --calibrator per kind, so a run scoring C3a and C3b has no single
+# calibrator and leaves calibrator_sha256 None.  Two such runs must still be two runs:
+# G3 compares a C3b fitted on block-decoded traces against one fitted with
+# --active-block-only, and those differ in nothing else.
+
+def _multi(**over):
+    m = meta_of("gsm8k", 0, nshards=1)
+    m["calibrator_sha256"] = None
+    m["calibrator_sha256_by_kind"] = {"context_logistic": "a" * 8,
+                                      "position_logistic": "b" * 8}
+    m.update(over)
+    return m
+
+
+def test_two_runs_differing_only_in_a_calibrator_are_not_one_run():
+    other = _multi(calibrator_sha256_by_kind={"context_logistic": "a" * 8,
+                                              "position_logistic": "DIFFERENT"})
+    assert P.run_key(_multi()) != P.run_key(other)
+
+
+def test_the_same_calibrators_still_give_one_run_across_shards():
+    a, b = _multi(shard=0), _multi(shard=1)
+    assert P.run_key(a) == P.run_key(b), "the shard number must not be in the key"
+
+
+def test_a_single_calibrator_run_keeps_the_key_it_always_had():
+    """The by-kind digests join the identity only when calibrator_sha256 is None, so no
+    run key written before this changes."""
+    m = meta_of("gsm8k", 0, nshards=1)
+    assert m["calibrator_sha256"] is not None
+    before = P.run_key(m)
+    assert P.run_key({**m, "calibrator_sha256_by_kind": {"position_logistic": "z" * 8}}) == before
+
+
+def test_score_t12_and_the_paper_outputs_agree_on_the_key():
+    """A verdict's run and a record's run have to match, so the two identities must."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "score_t12_mod", Path(__file__).resolve().parents[1] / "scripts" / "score_t12.py")
+    st = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(st)
+    for m in (_multi(), meta_of("gsm8k", 0, nshards=1)):
+        assert st.run_identity(m) == P._run_identity(m)

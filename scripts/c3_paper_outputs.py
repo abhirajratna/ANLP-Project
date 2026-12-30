@@ -107,8 +107,17 @@ except Exception:                                         # pragma: no cover - s
 RUN_FIELDS = ("model", "model_revision", "precision", "task", "task_jsonl_sha256",
               "manifest_sha256", "half", "gen_length", "block_length", "decoding", "prompt",
               "configs_sha256", "calibrator_sha256", "c3a_clamp", "pc_sampler_variant")
+def _run_identity(meta: dict) -> dict:
+    """Fallback copy of ``score_t12.run_identity``; the import below replaces it."""
+    ident = {f: meta.get(f) for f in RUN_FIELDS}
+    if ident.get("calibrator_sha256") is None and meta.get("calibrator_sha256_by_kind"):
+        ident["calibrator_sha256_by_kind"] = meta["calibrator_sha256_by_kind"]
+    return ident
+
+
 try:
     from score_t12 import RUN_FIELDS                      # noqa: E402,F811
+    from score_t12 import run_identity as _run_identity   # noqa: E402,F811
 except Exception:                                         # pragma: no cover
     pass
 DASH_MACRO = "\\textnormal{---}"          # an em dash in text; a bare --- is a minus inside \\CresCI
@@ -300,8 +309,13 @@ def load_grids(specs, warnings: list, inputs: dict) -> dict:
 
 def run_key(meta: dict) -> str:
     """The run a shard belongs to: score_t12's hash of ``RUN_FIELDS`` (the shard number left out),
-    so a verdict's ``run`` and a record's run agree."""
-    ident = {f: meta.get(f) for f in RUN_FIELDS}
+    so a verdict's ``run`` and a record's run agree.
+
+    It must agree with ``score_t12.run_identity`` too, including its by-kind calibrator
+    digests: a run with several calibrators has ``calibrator_sha256`` None, and two of them
+    would otherwise share a key here while score_t12 told them apart.
+    """
+    ident = _run_identity(meta)
     return hashlib.sha256(json.dumps(ident, sort_keys=True, default=str).encode()).hexdigest()[:12]
 
 

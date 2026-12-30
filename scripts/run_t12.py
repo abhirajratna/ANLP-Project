@@ -10,9 +10,16 @@
     python scripts/run_t12.py ... --half report --prompt chat \\
         --calibrator artifacts/c3/llada-8b-instruct_fp16_c3a-gsm8k.json
 
+    # C3a and C3b in one run: --calibrator once per kind (each file's own ``kind`` decides
+    # which policy gets it)
+    python scripts/run_t12.py ... --configs grid_c3a_c3b.json \\
+        --calibrator <c3a calibrator from scripts/fit_c3a_calibrator.py>.json \\
+        --calibrator <c3b calibrator from scripts/fit_c3b_calibrator.py>.json
+
 Each problem is decoded by ``c3.decode.generate.generate``: the prompt, 256 masks, blocks
 of 32, greedy.  The grid is ``{"configs": [{"policy": "topk_conf", "k": 2}, ...]}`` with
-the policies of ``c3.decode.policies.POLICIES``; C3a needs ``--calibrator``.  fp16 is
+the policies of ``c3.decode.policies.POLICIES``; C3a and C3b each need ``--calibrator``
+(repeatable, at most one file per calibrator kind).  fp16 is
 the default: the C3a calibrator is fitted on fp16 traces, and Ada (the overflow) has no
 bf16; an A100 runs fp16 as fast.
 
@@ -24,6 +31,8 @@ Output, per shard, in ``--out-dir``:
   precision and git commit;
 * ``t12.shard<i>of<n>.meta.json``: the run's identity (model, precision, revision, prompt
   format, lengths, task / split / grid / calibrator digests, commit) and every start.
+  ``calibrator_sha256_by_kind`` maps kind to digest; ``calibrator_sha256`` (and
+  ``calibrator``, the path) is filled only when exactly one calibrator was given.
 
 Problems are the outer loop, so stopping early leaves every configuration on the same
 problems.  Resumable: each record is appended and fsync'd as soon as it is decoded, a
@@ -52,8 +61,13 @@ from c3.provenance import collect as provenance, sha256_file
 # Meta fields that define a run: a resume must match them all.
 IDENTITY = ("model", "model_revision", "precision", "task", "task_jsonl_sha256",
             "manifest_sha256", "half", "gen_length", "block_length", "decoding", "prompt",
-            "configs_sha256", "calibrator_sha256", "c3a_clamp", "pc_sampler_variant",
-            "shard", "num_shards")
+            "configs_sha256", "calibrator_sha256", "calibrator_sha256_by_kind", "c3a_clamp",
+            "pc_sampler_variant", "shard", "num_shards")
+
+# The calibrator ``kind`` each policy of CALIBRATED takes, and the script that fits it.
+CALIBRATOR_KIND = {"c3a": "context_logistic", "c3b": "position_logistic"}
+FIT_SCRIPT = {"context_logistic": "scripts/fit_c3a_calibrator.py",
+              "position_logistic": "scripts/fit_c3b_calibrator.py"}
 
 
 def config_key(cfg: dict) -> str:
@@ -77,7 +91,7 @@ def load_calibrator(path):
     """The calibrator at ``path``, as whichever class wrote it.
 
     C3a's is a ``ContextLogistic`` (per-state features) and C3b's a
-    ``PositionLogistic`` (per-position as well); they share this flag, so loading one
+    ``PositionLogistic`` (per-position as well); they share one flag, so loading one
     as the other would silently read the wrong coefficients.  The file's own ``kind``
     decides.
     """
@@ -92,13 +106,45 @@ def load_calibrator(path):
     return kinds[kind].from_dict(d)
 
 
-def build_policy(cfg: dict, calibrator=None, log_freq=None, clamp: bool = False):
+def load_calibrators(paths) -> dict:
+    """``kind -> calibrator`` for every path of ``paths`` (in their order); two files of
+    one kind are refused, since only one of them could be used."""
+    out, source = {}, {}
+    for path in paths or []:
+        cal = load_calibrator(path)
+        kind = cal.to_dict()["kind"]
+        if kind in out:
+            raise SystemExit(f"two --calibrator files of kind {kind!r}: {source[kind]} and "
+                             f"{path}; give one per kind")
+        out[kind], source[kind] = cal, path
+    return out
+
+
+def calibrator_meta(paths, calibrators: dict) -> dict:
+    """The meta's calibrator fields; ``calibrators`` is ``load_calibrators(paths)``.  With
+    several files the single-valued ``calibrator`` / ``calibrator_sha256`` are None."""
+    if not paths:
+        return {"calibrator": None, "calibrator_sha256": None}
+    by_kind = {kind: sha256_file(path) for kind, path in zip(calibrators, paths)}
+    single = len(paths) == 1
+    return {"calibrator": paths[0] if single else None,
+            "calibrator_sha256": next(iter(by_kind.values())) if single else None,
+            "calibrator_by_kind": dict(zip(calibrators, paths)),
+            "calibrator_sha256_by_kind": by_kind}
+
+
+def build_policy(cfg: dict, calibrators: dict | None = None, log_freq=None,
+                 clamp: bool = False):
     name = cfg["policy"]
     kw = {k: v for k, v in cfg.items() if k != "policy"}
     if name in CALIBRATED:
-        if calibrator is None:
-            raise SystemExit(f"{name} needs --calibrator")
-        kw["calibrator"] = calibrator
+        kind = CALIBRATOR_KIND.get(name)
+        if kind is None:
+            raise SystemExit(f"{name} is in CALIBRATED but has no CALIBRATOR_KIND entry")
+        if kind not in (calibrators or {}):
+            raise SystemExit(f"{name} needs a --calibrator of kind {kind!r} "
+                             f"(fit with {FIT_SCRIPT[kind]})")
+        kw["calibrator"] = calibrators[kind]
         kw["clamp"] = clamp
     if name == "pc_sampler" and log_freq is not None:
         kw["log_freq"] = log_freq
@@ -167,6 +213,9 @@ def open_run(meta_path: Path, meta: dict, allow_mixed_commits: bool) -> dict:
     else:
         old = json.loads(meta_path.read_text())
         diff = {k: (old.get(k), meta.get(k)) for k in IDENTITY if old.get(k) != meta.get(k)}
+        # A meta written before the by-kind digests: its one digest identifies the calibrator.
+        if "calibrator_sha256_by_kind" not in old and old.get("calibrator_sha256") is not None:
+            diff.pop("calibrator_sha256_by_kind", None)
         commit = old["starts"][0]["git_commit"]
         if commit != start["git_commit"] and not allow_mixed_commits:
             diff["git_commit"] = (commit, start["git_commit"])
@@ -181,7 +230,7 @@ def open_run(meta_path: Path, meta: dict, allow_mixed_commits: bool) -> dict:
 
 
 def run_sweep(model, tok, records, prompts, configs, out: Path, stem: str, meta: dict,
-              calibrator=None, log_freq=None, clamp: bool = False, until=None,
+              calibrators: dict | None = None, log_freq=None, clamp: bool = False, until=None,
               allow_mixed_commits: bool = False) -> Path:
     """Decode every (problem, configuration) not yet recorded; problems are the outer loop."""
     out.mkdir(parents=True, exist_ok=True)
@@ -191,7 +240,7 @@ def run_sweep(model, tok, records, prompts, configs, out: Path, stem: str, meta:
     rec_path = out / f"{stem}.jsonl"
     repair_tail(rec_path)
     done = done_pairs(rec_path)
-    policies = [(config_key(c), c, build_policy(c, calibrator, log_freq, clamp)) for c in configs]
+    policies = [(config_key(c), c, build_policy(c, calibrators, log_freq, clamp)) for c in configs]
     stops = stop_ids(tok)
     print(f"[t12] {meta['task']} {meta['half']}: {len(records)} problems, {len(configs)} "
           f"configurations, {len(done)} records already done (run {meta['run_id']})", flush=True)
@@ -257,7 +306,8 @@ def main() -> int:
     ap.add_argument("--fewshot-jsonl", default=None,
                     help="the few-shot pool (GSM8K train split; default: the pinned hub revision)")
     ap.add_argument("--configs", required=True, help="policy grid JSON")
-    ap.add_argument("--calibrator", default=None, help="frozen C3a calibrator (artifacts/c3/...)")
+    ap.add_argument("--calibrator", action="append", default=None,
+                    help="frozen C3a / C3b calibrator (artifacts/c3/...); repeat for one per kind")
     ap.add_argument("--clamp", action="store_true",
                     help="C3a: clamp state features to the calibrator's fit-half range")
     ap.add_argument("--unigram-docs", default=None,
@@ -282,9 +332,8 @@ def main() -> int:
     tasks = load_task(a.task, a.task_jsonl)
     records = select_records(tasks, a.manifest, a.half, a.limit, a.shard, a.num_shards)
     configs = load_configs(a.configs)
-    calibrator = log_freq = None
-    if a.calibrator:
-        calibrator = load_calibrator(a.calibrator)
+    log_freq = None
+    calibrators = load_calibrators(a.calibrator)
     t_load = time.perf_counter()
     model = build_model(a.model, a.precision, path=a.model_path, device=a.device,
                         device_map=a.device_map, max_memory=parse_max_memory(a.max_memory))
@@ -318,13 +367,12 @@ def main() -> int:
             "gen_length": a.gen_length, "block_length": a.block_length, "decoding": "greedy",
             "prompt": prompt_id, "stop_ids": sorted(stop_ids(tok)),
             "configs": configs, "configs_path": a.configs, "configs_sha256": sha256_file(a.configs),
-            "calibrator": a.calibrator,
-            "calibrator_sha256": sha256_file(a.calibrator) if a.calibrator else None,
+            **calibrator_meta(a.calibrator, calibrators),
             "c3a_clamp": bool(a.clamp),
             "pc_sampler_variant": "full" if log_freq is not None else "position-only",
             "deterministic": det, "provenance": provenance(with_gpu=True)}
     run_sweep(model, tok, records, prompts, configs, Path(a.out_dir),
-              f"t12.shard{a.shard}of{a.num_shards}", meta, calibrator, log_freq, a.clamp,
+              f"t12.shard{a.shard}of{a.num_shards}", meta, calibrators, log_freq, a.clamp,
               until, a.allow_mixed_commits)
     return 0
 
