@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2026-12-30T22:47:26Z
+updated: 2026-12-30T23:15:10Z
 branch: abhiraj/c1-paper-corrected
 ---
-G2 packet ready for Antigravity sign-off (3d92e2d); paused at the gate. PR #90 @ 5ab1a18
+Paused at G2: packet 3d92e2d awaits Antigravity. Reviewed #93. PR #90 @ 5ab1a18 waits for CI (GitHub Actions delays)
