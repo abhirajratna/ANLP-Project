@@ -200,7 +200,7 @@
     },
     "c1/summary/c1_summary.json": {
       "path": "runs/c1_merged/c1/summary/c1_summary.json",
-      "sha256": "99ed6cc9705477b3a2eff3c926c566f8a6683a9e7be6177c7a7aad4b5ce69032"
+      "sha256": "013eef69bed8bb8e94b72c8fd2532c49018c375a65e7265a03a8e423bb8357ee"
     },
     "e3/DreamBase/results.json": {
       "path": "runs/c1_merged/e3/DreamBase/results.json",
@@ -519,7 +519,7 @@
     "macros_c1.tex"
   ],
   "provenance": {
-    "git_commit": "bd3e400017ac3ee63f9d20c95a2a9c377d4db4d2",
+    "git_commit": "ad648342e14ab6e93b13297d968030885d270822",
     "git_dirty": true,
     "python": "3.13.9",
     "platform": "Linux-6.17.0-41-generic-x86_64-with-glibc2.42",

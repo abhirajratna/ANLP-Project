@@ -98,6 +98,23 @@ an exact all-subsets estimator with its own calibrator (after \citealt{dorigo202
 reproduces E1 in all four base cells and puts E2 within \Cres{COneIndependentMaxDiff} of ours; in Dream-7B-Base decoder states its interval, with the
 calibrator held fixed, excludes 0 and ours does not.
 
+\paragraph{Model and text, crossed.}
+\label{sec:c1-app-factorial}
+% deviations 21 and 25; scripts/c1_factorial.py and c1_factorial_outputs.py
+LLaDA-8B-Base and LLaDA-8B-Instruct each read the first 500 FineWeb-Edu documents and the first 500 GSM8K questions
+(\Cres{COneFacDocsFinewebReport} and \Cres{COneFacDocsGsmReport} in the report half), GSM8K after one prompt with four worked
+examples, so that both see the same tokens. The masks are the same in uniform states; decoder states follow each model's own
+confidence. ``Text'' is corpus, prompt and answer length together. GSM8K answers are shorter, so states with
+\VivaPoolMax{} masked positions have higher mask rates there; text effects are therefore read from E1 averaged with equal
+weights over three mask-rate bands, $(0.35,0.55]$, $(0.55,0.75]$ and $(0.75,1]$ (Table~\ref{tab:c1-factorial}, Figure~\ref{fig:c1-factorial}).
+In decoder states the text effect is \CresCI{COneFacTextInBaseMatchedDec} for Base and
+\CresCI{COneFacTextInInstructMatchedDec} for Instruct, an interaction of \CresCI{COneFacInteractionMatchedDec}: neither factor has one
+effect. In uniform states tuning and GSM8K each lower E1. The whole winner's curse (Table~\ref{tab:c1-factorial-curse}) in decoder states of
+LLaDA-8B-Instruct is negative on FineWeb-Edu, with the added knots too (\CresCI{COneFacInstructFinewebCurseTailDec}), is not detected on GSM8K
+with the few-shot prompt, and is positive with the zero-shot chat prompt of the main arm (\CresCI{COneFacInstructGsmChatCurseDec}, on these
+questions). The two prompts differ by \CresCI{COneFacChatVsFewshotPromptCurseDec}, so we cannot say that the prompt causes
+this. The crossing covers one model family and carries no claims.
+
 \begin{table}[t]
   \centering\footnotesize
   \setlength{\tabcolsep}{4pt}
@@ -161,6 +178,30 @@ calibrator held fixed, excludes 0 and ours does not.
 
 \begin{table*}[t]
   \centering
+  \IfFileExists{tables/c1/c1_factorial.tex}{\Cfit{\input{tables/c1/c1_factorial.tex}}}{\Cpending{C1 crossed table}}
+  \caption{LLaDA-8B, checkpoint and text crossed: the contrasts of Table~\ref{tab:c1-main} in each cell, and the effects as differences
+    between cells (main effects: averages; interaction: tuning on GSM8K minus tuning on FineWeb-Edu). GSM8K uses the few-shot prompt unless
+    marked chat. Both at once: Instruct, GSM8K, chat minus Base, FineWeb-Edu. Exploratory.}
+  \label{tab:c1-factorial}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \IfFileExists{tables/c1/c1_factorial_curse.tex}{\Cfit{\input{tables/c1/c1_factorial_curse.tex}}}{\Cpending{C1 crossed curse table}}
+  \caption{Own miscalibration and the whole winner's curse in the cells and effects of Table~\ref{tab:c1-factorial}, with the knots of the main
+    text and with those of Table~\ref{tab:c1-curse} added. Exploratory.}
+  \label{tab:c1-factorial-curse}
+\end{table*}
+
+\begin{figure*}[t]
+  \centering
+  \IfFileExists{figures/c1/c1_factorial.pdf}{\includegraphics[width=\textwidth]{figures/c1/c1_factorial}}{\Cpending{C1 crossed figure}}
+  \caption{LLaDA-8B, checkpoint and text crossed. Left: $\Delta(m)$ with 95\% intervals. Right: E1 and its three parts. Exploratory.}
+  \label{fig:c1-factorial}
+\end{figure*}
+
+\begin{table*}[t]
+  \centering
   \IfFileExists{tables/c1/c1_timesplit.tex}{\Cfit{\input{tables/c1/c1_timesplit.tex}}}{\Cpending{C1 time-split table}}
   \caption{The columns of Table~\ref{tab:c1-main} on the time-split documents, where $\beta_z$ was not fitted. Exploratory.}
   \label{tab:c1-ts}
@@ -187,7 +228,8 @@ calibrator held fixed, excludes 0 and ours does not.
 \begin{table*}[t]
   \centering
   \IfFileExists{tables/c1/c1_shared.tex}{\Cfit{\input{tables/c1/c1_shared.tex}}}{\Cpending{C1 shared table}}
-  \caption{Residual selection $\E_m[\hat\pi(\ell,s)-a]$ at $m=1$ and $m=\VivaPoolMax{}$, and the intra-class correlation of the residuals $a-\hat\pi(\ell,s)$ within states. Exploratory.}
+  \caption{Residual selection $\E_m[\hat\pi(\ell,s)-a]$ at $m=1$ and $m=\VivaPoolMax{}$, and the intra-class correlation of the residuals $a-\hat\pi(\ell,s)$ within states:
+    at most \Cres{COneICCBaseMax} in base and 110M models, \Cres{COneICCInstructMin} to \Cres{COneICCInstructMax} in instruct models. Exploratory.}
   \label{tab:c1-shared}
 \end{table*}
 

@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""The 2x2 for the paper: main-body figure, table and macros, from its artifact alone.
+"""The 2x2 for the paper: figure, tables and macros, from its two artifacts alone.
 
-    python scripts/c1_factorial_outputs.py --factorial artifacts/c1/c1_factorial_llada_fp16_v1.json
+    python scripts/c1_factorial_outputs.py --factorial artifacts/c1/c1_factorial_llada_fp16_v2.json \
+        --tail artifacts/c1/c1_factorial_llada_fp16_tail_v1.json
 
 Writes, under ``--out-tables`` and ``--out-figures``:
 
-  c1_main.pdf, .png        (figure*) left: Delta(m) in each of the four cells, uniform and k = 4
+  c1_factorial.pdf, .png   (figure*) left: Delta(m) in each of the four cells, uniform and k = 4
                            decoder states, with the cell's ECE over uniformly masked positions;
                            right: E1 = Delta(32) - Delta(1) of the same cells split into its three
                            parts, stacked, with E1 and its 95% interval
-  c1_factorial.tex         every effect: E1 at matched mask rates, E1, and the three parts
+  c1_factorial.tex         every cell and effect: E1 at matched mask rates, E1, and the three parts
+  c1_factorial_curse.tex   Own and the whole winner's curse, without and with tail knots (deviation 25)
   macros_c1_factorial.tex  COneFac<Effect or Cell><Quantity><Uni|Dec>[Lo|Hi]
 """
 from __future__ import annotations
@@ -33,7 +35,9 @@ EFFECT_NAME = {
     "text_in_base": "Text, in Base", "text_in_instruct": "Text, in Instruct",
     "tuning_main": "Tuning, main effect", "text_main": "Text, main effect", "interaction": "Interaction",
     "chat_vs_fewshot_prompt": "Chat minus few-shot prompt", "confounded": "Both at once (seven arms)"}
+CELL_NAME = {**{c: n for c, n in GRID}, "instruct_gsm8k_chat": "Instruct, GSM8K, chat"}
 QUANTITY = {"E1_matched": "Matched", "E1": "EOne", "delta_own": "Own", "field": "Field", "residual": "Third"}
+CURSE = {"delta_own": "OwnTail", "curse": "CurseTail"}       # macros of the tail-knot run
 PART_NAME = {"delta_own": "own miscalibration", "field": "field term", "residual": "residual selection"}
 MS = (1, 2, 4, 8, 16, 32)
 
@@ -42,21 +46,55 @@ def camel(name: str) -> str:
     return "".join(w.title() for w in name.replace("gsm8k", "gsm").split("_"))
 
 
-def table(res: dict) -> str:
-    head = ["Effect", "Masks", "E1, matched rates", "E1", "Own", "E2", "Third"]
+def _rows(res: dict, cells) -> list[str]:
+    """Cells, a rule, effects; two rows each.  ``cells(group, key, mask)`` gives the columns."""
     body = []
-    for i, (eff, name) in enumerate(EFFECT_NAME.items()):
-        if i:
-            body.append("\\addlinespace\n")
-        for mask, short in ((UNI, "uniform"), (DEC, "dec. $k{=}4$")):
-            e = res["by_mask_kind"][mask]["effects"][eff]
-            body.append(" & ".join([name if mask == UNI else "", short, *(est_ci(e[q], 3) for q in QUANTITY)])
-                        + " \\\\\n")
-    return _table("lllllll", head, body, "the artifact of scripts/c1_factorial.py").replace(
+    for group, names in (("cells", CELL_NAME), ("effects", EFFECT_NAME)):
+        if body:
+            body.append("\\midrule\n")
+        for i, (key, name) in enumerate(names.items()):
+            if i:
+                body.append("\\addlinespace\n")
+            for mask, short in ((UNI, "uniform"), (DEC, "dec. $k{=}4$")):
+                body.append(" & ".join([name if mask == UNI else "", short, *cells(group, key, mask)]) + " \\\\\n")
+    return body
+
+
+def _tex(colspec: str, head: list[str], body: list[str]) -> str:
+    return _table(colspec, head, body, "the artifact of scripts/c1_factorial.py").replace(
         "scripts/c1_paper_outputs.py", "scripts/c1_factorial_outputs.py", 1)
 
 
-def macros(res: dict) -> str:
+def table(res: dict) -> str:
+    def cells(group, key, mask):
+        e = res["by_mask_kind"][mask][group][key]
+        return [est_ci(e[q], 3) for q in ("E1_matched", "E1", "delta_own", "field", "residual")]
+    return _tex("lllllll", ["Cell or effect", "Masks", "E1, matched rates", "E1", "Own", "E2", "Third"],
+                _rows(res, cells))
+
+
+def curse_table(res: dict, tail: dict) -> str:
+    def cells(group, key, mask):
+        a, b = (r["by_mask_kind"][mask][group][key] for r in (res, tail))
+        return [est_ci(r[q], 3) for q in ("delta_own", "curse") for r in (a, b)]
+    return _tex("llllll", ["Cell or effect", "Masks", "Own", "Own, tail knots", "Curse", "Curse, tail knots"],
+                _rows(res, cells))
+
+
+def check_pair(res: dict, tail: dict) -> None:
+    """The two runs must differ in the knots alone: same traces, same E1 and draws."""
+    if (res["config"]["own_form"], tail["config"]["own_form"]) != ("spline", "spline_tail"):
+        raise SystemExit("--factorial must be the main fit and --tail the tail-knot fit")
+    if res["inputs"] != tail["inputs"]:
+        raise SystemExit("the two runs read different traces")
+    for mask in (UNI, DEC):
+        for group in ("cells", "effects"):
+            for key, q in res["by_mask_kind"][mask][group].items():
+                if q["E1"] != tail["by_mask_kind"][mask][group][key]["E1"]:
+                    raise SystemExit(f"E1 of {mask} {key} differs between the two runs")
+
+
+def macros(res: dict, tail: dict) -> str:
     lines = ["% Generated by scripts/c1_factorial_outputs.py -- do not edit by hand."]
 
     def add(name, e):
@@ -67,8 +105,10 @@ def macros(res: dict) -> str:
         r = res["by_mask_kind"][mask]
         for group in ("cells", "effects"):
             for key, qs in r[group].items():
-                for q, word in QUANTITY.items():
+                for q, word in {**QUANTITY, "curse": "Curse"}.items():
                     add(f"{camel(key)}{word}{tag}", qs[q])
+                for q, word in CURSE.items():
+                    add(f"{camel(key)}{word}{tag}", tail["by_mask_kind"][mask][group][key][q])
     for text, d in res["documents"].items():
         for half in ("fit", "report"):
             lines.append(f"\\newcommand{{\\COneFacDocs{camel(text)}{half.title()}}}{{{d['n_' + half]}}}")
@@ -131,7 +171,7 @@ def figure(res: dict, out: Path) -> list[Path]:
     right.legend(handles=[*(Patch(facecolor=c, label=PART_NAME[k]) for k, _, c, _ in COMPONENTS),
                           Line2D([], [], color=F.INK, marker="D", markersize=3.6, linewidth=.9, label="E1, 95% interval")],
                  loc="outside upper center", ncol=2, frameon=False, fontsize=6.5, columnspacing=1, handletextpad=.4)
-    paths = F._save(fig, out, "c1_main", "C1: selection gap and its three parts in the model x text 2x2")
+    paths = F._save(fig, out, "c1_factorial", "C1: selection gap and its three parts in the model x text 2x2")
     plt.close(fig)
     return paths
 
@@ -139,16 +179,19 @@ def figure(res: dict, out: Path) -> list[Path]:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--factorial", required=True)
+    ap.add_argument("--tail", required=True)
     ap.add_argument("--out-tables", default="paper/tables/c1")
     ap.add_argument("--out-figures", default="paper/figures/c1")
     a = ap.parse_args(argv)
-    res = json.loads(Path(a.factorial).read_text())
+    res, tail = (json.loads(Path(p).read_text()) for p in (a.factorial, a.tail))
+    check_pair(res, tail)
     t, f = Path(a.out_tables), Path(a.out_figures)
     t.mkdir(parents=True, exist_ok=True)
     f.mkdir(parents=True, exist_ok=True)
     (t / "c1_factorial.tex").write_text(table(res), encoding="utf-8")
-    (t / "macros_c1_factorial.tex").write_text(macros(res), encoding="utf-8")
-    print("[factorial-outputs]", *(p.name for p in figure(res, f)), "c1_factorial.tex macros_c1_factorial.tex")
+    (t / "c1_factorial_curse.tex").write_text(curse_table(res, tail), encoding="utf-8")
+    (t / "macros_c1_factorial.tex").write_text(macros(res, tail), encoding="utf-8")
+    print("[factorial-outputs]", *(p.name for p in figure(res, f)), "c1_factorial.tex c1_factorial_curse.tex macros_c1_factorial.tex")
     return 0
 
 

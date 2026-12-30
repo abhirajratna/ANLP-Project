@@ -371,3 +371,11 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     - **Decision rule.** The paper calls the curse positive (negative) in a cell only if both
       intervals lie above (below) 0. Whatever the outcome, it does not call the curse a property of
       instruct models if any instruct cell fails to show it.
+    - **Result (31 Dec 2026, `artifacts/c1/c1_factorial_llada_fp16_{v2,tail_v1}.json`).** The 9-knot
+      run reproduces every number of the first. No whole-curse value moves by more than 0.0015 with
+      the added knots, and both sets of knots agree on every cell's reading. In k=4 decoder states
+      of LLaDA-8B-Instruct the curse is negative on FineWeb-Edu (-0.052 and -0.051), not detected on
+      GSM8K with the few-shot prompt (+0.007, both intervals hold 0) and positive with the chat
+      prompt (+0.023). LLaDA-8B-Base: slightly negative on FineWeb-Edu (-0.006), not detected on
+      GSM8K. The paper therefore does not call the curse a property of instruct models. The chat minus
+      few-shot difference holds 0, so the prompt is not shown to be the cause.

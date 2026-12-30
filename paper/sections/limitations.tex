@@ -12,7 +12,7 @@
 % exact terms cover one synthetic distribution and one 110M fine-tune, which reads the $\rho$ marker only in
 % part, so (B) moves with $\rho$ and $k$ too; on real text it has only a top-token proxy for (A), and a
 % divergence between parallel and sequential distributions was not computed.
-We evaluate two 7--8B families (fp16 traces) and one 110M MDLM across FineWeb-Edu, GSM8K and MBPP, with model and text type confounded. C2 covers one synthetic distribution and one 110M fine-tune, which reads the $\rho$ marker only in part, so (B) moves with $\rho$ and $k$ too; on real text it has only a top-token proxy for (A), and a divergence between parallel and sequential distributions was not computed.
+We evaluate two 7--8B families (fp16 traces) and one 110M MDLM across FineWeb-Edu, GSM8K and MBPP. Model and text type are confounded except in one $2{\times}2$ with LLaDA-8B on two texts, where ``text'' is corpus, prompt and answer length together; Dream was not crossed. C2 covers one synthetic distribution and one 110M fine-tune, which reads the $\rho$ marker only in part, so (B) moves with $\rho$ and $k$ too; on real text it has only a top-token proxy for (A), and a divergence between parallel and sequential distributions was not computed.
 
 \paragraph{Design and estimators.}
 Since C1 is teacher-forced, its states are those of an always-right decoder,

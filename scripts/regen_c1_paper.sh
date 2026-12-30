@@ -19,3 +19,6 @@ done
 "$PY" scripts/summarize_c1.py --results "${inputs[@]}" --primary-arms uniform decoder:topk_conf:k4 \
     --out "$OUT/c1/summary"
 "$PY" scripts/c1_paper_outputs.py --results "$OUT" --tail artifacts/c1/corrected_tail/corrected
+# the model x text 2x2 (deviations 21 and 25)
+"$PY" scripts/c1_factorial_outputs.py --factorial artifacts/c1/c1_factorial_llada_fp16_v2.json \
+    --tail artifacts/c1/c1_factorial_llada_fp16_tail_v1.json
