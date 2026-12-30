@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2026-12-30T17:32:57Z
+updated: 2026-12-30T17:51:42Z
 branch: parth/g0-baselines-fix
 ---
-parth: v2 loop bootstrapped; own c3-methods; branch parth/g0-baselines-fix off abhiraj/gemini-critique-step (780361b); starting G0 (KLASS fix + OSDT)
+parth G0: KLASS KL direction fixed to the reference KL(now||prev) + tests/test_klass_reference.py (pushed, parth/g0-baselines-fix @ 0f1f274); next: OSDT baseline
