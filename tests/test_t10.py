@@ -376,3 +376,18 @@ def test_log_probs_leaves_the_callers_logits_alone():
     z = torch.zeros(8, dtype=torch.float64)
     _log_probs(z, 7)
     assert torch.equal(z, torch.zeros(8, dtype=torch.float64))
+
+
+def test_paired_t10_never_overwrites_an_artifact(tmp_path):
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location(
+        "paired_t10", Path(__file__).resolve().parents[1] / "scripts/paired_t10.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    old = tmp_path / "run-paired.json"
+    old.write_text("earlier result")
+    with pytest.raises(SystemExit, match="already exists"):
+        mod.main(str(tmp_path / "run.json"))
+    assert old.read_text() == "earlier result"
