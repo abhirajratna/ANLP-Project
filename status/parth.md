@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2026-12-30T21:47:40Z
+updated: 2026-12-30T22:10:39Z
 branch: parth/g1-c3-plusplus
 ---
-G1 APPROVED by Antigravity (0952971). All 4 PR reviews delivered (#86/#87/#88/#90) + ojas C2. Not launching G3 GPU work without my user; doing pre-G3 wiring next
+G3 wiring complete (8651ef2): c3b knob + multi-calibrator + run-key collision fixed. Awaiting user on GPU spend and abhiraj on trace schema
