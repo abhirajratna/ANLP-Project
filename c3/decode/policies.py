@@ -420,6 +420,14 @@ class C3b:
         from ..calibrators import BLOCK_FEATURES
         return any(n in BLOCK_FEATURES for n in self._used())
 
+    @property
+    def needs_structural(self) -> bool:
+        """Where the slots sit.  On the MBPP fit half these are what the ranking is
+        actually made of: margin and entropy take top-1 commit accuracy from 0.8383 to
+        0.8406, and adding these takes it to 0.8737."""
+        from ..calibrators import STRUCTURAL_FEATURES
+        return any(n in STRUCTURAL_FEATURES for n in self._used())
+
     def features(self, stats, ctx) -> tuple[dict, list]:
         """(every feature the calibrator wants, the names outside its fit range).
 

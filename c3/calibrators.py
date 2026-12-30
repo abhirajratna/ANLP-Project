@@ -228,6 +228,61 @@ def block_field_features(ell_eligible: np.ndarray, n_eligible: int, block_size: 
             "block_progress": float(block) / float(max(int(n_blocks), 1))}
 
 
+STRUCTURAL_FEATURES = ("log_dist_unmasked", "block_rel_pos")
+"""Where an eligible position sits, rather than what its distribution looks like.
+
+``margin`` and ``entropy`` are both read off the same marginal as ``ell``, and ell is
+exactly logit(p_top1), so they add little the ranking did not already have.  These two
+say something the marginal cannot: how far the slot is from any already-decided token,
+and where it falls in the block being filled.  Both cost zero forward passes.
+"""
+
+
+def distance_to_visible(masked) -> np.ndarray:
+    """Per slot: distance to the nearest unmasked slot; the sequence length if there is none.
+
+    The decode-time twin of ``c3.controls.distance_to_unmasked``, which a trace analysis
+    derives from the rows of a state (a state's rows are exactly its masked positions).
+    A decoder has the mask itself -- ``x == mask_id`` -- so it reads it off directly, and
+    the two must agree slot for slot or a fitted coefficient means something different at
+    decode time than it did in the fit.  ``tests/test_c3b_structural.py`` pins that down.
+
+    Visible slots get 0; only the masked entries are ever read.
+    """
+    masked = np.asarray(masked, dtype=bool)
+    n = masked.size
+    if n == 0:
+        return np.empty(0, dtype=np.int64)
+    if masked.all():
+        # No anchor anywhere: the trace side returns the document length here.
+        return np.full(n, n, dtype=np.int64)
+    idx = np.arange(n)
+    big = np.iinfo(np.int64).max
+    left = np.where(~masked, idx, -1)
+    np.maximum.accumulate(left, out=left)
+    right = np.where(~masked, idx, n)
+    right = np.minimum.accumulate(right[::-1])[::-1]
+    d = np.minimum(np.where(left >= 0, idx - left, big),
+                   np.where(right < n, right - idx, big))
+    return np.where(d == big, n, d).astype(np.int64)
+
+
+def structural_features(masked, positions, block_lo: int, block_hi: int) -> dict:
+    """``log_dist_unmasked`` and ``block_rel_pos`` for the eligible positions of a step.
+
+    ``masked`` is the whole canvas (``x == mask_id``), not just the active block: a slot
+    at the start of block 3 is anchored by the committed end of block 2, and a view
+    restricted to the block would call it unanchored.  ``block_lo``/``block_hi`` bound
+    the active block, so ``block_rel_pos`` is 0 at its first slot and approaches 1 at its
+    last, whichever block it is.
+    """
+    positions = np.asarray(positions, dtype=np.int64)
+    d = distance_to_visible(masked)[positions]
+    width = max(int(block_hi) - int(block_lo), 1)
+    return {"log_dist_unmasked": np.log1p(d.astype(np.float64)),
+            "block_rel_pos": (positions - int(block_lo)).astype(np.float64) / width}
+
+
 POSITION_FEATURES = ("margin", "entropy")
 """Per-position statistics beyond ell that one forward pass already yields
 (``c3.decode.scoring.position_stats``), so a policy reading them costs no extra compute.

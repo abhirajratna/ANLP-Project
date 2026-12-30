@@ -79,7 +79,7 @@ def decode(model, x_init, policy, block_length: int | None = None, max_steps: in
     """Decode every masked slot of ``x_init`` (one sequence) with ``policy``."""
     import torch
 
-    from ..calibrators import block_field_features
+    from ..calibrators import block_field_features, structural_features
     from ..traces.models import check_finite_logits
 
     x = np.array(x_init, dtype=np.int64, copy=True)
@@ -93,6 +93,7 @@ def decode(model, x_init, policy, block_length: int | None = None, max_steps: in
     needs_kl = bool(getattr(policy, "needs_kl", False))
     needs_state = bool(getattr(policy, "needs_state", False))
     needs_block_state = bool(getattr(policy, "needs_block_state", False))
+    needs_structural = bool(getattr(policy, "needs_structural", False))
     region_size = int(region.sum())
     prev_logp: dict[int, object] = {}
     kl_history: dict[int, list] = {}
@@ -119,6 +120,15 @@ def decode(model, x_init, policy, block_length: int | None = None, max_steps: in
             stats = position_stats(lg, eligible[None, :], mask_id,
                                    true_ids=None if ref is None else ref[None, :], topk=topk,
                                    chunk=256)
+            if needs_structural:
+                # Per-position, like everything else position_stats returns, but read off
+                # the canvas instead of the logits: how far the slot is from any token
+                # already decided, and where it falls in the block being filled.  The
+                # whole canvas is passed, not the block -- a slot at a block's first
+                # position is anchored by the committed end of the block before it, and a
+                # block-sized view would call it unanchored.  No forward pass is involved.
+                stats.update(structural_features(x == mask_id, positions,
+                                                 int(blocks[b][0]), int(blocks[b][-1]) + 1))
             state = block_state = None
             if needs_block_state:
                 # block_mask_rate is the share of the ACTIVE BLOCK still masked, which the
