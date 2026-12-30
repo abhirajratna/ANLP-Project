@@ -318,6 +318,13 @@ def test_summarise_probe_pools_per_instance_and_ranks_cells():
     for key in ("spearman_D_par", "spearman_jsd", "pearson_D_par", "pearson_disagreement"):
         assert out[key]["n_cells"] == 6
     assert out["spearman_D_par"]["rho_s"] == pytest.approx(1.0)
+    # paired: both correlations from the same resample, so the difference has its own interval
+    diff = out["spearman_D_par_minus_disagreement"]
+    assert diff["diff"] == pytest.approx(
+        out["spearman_D_par"]["rho_s"] - out["spearman"]["rho_s"])
+    # in _probe_rows D_par and the disagreement both rank the cells exactly as (A) does
+    assert diff["diff"] == pytest.approx(0.0, abs=1e-12)
+    assert diff["ci95"] == pytest.approx([0.0, 0.0], abs=1e-12)
     a = [cells[(r, k)]["A_per_field_grid"] for r in (0.0, 0.5, 1.0) for k in (2, 4)]
     d = [cells[(r, k)]["D_par_per_field"]["mean"] for r in (0.0, 0.5, 1.0) for k in (2, 4)]
     assert out["pearson_D_par"]["r"] == pytest.approx(np.corrcoef(d, a)[0, 1])

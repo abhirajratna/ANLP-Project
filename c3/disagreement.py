@@ -674,9 +674,11 @@ def summarise_probe(rows: list[dict], grid: dict, n_boot: int = N_BOOT, seed: in
                          for j, a in zip(use, a_grid)])
         a_boot = np.stack([a_draws[j] for j in use], axis=1)
 
-        def corr(mean_key, draws, fn, name):
+        boots = {}
+
+        def corr(tag, mean_key, draws, fn, name):
             x_pt = np.array([cells[j][mean_key]["mean"] for j in use])
-            boot = fn(np.stack([draws[j] for j in use], axis=1), a_boot)
+            boot = boots[name, tag] = fn(np.stack([draws[j] for j in use], axis=1), a_boot)
             return {name: float(fn(x_pt[None], a_pt[None])[0]),
                     "ci95": list(percentile_ci(boot)), "n_cells": len(use),
                     "against": "A_per_field (grid JSON, confidence rule)",
@@ -686,8 +688,16 @@ def summarise_probe(rows: list[dict], grid: dict, n_boot: int = N_BOOT, seed: in
                                 ("D_par", "D_par_per_field", nat_draws["D_par"]),
                                 ("jsd", "jsd_per_field", nat_draws["jsd"])):
             out["spearman" if tag == "disagreement" else f"spearman_{tag}"] = corr(
-                key, draws, spearman_draws, "rho_s")
-            out[f"pearson_{tag}"] = corr(key, draws, pearson_draws, "r")
+                tag, key, draws, spearman_draws, "rho_s")
+            out[f"pearson_{tag}"] = corr(tag, key, draws, pearson_draws, "r")
+        # D_par against the disagreement, paired: the two share every resample
+        for kind, name, base in (("spearman", "rho_s", "spearman"),
+                                 ("pearson", "r", "pearson_disagreement")):
+            gain = boots[name, "D_par"] - boots[name, "disagreement"]
+            out[f"{kind}_D_par_minus_disagreement"] = {
+                "diff": out[f"{kind}_D_par"][name] - out[base][name],
+                "ci95": list(percentile_ci(gain)), "n_cells": len(use),
+                "n_draws_defined": int(np.isfinite(gain).sum())}
     gap = [abs(c["A_per_field_recomputed"] - c["A_per_field_grid"]) for c in cells
            if c["A_per_field_grid"] is not None]
     out["max_abs_cell_A_recomputed_minus_grid"] = float(max(gap)) if gap else None
