@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2026-12-30T19:22:55Z
+updated: 2026-12-30T19:50:28Z
 branch: parth/g1-c3-plusplus
 ---
-parth G1 in progress @ f9e7126 (parth/g1-c3-plusplus): block-local state features done (block_features=True); next C3b per-position ranker, then the fit-half benchmark artifact
+G1: C3b + PositionLogistic + step-risk budget landed (ac19b2f); blocked on trace margin/entropy columns for the fit-half benchmark
