@@ -1,0 +1,303 @@
+#!/usr/bin/env python3
+"""G1: fit and freeze the C3b per-position calibrator on the fit half of a task trace.
+
+    python scripts/fit_c3b_calibrator.py \\
+        --traces /share1/abhiraj.ratna/traces/c1-llada-instruct-gsm8k/c1-llada-instruct-gsm8k.dataset.json \\
+        --manifest artifacts/split_manifest_gsm8k.json \\
+        --out artifacts/c3/llada-8b-instruct_fp16_c3b-gsm8k.json
+
+The sibling of ``fit_c3a_calibrator.py``, and deliberately the same pipeline: the same
+arms, the same fit-half-only read, the same pool weights, the same development re-split
+of the fit half.  One thing changes, and the report is built to show whether it earns
+its place.
+
+C3a's ``ContextLogistic`` gives every position of a step the same field features, so
+within one step its c_hat is a function of ell alone: ranking by it *is* ranking by
+ell.  ``PositionLogistic`` adds per-position features -- ``margin`` (p1 - p2) and
+``entropy`` -- which differ between the positions of a single step, so pi_hat can
+reorder them.  Both come free with the step's one forward pass
+(``c3.decode.scoring.position_stats``), so C3b costs no extra compute at decode time.
+
+``p_true`` is refused as a feature here and in ``PositionLogistic``: it needs the
+reference answer, and a free-running decoder has none.
+
+Because C3b's claim is about *order*, the headline diagnostic is a ranking one.
+``within_state_auc`` asks, over the pairs of one decoder state in which one position
+agrees and another does not, how often the ranker puts the agreeing one first.  That is
+the quantity C3b's commit order turns into accuracy; log-loss and ECE say only whether
+the probabilities are well calibrated, which C3a's already are.  The run prints pi_hat's
+AUC beside ell's, and the gap is what G1 is asking about.
+
+The fit-half read is the guard against leakage: ``filters`` are applied inside the
+parquet reader, so no report-half row is ever materialised, and the document ids are
+checked again afterwards.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import numpy as np
+
+from c3 import DEFAULT_KNOTS
+from c3.assemble import read_trace_table, trace_meta
+from c3.calibrators import (DECODE_FEATURES, POSITION_FEATURES, ContextLogistic,
+                            PositionLogistic, pool_weights)
+from c3.frame import PositionFrame, hash_halves
+from c3.metrics import ece_equal_mass
+from c3.provenance import collect as provenance, sha256_file
+from c3.stats import doc_boot_counts, grouped_doc_mean, percentile_ci
+
+ARMS = ("decoder:topk_conf:k2", "decoder:topk_conf:k4", "decoder:topk_conf:k8")
+BASE_COLUMNS = ["doc_id", "state_id", "position", "ell", "conf", "agree", "mask_kind",
+                "policy", "k", "mask_rate", "n_masked", "step"]
+EPS = 1e-6
+
+
+def arm_filter(arm: str) -> list:
+    kind, policy, k = arm.split(":")
+    return [("mask_kind", "=", kind), ("policy", "=", policy), ("k", "=", int(k.lstrip("k")))]
+
+
+class FitRows:
+    """A ``PositionFrame`` and the per-position columns it has no room for.
+
+    ``PositionFrame`` carries ten columns and neither ``margin`` nor ``entropy`` is
+    among them, though the traces store both.  Masking has to move the frame and the
+    extra columns together or the two silently desynchronise, so it happens here.
+    """
+
+    def __init__(self, pos: PositionFrame, extra: dict):
+        self.pos = pos
+        self.extra = extra
+
+    def select(self, mask: np.ndarray) -> "FitRows":
+        return FitRows(self.pos.select(mask), {k: v[mask] for k, v in self.extra.items()})
+
+    def features(self, names) -> dict:
+        """Every named feature as a per-position array, from whichever source holds it."""
+        from c3.calibrators import _features_exact
+
+        out = {}
+        missing = []
+        for name in names:
+            if name in self.extra:
+                out[name] = self.extra[name]
+            else:
+                try:
+                    out[name] = _features_exact(self.pos, [name])[:, 0]
+                except KeyError:
+                    missing.append(name)
+        if missing:
+            raise SystemExit(f"no column for features {missing}")
+        return out
+
+    def __len__(self) -> int:
+        return len(self.pos)
+
+
+def load_fit_rows(path: str, arms, fit_docs, position_features) -> FitRows:
+    import pandas as pd
+
+    ids = [int(d) for d in fit_docs]
+    columns = BASE_COLUMNS + list(position_features)
+    parts = [read_trace_table(path, columns=columns,
+                              filters=arm_filter(arm) + [("doc_id", "in", ids)]).to_pandas()
+             for arm in arms]
+    df = pd.concat(parts, ignore_index=True)
+    if not len(df):
+        raise SystemExit(f"no fit-half rows for {list(arms)} in {path}")
+    # read_trace_table skips column names a file lacks.  A trace collected before these
+    # were recorded would therefore fit a C3b that is secretly C3a, and nothing downstream
+    # would say so, so refuse here instead.
+    absent = [c for c in position_features if c not in df.columns]
+    if absent:
+        raise SystemExit(f"{path} has no {absent} column; these traces predate "
+                         f"c3.traces.collect recording them, so C3b cannot be fitted on "
+                         f"them -- recollect, or drop the feature with --position-features")
+    leaked = set(df["doc_id"].unique().tolist()) - set(ids)
+    if leaked:                                       # the read filter is the guard; check it
+        raise SystemExit(f"{len(leaked)} non-fit documents read; refusing")
+    extra = {c: df[c].to_numpy(np.float64) for c in position_features}
+    for c, v in extra.items():
+        if not np.all(np.isfinite(v)):
+            raise SystemExit(f"column {c} has non-finite values in the fit half")
+    return FitRows(PositionFrame.from_frame(df), extra)
+
+
+def within_state_auc(score: np.ndarray, rows: FitRows) -> dict:
+    """How often the ranker puts an agreeing position ahead of a disagreeing one.
+
+    Restricted to pairs *inside one decoder state*, because that is the only comparison a
+    commit policy ever makes: at a step it orders the positions of that step and takes a
+    prefix.  A pooled AUC would also reward telling easy states from hard ones, which
+    changes no decode.  States with no such pair contribute nothing.
+    """
+    from scipy.stats import rankdata
+
+    agree = rows.pos.agree
+    order = np.argsort(rows.pos.state_id, kind="stable")
+    s, y, v = rows.pos.state_id[order], agree[order], np.asarray(score)[order]
+    bounds = np.flatnonzero(np.diff(s)) + 1
+    per_state, pairs_won, pairs_total = [], 0.0, 0
+    for sl in np.split(np.arange(s.size), bounds):
+        yy, vv = y[sl], v[sl]
+        n_pos = float(yy.sum())
+        n_neg = float(yy.size - n_pos)
+        if n_pos == 0 or n_neg == 0:
+            continue
+        r = rankdata(vv)                       # average ranks, so ties score 0.5
+        won = float(r[yy == 1].sum()) - n_pos * (n_pos + 1) / 2.0
+        per_state.append(won / (n_pos * n_neg))
+        pairs_won += won
+        pairs_total += int(n_pos * n_neg)
+    if not per_state:
+        return {"macro": float("nan"), "pooled": float("nan"), "n_states": 0, "n_pairs": 0}
+    return {"macro": float(np.mean(per_state)), "pooled": float(pairs_won / pairs_total),
+            "n_states": len(per_state), "n_pairs": int(pairs_total)}
+
+
+def scores(p: np.ndarray, rows: FitRows, counts: np.ndarray, codes: np.ndarray) -> dict:
+    """Document-first log-loss and Brier (pool weights), equal-mass ECE, and the AUC."""
+    pos = rows.pos
+    doc_idx = np.searchsorted(codes, pos.doc_id)
+    w = pool_weights(pos)
+    q = np.clip(p, EPS, 1 - EPS)
+    zero = np.zeros(len(pos), np.int64)
+    out = {}
+    for name, loss in (("log_loss", -(pos.agree * np.log(q) + (1 - pos.agree) * np.log1p(-q))),
+                       ("brier", (p - pos.agree) ** 2)):
+        g = grouped_doc_mean(loss, doc_idx, codes.size, zero, counts, weights=w)
+        out[name] = {"value": float(g.point[0]), "draws": g.draws[:, 0]}
+    e = ece_equal_mass(p, pos.agree, n_bins=15, doc_idx=doc_idx, counts=counts)
+    out["ece"] = {"value": e.ece, "ci": list(e.ci)}
+    out["auc"] = within_state_auc(p, rows)
+    return out
+
+
+def feature_summary(rows: FitRows, names) -> dict:
+    """The 5/50/95th percentiles of each feature over the fit rows, for reporting shift."""
+    feats = rows.features(names)
+    return {n: dict(zip(("p05", "p50", "p95"),
+                        map(float, np.percentile(feats[n], [5, 50, 95])))) for n in names}
+
+
+def dev_check(rows: FitRows, position_features, field_features, knots: int,
+              n_boot: int, seed: int) -> dict:
+    """Fit on dev-fit, score on dev-eval: C3b against C3a and against raw sigma(ell).
+
+    The same ``hash_halves(., 1)`` re-split every other development analysis uses.  It is
+    a sanity check, not a reported number; the final calibrator is fitted on the whole
+    fit half afterwards.
+    """
+    docs = np.unique(rows.pos.doc_id)
+    half = hash_halves(docs, 1)
+    tr = rows.select(np.isin(rows.pos.doc_id, docs[half == 0]))
+    te = rows.select(np.isin(rows.pos.doc_id, docs[half == 1]))
+    names = list(position_features) + list(field_features)
+
+    c3b = PositionLogistic(position_features=tuple(position_features),
+                           field_features=tuple(field_features), n_knots=knots)
+    c3b.fit(tr.pos.ell, tr.pos.agree, tr.features(names), pool_weights(tr.pos))
+    c3a = ContextLogistic(features=tuple(field_features), n_knots=knots).fit(
+        tr.pos, pool_weights(tr.pos)) if field_features else None
+
+    codes = np.sort(docs[half == 1])
+    counts = doc_boot_counts(codes.size, n_boot, seed, label="g1-c3b-dev")
+    arms = {"raw": scores(1.0 / (1.0 + np.exp(-te.pos.ell)), te, counts, codes),
+            "c3b": scores(c3b.predict_arrays(te.pos.ell, te.features(names)), te, counts, codes)}
+    if c3a is not None:
+        arms["c3a"] = scores(c3a.predict(te.pos), te, counts, codes)
+
+    out = {"n_dev_fit_docs": int((half == 0).sum()), "n_dev_eval_docs": int(codes.size),
+           "features_used": list(c3b.used), "converged": c3b.converged,
+           "constant_features": list(c3b.constant)}
+    for m in ("log_loss", "brier"):
+        out[m] = {k: arms[k][m]["value"] for k in arms}
+        gain = arms["raw"][m]["draws"] - arms["c3b"][m]["draws"]
+        out[m]["gain_over_raw"] = arms["raw"][m]["value"] - arms["c3b"][m]["value"]
+        out[m]["gain_over_raw_ci"] = list(percentile_ci(gain))
+        if "c3a" in arms:
+            g = arms["c3a"][m]["draws"] - arms["c3b"][m]["draws"]
+            out[m]["gain_over_c3a"] = arms["c3a"][m]["value"] - arms["c3b"][m]["value"]
+            out[m]["gain_over_c3a_ci"] = list(percentile_ci(g))
+    out["ece"] = {k: arms[k]["ece"] for k in arms}
+    # The ranking claim.  ell is C3a's order exactly, so this is the comparison that
+    # decides whether a per-position fit changes any commit.
+    out["within_state_auc"] = {"ell": within_state_auc(te.pos.ell, te),
+                               **{k: arms[k]["auc"] for k in arms}}
+    return out
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--traces", required=True, help="*.dataset.json or parquet of one task run")
+    ap.add_argument("--manifest", required=True, help="the committed task split (0 = fit half)")
+    ap.add_argument("--arms", nargs="+", default=list(ARMS))
+    ap.add_argument("--position-features", nargs="*", default=list(POSITION_FEATURES),
+                    help="per-position, from the step's own forward pass")
+    ap.add_argument("--field-features", nargs="*", default=list(DECODE_FEATURES),
+                    help="per-state; pass none for a purely per-position fit")
+    ap.add_argument("--knots", type=int, default=DEFAULT_KNOTS)
+    ap.add_argument("--n-boot", type=int, default=2000, help="for the development check")
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args()
+
+    split = {int(k): int(v) for k, v in json.loads(Path(a.manifest).read_text()).items()}
+    fit_docs = sorted(d for d, h in split.items() if h == 0)
+    rows = load_fit_rows(a.traces, a.arms, fit_docs, a.position_features)
+    n_docs = int(np.unique(rows.pos.doc_id).size)
+    print(f"[c3b] {len(rows):,} decoder-state positions from {n_docs} fit-half documents "
+          f"({', '.join(a.arms)})", flush=True)
+
+    check = dev_check(rows, a.position_features, a.field_features, a.knots, a.n_boot, a.seed)
+    auc = check["within_state_auc"]
+    print(f"[c3b] dev check: within-state AUC ell {auc['ell']['macro']:.4f} -> c3b "
+          f"{auc['c3b']['macro']:.4f}"
+          + (f" (c3a {auc['c3a']['macro']:.4f})" if "c3a" in auc else ""), flush=True)
+    print(f"[c3b] dev check: log-loss {check['log_loss']['raw']:.4f} (raw) -> "
+          f"{check['log_loss']['c3b']:.4f} (c3b)", flush=True)
+
+    names = list(a.position_features) + list(a.field_features)
+    cal = PositionLogistic(position_features=tuple(a.position_features),
+                           field_features=tuple(a.field_features), n_knots=a.knots)
+    cal.fit(rows.pos.ell, rows.pos.agree, rows.features(names), pool_weights(rows.pos))
+    if not cal.converged:
+        print("[c3b] WARNING: the final fit did not converge", flush=True)
+    if cal.constant:
+        print(f"[c3b] WARNING: {cal.constant} never varied in the fit half", flush=True)
+
+    meta = trace_meta(a.traces)
+    rec = {
+        "what": "C3b calibrator (G1), frozen: pi_hat(ell, x_i, s) on the per-position "
+                "statistics of the step plus the decode-time field features, fitted on "
+                "the fit half only",
+        "calibrator": cal.to_dict(),
+        "position_features": list(a.position_features),
+        "field_features": list(a.field_features),
+        "arms": list(a.arms), "weights": "pool (calibrators.pool_weights)",
+        "n_fit_docs": n_docs, "n_fit_positions": int(len(rows)),
+        "n_fit_states": int(np.unique(rows.pos.state_id).size),
+        "feature_quantiles": feature_summary(rows, cal.used),
+        "traces": {"path": a.traces, "sha256": sha256_file(a.traces),
+                   **{k: meta.get(k) for k in ("model", "variant", "precision", "dataset",
+                                               "git_commit", "revision") if k in meta}},
+        "split": {"path": a.manifest, "sha256": sha256_file(a.manifest), "fit_half": 0},
+        "dev_check": check,
+        "provenance": provenance(),
+    }
+    out = Path(a.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(rec, indent=1, default=float))
+    print(f"[c3b] calibrator ({', '.join(cal.used)}) -> {out}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,169 @@
+"""G1: fitting and freezing the C3b per-position calibrator on the fit half of a trace.
+
+Two things matter beyond the C3a pipeline these tests inherit.  The traces must really
+carry the per-position columns -- ``read_trace_table`` skips names a file lacks, so a
+trace collected before ``margin`` and ``entropy`` were recorded would quietly fit a C3b
+that is C3a with extra steps.  And the headline diagnostic must be the *within-state*
+ranking, since separating easy states from hard ones changes no commit.
+"""
+import importlib.util
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from c3.calibrators import POSITION_FEATURES, PositionLogistic
+from c3.sim.trajectories import simulate_design
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _module():
+    spec = importlib.util.spec_from_file_location(
+        "fit_c3b", ROOT / "scripts" / "fit_c3b_calibrator.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _trace(tmp_path, with_position_features=True):
+    """A simulated trace plus per-position columns, margin carrying real signal."""
+    df = simulate_design("noisy", n_docs=60, doc_len=64, ks=(2, 4), matched=False, seed=5)
+    df["policy"] = np.where(df["mask_kind"] == "decoder", "topk_conf", "")
+    if with_position_features:
+        rng = np.random.default_rng(11)
+        n = len(df)
+        # margin tracks agreement beyond what ell explains, so a per-position fit has
+        # something to find; entropy is noise, so a useless feature is covered too.
+        df["margin"] = np.clip(0.5 + 0.35 * (df["agree"].to_numpy() - 0.5) * 2
+                               + rng.normal(0, 0.12, n), 0.0, 1.0)
+        df["entropy"] = rng.uniform(0.0, 5.0, n)
+    path = tmp_path / "trace.parquet"
+    df.to_parquet(path, index=False)
+    docs = sorted(df["doc_id"].unique())
+    man = tmp_path / "split_manifest_task.json"
+    man.write_text(json.dumps({str(d): int(d % 2) for d in docs}))
+    return df, path, man
+
+
+def _run(path, man, out, *extra):
+    return subprocess.run(
+        [sys.executable, "scripts/fit_c3b_calibrator.py", "--traces", str(path),
+         "--manifest", str(man), "--arms", "decoder:topk_conf:k2", "decoder:topk_conf:k4",
+         "--n-boot", "100", "--out", str(out), *extra],
+        cwd=ROOT, capture_output=True, text=True)
+
+
+def test_fit_reads_only_the_fit_half_and_freezes_a_loadable_calibrator(tmp_path):
+    df, path, man = _trace(tmp_path)
+    out = tmp_path / "c3" / "toy_fp32_c3b-task.json"
+    p = _run(path, man, out)
+    assert p.returncode == 0, p.stderr
+
+    rec = json.loads(out.read_text())
+    fit_docs = [d for d in df["doc_id"].unique() if d % 2 == 0]
+    dec = df[(df["mask_kind"] == "decoder") & df["doc_id"].isin(fit_docs)]
+    assert rec["n_fit_docs"] == len(fit_docs) and rec["n_fit_positions"] == len(dec)
+    assert rec["position_features"] == list(POSITION_FEATURES)
+    assert rec["split"]["fit_half"] == 0 and "git_commit" in rec["provenance"]
+
+    chk = rec["dev_check"]
+    assert chk["n_dev_fit_docs"] + chk["n_dev_eval_docs"] == len(fit_docs)
+    auc = chk["within_state_auc"]
+    assert {"ell", "raw", "c3b", "c3a"} <= set(auc)
+    assert auc["c3b"]["n_states"] > 0 and auc["c3b"]["n_pairs"] > 0
+    # ell is C3a's order exactly, so these two must agree to numerical noise; if they
+    # ever drifted apart the comparison C3b is judged on would be meaningless.
+    assert auc["raw"]["macro"] == pytest.approx(auc["ell"]["macro"], abs=1e-9)
+
+    cal = PositionLogistic.load(out)
+    assert set(cal.used) == set(rec["feature_quantiles"])
+    for name, q in rec["feature_quantiles"].items():
+        r = cal.feature_ranges[name]
+        assert r["min"] <= q["p05"] <= q["p50"] <= q["p95"] <= r["max"]
+    got = cal.predict_arrays(np.array([-2.0, 0.0, 3.0]),
+                             {"margin": 0.5, "entropy": 2.0, "median_ell": 0.5,
+                              "mask_rate": 0.4, "log_n_masked": np.log(20)})
+    assert np.all((got > 0) & (got < 1))
+
+
+def test_margin_earns_its_place_on_the_within_state_ranking(tmp_path):
+    """The trace is built so margin carries signal ell does not; the fit must find it."""
+    _, path, man = _trace(tmp_path)
+    out = tmp_path / "c3b.json"
+    assert _run(path, man, out).returncode == 0
+    auc = json.loads(out.read_text())["dev_check"]["within_state_auc"]
+    assert auc["c3b"]["macro"] > auc["ell"]["macro"] + 0.02
+
+
+def test_a_trace_without_the_per_position_columns_is_refused(tmp_path):
+    """read_trace_table skips absent names, so this would otherwise fit a silent C3a."""
+    _, path, man = _trace(tmp_path, with_position_features=False)
+    p = _run(path, man, tmp_path / "x.json")
+    assert p.returncode != 0
+    out = p.stdout + p.stderr
+    assert "margin" in out and "recollect" in out
+
+
+def test_dropping_the_missing_feature_is_the_documented_way_out(tmp_path):
+    _, path, man = _trace(tmp_path, with_position_features=False)
+    out = tmp_path / "x.json"
+    p = _run(path, man, out, "--position-features")          # none at all
+    assert p.returncode == 0, p.stderr
+    assert json.loads(out.read_text())["position_features"] == []
+
+
+def test_fit_refuses_when_no_fit_half_rows_match(tmp_path):
+    _, path, man = _trace(tmp_path)
+    p = _run(path, man, tmp_path / "x.json", "--arms", "decoder:topk_conf:k8")
+    assert p.returncode != 0 and "no fit-half rows" in (p.stdout + p.stderr)
+
+
+# ------------------------------------------------- the ranking metric itself
+
+
+class _Rows:
+    """The minimum within_state_auc reads: state ids and the agreement labels."""
+
+    def __init__(self, state_id, agree):
+        self.pos = type("P", (), {"state_id": np.asarray(state_id),
+                                  "agree": np.asarray(agree, dtype=np.float64)})()
+
+
+def test_within_state_auc_ignores_what_only_separates_states():
+    """A score that ranks states perfectly but is flat inside each one changes no commit,
+    and must read as chance.  A pooled AUC would call it perfect."""
+    mod = _module()
+    state = np.array([0, 0, 0, 0, 1, 1, 1, 1])
+    agree = np.array([1, 1, 1, 0, 1, 0, 0, 0])      # state 0 is the easy one
+    score = np.where(state == 0, 9.0, 1.0)          # constant within each state
+    got = mod.within_state_auc(score, _Rows(state, agree))
+    assert got["macro"] == pytest.approx(0.5)
+    assert got["n_states"] == 2
+
+
+def test_within_state_auc_is_one_for_the_right_order_and_zero_for_the_reverse():
+    mod = _module()
+    state = np.array([0, 0, 0, 1, 1, 1])
+    agree = np.array([1, 1, 0, 1, 0, 0])
+    perfect = np.array([2.0, 1.0, 0.0, 2.0, 1.0, 0.0])
+    assert mod.within_state_auc(perfect, _Rows(state, agree))["macro"] == pytest.approx(1.0)
+    assert mod.within_state_auc(-perfect, _Rows(state, agree))["macro"] == pytest.approx(0.0)
+
+
+def test_a_state_with_no_disagreement_contributes_no_pair():
+    mod = _module()
+    state = np.array([0, 0, 1, 1])
+    agree = np.array([1, 1, 1, 0])                  # state 0 has no negative
+    got = mod.within_state_auc(np.array([1.0, 2.0, 2.0, 1.0]), _Rows(state, agree))
+    assert got["n_states"] == 1 and got["n_pairs"] == 1
+    assert got["macro"] == pytest.approx(1.0)
+
+
+def test_ties_score_a_half():
+    """Two positions a policy cannot tell apart are a coin flip, not a win."""
+    got = _module().within_state_auc(np.ones(4), _Rows([0, 0, 0, 0], [1, 1, 0, 0]))
+    assert got["macro"] == pytest.approx(0.5)
