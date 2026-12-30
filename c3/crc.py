@@ -189,12 +189,41 @@ def crc_threshold(losses, lambdas, alpha: float, B: float = 1.0,
     return _result(int(idx[-1] if increasing else idx[0]), True)
 
 
+def state_units(doc_id, state_id) -> np.ndarray:
+    """``unit[i]``: which ``(document, state)`` pair row i belongs to, numbered from zero.
+
+    A state id names a state only inside its document.  A sharded collection -- G3 takes
+    its block-decoded traces in shards -- numbers states from zero in every shard, so
+    concatenating two of them makes ids collide across documents.  Grouping by the id
+    alone then merges one shard's state into another's, averages two canvases into one
+    unit, and leaves the second document short of the states it owns.
+
+    Two states of one document sharing an id stay indistinguishable; no grouping can
+    separate those, so that remains a property the traces have to carry.
+    """
+    d = np.asarray(np.unique(doc_id, return_inverse=True)[1]).ravel().astype(np.int64)
+    s = np.asarray(np.unique(state_id, return_inverse=True)[1]).ravel().astype(np.int64)
+    if d.size != s.size:
+        raise ValueError(f"doc_id and state_id must have the same length; "
+                         f"got {d.size} and {s.size}")
+    if not d.size:
+        return np.zeros(0, np.int64)
+    # Encoded as one integer rather than a 2-D ``np.unique``: the shape numpy returns
+    # for an ``axis=0`` inverse has changed between versions, and a wrong shape here
+    # would mis-group rows without raising.
+    pair = s * np.int64(int(d.max()) + 1) + d
+    return np.asarray(np.unique(pair, return_inverse=True)[1]).ravel().astype(np.int64)
+
+
 def budget_loss_matrix(p, agree, state_id, doc_id, betas) -> tuple[np.ndarray, np.ndarray]:
     """``(losses, docs)``: per document, the share of a step's eligible positions it
     commits wrongly, replayed at every budget in ``betas``.
 
     The ranking inside a state does not depend on beta, so the order is computed once and
     only the prefix length moves -- which is what makes the loss monotone.
+
+    A state is the pair ``(doc_id, state_id)``: a sharded run numbers its states from
+    zero in each shard, so the id alone does not name one.
     """
     from .decode.policies import _stable_order
 
@@ -216,16 +245,15 @@ def budget_loss_matrix(p, agree, state_id, doc_id, betas) -> tuple[np.ndarray, n
         raise ValueError("agree must be 0 or 1; the loss counts wrong commits")
 
     docs, doc_inv = np.unique(d, return_inverse=True)
-    # A state belongs to one document.  If ids were ever reused across documents the
-    # states would silently merge and the units would stop being exchangeable.
-    pairs = np.unique(np.stack([s, doc_inv], axis=1), axis=0)
-    if pairs.shape[0] != np.unique(s).size:
-        raise ValueError("a state_id spans more than one document; ids must be unique")
     totals = np.zeros((docs.size, betas.size))
     n_states = np.zeros(docs.size)
+    if not s.size:
+        return totals, docs
 
-    order = np.argsort(s, kind="stable")
-    for sl in np.split(np.arange(s.size), np.flatnonzero(np.diff(s[order])) + 1):
+    doc_inv = np.asarray(doc_inv).ravel()
+    unit = state_units(d, s)    # the (document, state) pair, not the state id alone
+    order = np.argsort(unit, kind="stable")
+    for sl in np.split(np.arange(unit.size), np.flatnonzero(np.diff(unit[order])) + 1):
         rows = order[sl]
         pp, yy = p[rows], y[rows]
         o = _stable_order(pp)

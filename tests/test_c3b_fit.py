@@ -313,6 +313,7 @@ def test_the_active_block_is_the_lowest_masked_block_of_each_state():
 
     mod = _fit_mod()
     df = pd.DataFrame({      # state 7 spans blocks 0/1/2; state 9 sits wholly in block 1
+        "doc_id":     [3, 3, 3, 3, 3, 3],
         "state_id":   [7, 7, 7, 7, 9, 9],
         "position":   [10, 11, 70, 102, 45, 50],
         "span_start": [10, 10, 10, 10, 10, 10],
@@ -325,8 +326,8 @@ def test_a_state_entirely_inside_one_block_keeps_every_row():
     import pandas as pd
 
     mod = _fit_mod()
-    df = pd.DataFrame({"state_id": [1, 1, 1], "position": [5, 6, 7],
-                       "span_start": [0, 0, 0]})
+    df = pd.DataFrame({"doc_id": [2, 2, 2], "state_id": [1, 1, 1],
+                       "position": [5, 6, 7], "span_start": [0, 0, 0]})
     assert mod.active_block_mask(df, 32).all()
 
 
@@ -355,7 +356,8 @@ def test_the_distance_is_measured_before_the_rows_are_dropped(tmp_path):
                             active_block_only=True, **kw)
     import pandas as pd
     keep = mod.active_block_mask(pd.DataFrame({
-        "state_id": full.pos.state_id, "position": full.pos.position,
+        "doc_id": full.pos.doc_id, "state_id": full.pos.state_id,
+        "position": full.pos.position,
         "span_start": np.zeros(len(full), np.int64)}), 10 ** 9)
     del keep  # the layout above is a single block; the real check is value equality
     kept = {(int(s), int(p)): float(v) for s, p, v in zip(
@@ -368,14 +370,38 @@ def test_the_distance_is_measured_before_the_rows_are_dropped(tmp_path):
                 "a surviving row's distance changed when the others were dropped")
 
 
-def test_a_state_id_shared_by_two_documents_is_refused():
-    """Grouping is by state_id alone, so two documents sharing one -- which
-    concatenating trace files could produce -- would merge two canvases and take the
-    lower of their block indices."""
+def test_a_state_id_shared_by_two_documents_is_two_states():
+    """Concatenating two shards of a trace collection makes state ids collide across
+    documents.  Grouping by the id alone would merge two canvases and give both the
+    lower of their block indices -- here doc 7's row at offset 3 is in its own block 0,
+    and doc 9's row at offset 6 is in its own block 0 too, so both are active.  Merged,
+    doc 9's row would be measured against doc 7's span start, land in block 2, and be
+    dropped."""
     import pandas as pd
 
     mod = _fit_mod()
-    df = pd.DataFrame({"state_id": [4, 4], "position": [3, 70],
-                       "span_start": [0, 64]})      # one id, two spans
+    df = pd.DataFrame({"doc_id": [7, 9], "state_id": [4, 4],
+                       "position": [3, 70], "span_start": [0, 64]})
+    assert mod.active_block_mask(df, 32).tolist() == [True, True]
+
+
+def test_two_states_of_one_document_may_not_share_a_span_start():
+    """The pair rescues ids reused across documents.  One document whose rows carry two
+    span starts is a corrupt trace, not a sharding artefact, and nothing downstream can
+    tell which start a block index was measured from."""
+    import pandas as pd
+
+    mod = _fit_mod()
+    df = pd.DataFrame({"doc_id": [7, 7], "state_id": [4, 4],
+                       "position": [3, 70], "span_start": [0, 64]})
     with pytest.raises(SystemExit, match="more than one span_start"):
         mod.active_block_mask(df, 32)
+
+
+def test_no_rows_keep_no_rows_rather_than_reducing_an_empty_block():
+    """An arm filter can leave the table empty; that is nothing to keep, not a crash."""
+    import pandas as pd
+
+    mod = _fit_mod()
+    df = pd.DataFrame({"doc_id": [], "state_id": [], "position": [], "span_start": []})
+    assert mod.active_block_mask(df, 32).tolist() == []

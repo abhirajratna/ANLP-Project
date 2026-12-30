@@ -65,10 +65,56 @@ def test_the_committed_error_rate_is_not_monotone_and_is_refused():
         crc_threshold(rate, BETAS, alpha=0.1)
 
 
-def test_a_state_may_not_span_two_documents():
+def test_relabelling_each_document_s_states_from_zero_changes_nothing():
+    """A state id names a state only inside its document.  Two shards of one G3 run
+    each number their states from zero, so concatenating them makes ids collide across
+    documents -- and grouping by the id alone would then average two documents'
+    positions into a single unit.  Grouping by the pair makes the loss invariant to
+    the numbering, which is the property a sharded run needs."""
+    rng = np.random.default_rng(5)
+    p, y, sid, did = _states(rng, 6, states_per_doc=3)
+    local = np.zeros_like(sid)
+    for doc in np.unique(did):
+        m = did == doc
+        local[m] = np.unique(sid[m], return_inverse=True)[1]
+    assert np.unique(local).size < np.unique(sid).size, "the premise of this test is gone"
+    want, docs_want = budget_loss_matrix(p, y, sid, did, BETAS)
+    got, docs_got = budget_loss_matrix(p, y, local, did, BETAS)
+    assert np.array_equal(docs_want, docs_got)
+    assert np.allclose(got, want)
+
+
+def test_a_state_id_shared_by_two_documents_scores_both_of_them():
+    """What grouping by the id alone costs, concretely: the merged unit is credited to
+    whichever document owns its first row, and the other is left with no states at all
+    -- a nan in the loss matrix, or a ValueError before this grouping existed.  Neither
+    is the answer.  Both documents have a state here, and each is scored on its own."""
+    p = np.array([0.99, 0.99, 0.5, 0.5])
+    y = np.array([1.0, 1.0, 0.0, 0.0])
+    sid = np.array([0, 0, 0, 0])
+    did = np.array([0, 0, 1, 1])
+    L, docs = budget_loss_matrix(p, y, sid, did, BETAS)
+    assert docs.tolist() == [0, 1]
+    assert np.all(np.isfinite(L)), "a document lost its states to the other one"
+    assert np.all(L[0] == 0.0), "doc 0 commits nothing wrongly at any budget"
+    assert L[1][-1] > 0.0, "doc 1 commits wrongly and should say so"
+
+
+def test_two_states_of_one_document_still_may_not_share_an_id():
+    """The pair rescues ids reused ACROSS documents.  Two distinct states of the SAME
+    document sharing an id are still indistinguishable from one state, and no grouping
+    can separate them -- so this is a property of the traces, not of this function."""
     p = np.array([0.9, 0.9]); y = np.array([1.0, 1.0])
-    with pytest.raises(ValueError, match="more than one document"):
-        budget_loss_matrix(p, y, np.array([0, 0]), np.array([0, 1]), BETAS)
+    L, docs = budget_loss_matrix(p, y, np.array([0, 0]), np.array([0, 0]), BETAS)
+    assert docs.size == 1 and L.shape == (1, BETAS.size)
+
+
+def test_no_rows_give_no_documents_rather_than_an_index_error():
+    """A filter -- ``--active-block-only`` on a split with no eligible rows, say -- can
+    hand this an empty table.  Nothing to average is not a crash."""
+    e = np.array([], dtype=float)
+    L, docs = budget_loss_matrix(e, e, e.astype(np.int64), e.astype(np.int64), BETAS)
+    assert L.shape == (0, BETAS.size) and docs.size == 0
 
 
 # ------------------------------------------------------------------ the bound

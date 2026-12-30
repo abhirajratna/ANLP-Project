@@ -143,22 +143,30 @@ def active_block_mask(df, block_length: int) -> np.ndarray:
     are certainly off-distribution, and refitting with and without it says how much of
     the fit-half gain rests on them.
     """
+    from c3.crc import state_units
+
     position = df["position"].to_numpy(np.int64)
     span_start = df["span_start"].to_numpy(np.int64)
     b = (position - span_start) // max(int(block_length), 1)
     state = df["state_id"].to_numpy(np.int64)
-    order = np.argsort(state, kind="stable")
+    if not b.size:
+        return np.zeros(0, bool)
+    # The group is the (doc_id, state_id) pair.  A sharded collection numbers its states
+    # from zero in every shard, so an id reused by two documents -- which concatenating
+    # two trace files produces -- would otherwise merge two canvases and give both the
+    # lower of their block indices.
+    unit = state_units(df["doc_id"].to_numpy(np.int64), state)
+    order = np.argsort(unit, kind="stable")
     lowest = np.empty(b.size, np.int64)
-    s_s, b_s, ss_s = state[order], b[order], span_start[order]
-    cuts = np.flatnonzero(np.r_[True, s_s[1:] != s_s[:-1], True])
+    u_s, s_s, b_s, ss_s = unit[order], state[order], b[order], span_start[order]
+    cuts = np.flatnonzero(np.r_[True, u_s[1:] != u_s[:-1], True])
     for lo, hi in zip(cuts[:-1], cuts[1:]):
-        # The grouping is by state_id alone, so a state_id reused by two documents --
-        # which concatenating two trace files could produce -- would silently merge two
-        # canvases and pick the lower of their block indices.  Both traces here keep
-        # state_id unique per document; refuse rather than assume it.
-        if ss_s[lo] != ss_s[hi - 1] or (ss_s[lo:hi] != ss_s[lo]).any():
+        # One document with two span starts is a corrupt trace, not a sharding artefact:
+        # the block indices above were measured from different origins and nothing here
+        # can tell which.  Refuse rather than assume.
+        if (ss_s[lo:hi] != ss_s[lo]).any():
             raise SystemExit(f"state {int(s_s[lo])} carries more than one span_start; "
-                             f"state_id must identify one document's state")
+                             f"a document's state must have one span")
         lowest[order[lo:hi]] = b_s[lo:hi].min()
     return b == lowest
 
