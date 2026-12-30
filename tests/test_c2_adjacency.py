@@ -39,3 +39,32 @@ def test_the_contrast_is_within_mask_rate_and_rank():
     assert out["diff"]["ci95"] == pytest.approx([0.5, 0.5])
     assert out["n_adjacent"] == 40 and out["n_other"] == 40
     assert out["adjacent_mean"] - out["other_mean_same_cells"] == pytest.approx(0.5)
+
+
+def test_distance_is_to_the_nearest_earlier_commit():
+    df = pd.DataFrame(_state(0, 4, [10, 30, 13, 29], [0.0] * 4))
+    got = adj.mark_adjacent(df).sort_values("rank")["distance"].tolist()
+    assert np.isnan(got[0]) and got[1:] == [20, 3, 1]
+
+
+def test_controls_match_confidence_and_bin_the_distance():
+    # kl depends on confidence (more for unsure commits) plus 0.5 at distance 1 and 0.2 at
+    # distance 3; unsure commits are mostly the near ones, so unmatched means overstate both.
+    rows = []
+    for d in range(60):
+        for start, dist, bonus in ((100, 1, 0.5), (200, 3, 0.2), (300, 40, 0.0)):
+            unsure = (d % 3 != 0) if dist < 40 else (d % 3 == 0)
+            conf = 0.6 if unsure else 0.99
+            block = _state(d, 1 + (start // 100), [start, start + dist],
+                           [0.0, (5.0 if unsure else 1.0) + bonus], 0.3)
+            for r in block:
+                r["conf"] = conf
+            rows += block
+    df = pd.DataFrame(rows)
+    df["rate_idx"] = 1                       # one rate group; states keyed by doc and start
+    df["doc_id"] = df["doc_id"] * 1000 + df["position"] // 100
+    out = adj.controls(df, n_boot=200, conf_bins=2)
+    assert out["adjacent_vs_rest"]["diff"]["mean"] > 0.3
+    by = {b["distance"]: b for b in out["by_distance"]}
+    assert by["1"]["diff"]["mean"] == pytest.approx(0.5)
+    assert by["3-4"]["diff"]["mean"] == pytest.approx(0.2)
