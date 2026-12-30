@@ -1,8 +1,13 @@
 {
+  "env": {
+    "C3_COORD_INTERVAL": "180"
+  },
   "permissions": {
     "allow": [
       "Bash(python3 tools/coord.py *)",
-      "Bash(python3 tools/coord.py)"
+      "Bash(python3 tools/coord.py)",
+      "Bash(python3 tools/gate_check.py *)",
+      "Bash(python3 tools/gemini_consult.py *)"
     ]
   },
   "hooks": {
@@ -13,7 +18,7 @@
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/tools/coord.py\" hook session-start",
             "timeout": 45,
-            "statusMessage": "Checking the team inbox"
+            "statusMessage": "Syncing 4-Claude team bus (coord-bus)"
           }
         ]
       }
@@ -37,6 +42,18 @@
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/tools/coord.py\" hook guard-push",
             "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/tools/gemini_consult.py\" --stop-hook",
+            "timeout": 110,
+            "statusMessage": "Gemini Pro verifying Claude's changes & generating proactive suggestions"
           }
         ]
       }
