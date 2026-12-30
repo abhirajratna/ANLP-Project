@@ -12,7 +12,7 @@ import e2_coverage as C  # noqa: E402
 def test_bias_and_coverage_by_hand():
     def row(value, exact, lo, hi):
         cell = {"value": value, "fixed": [value, value], "two_stage": [lo, hi]}
-        return {"scenario": "context", "exact": exact, "isotonic": cell, "spline": cell}
+        return {"scenario": "context", "exact": exact, **{c: cell for c in C.CELLS}}
     s = C.summarise([row(0.03, 0.01, 0.0, 0.04), row(0.05, 0.03, 0.03, 0.06)], "context")
     assert s["truth"] == pytest.approx(0.02)                          # mean of the exact contrasts
     assert s["spline"]["bias"] == pytest.approx(0.02)
@@ -29,6 +29,8 @@ def test_small_run_null_world(tmp_path):
     assert u["truth"] == 0.0 and len(r["runs"]) == 2 and "git_commit" in r["provenance"]
     assert abs(u["spline"]["bias"]) < abs(u["isotonic"]["bias"])      # what the shared form is for
     tex = out.with_suffix(".tex").read_text()
-    assert "\\ETwoSimBiasCorrectedUniform" in tex
+    assert "\\ETwoSimBiasCorrectedUniform" in tex and "\\ETwoSimCoverageCurseUniform" in tex
+    lo, hi = r["runs"][0]["spline_curse"]["two_stage"]
+    assert lo < r["runs"][0]["spline_curse"]["value"] < hi
     with pytest.raises(SystemExit, match="append-only"):
         C.main(args)

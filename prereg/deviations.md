@@ -265,7 +265,11 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       intervals covered it in 0% (frozen), 2-8% ((iii) alone) and 96-98% ((ii)+(iii)) of 100
       runs of 600 documents. (i) follows from the definition of the m=1 population. The report
       half had already been read for the 31 Oct report, so the corrected E2 is a post hoc
-      correction, not a pre-registered test.
+      correction, not a pre-registered test. **Corrected 30 Dec 2026:** the 96-98% came from
+      scratch runs and overstates the coverage. The committed script (`scripts/e2_coverage.py`,
+      `artifacts/t0/e2_coverage_v1.json`, 100 runs of 600 documents) gives, for the E2 contrast,
+      97% and 99% where the truth is 0, and 89% where the miscalibration depends on context: the
+      corrected E2 still reads high there, by 0.0035 on a truth of 0.008.
     - **Seen before this entry was written:** an exploratory rerun of the four instruct arms
       (2,000 resamples). E2 kept its sign in all 8 cells; for LLaDA-8B-Instruct on MBPP, k=4
       decoder states, it fell from 0.036 to 0.008 with an interval that includes 0.
@@ -276,7 +280,8 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       cells) holds for 10 corrected E2 cells instead of 14. The four that drop out: k=4 decoder
       states of both base models and of LLaDA-8B-Instruct on MBPP (interval includes 0), and
       uniform states of LLaDA-8B-Instruct on GSM8K (declared, not rejected by Holm). The
-      committed-token gap is 1.9 to 3.4 times the random-mask ECE, not 1.8 to 4.4.
+      committed-token gap is 1.9 to 3.4 times the random-mask ECE (unrounded 1.86 to 3.41), not
+      1.8 to 4.4.
 
 21. **C1: a model x text 2x2 (new, exploratory).** Written, and revised after an internal audit,
     before any of its new traces was read. The seven arms pair base models with FineWeb-Edu and
