@@ -29,6 +29,16 @@ def artifact(tmp_path):
         res["by_mask_kind"][mask] = {"cells": cells, "effects": eff, "contributing": {c: {"ece": .02} for c in cells}}
     p, q = tmp_path / "a.json", tmp_path / "tail.json"
     p.write_text(json.dumps(res))
+    fine = json.loads(p.read_text())
+    fine["config"]["mask_rate_bands"] = F.FINE_BANDS
+    for r in fine["by_mask_kind"].values():
+        for group in ("cells", "effects"):
+            for name, e in r[group].items():
+                e.update({f"E1_rate_{lo}_{hi}": est(hi) for lo, hi in F.FINE_BANDS})
+    # one effect whose interval no longer excludes 0, one whose sign flips
+    fine["by_mask_kind"][F.MASKS[1]]["effects"]["confounded"]["E1_matched"] = {"value": .02, "ci": [-.01, .05]}
+    fine["by_mask_kind"][F.MASKS[1]]["effects"]["text_in_base"]["E1_matched"] = est(-.02)
+    (tmp_path / "fine.json").write_text(json.dumps(fine))
     res["config"]["own_form"] = "spline_tail"
     for r in res["by_mask_kind"].values():
         for group in ("cells", "effects"):
@@ -46,6 +56,7 @@ def artifact(tmp_path):
 
 def run(artifact, tmp_path):
     return O.main(["--factorial", str(artifact[0]), "--tail", str(artifact[1]), "--binned", str(tmp_path / "binned.json"),
+                   "--fine", str(tmp_path / "fine.json"),
                    "--out-tables", str(tmp_path / "t"), "--out-figures", str(tmp_path / "f")])
 
 
@@ -57,7 +68,7 @@ def test_outputs(artifact, tmp_path):
     assert "scripts/c1_factorial_outputs.py" in tex and "---" not in tex.split("\\midrule")[1]
     mac = (tmp_path / "t/macros_c1_factorial.tex").read_text()
     names = re.findall(r"\\newcommand\{\\(\w+)\}", mac)
-    assert len(names) == len(set(names)) == 2 * (len(F.CELLS) + len(F.EFFECTS)) * (len(O.QUANTITY) + 3) * 3 + 4 + 3 * len(F.CELLS) + 4
+    assert len(names) == len(set(names)) == 2 * (len(F.CELLS) + len(F.EFFECTS)) * (len(O.QUANTITY) + 3 + 5) * 3 + 4 + 3 * len(F.CELLS) + 4 + 3
     assert all(n.isalpha() for n in names)                      # TeX control words take letters only
     assert "\\newcommand{\\COneFacTuningOnGsmEOneUni}{0.010}" in mac
     assert "\\newcommand{\\COneFacBaseGsmCurseDec}{0.010}" in mac and "\\newcommand{\\COneFacBaseGsmCurseTailDec}{0.777}" in mac
@@ -65,6 +76,25 @@ def test_outputs(artifact, tmp_path):
         assert "\\newcommand{\\COneFacBinned" + want in mac
     curse = (tmp_path / "t/c1_factorial_curse.tex").read_text()
     assert curse.count("$0.777$") == 2 * (len(F.EFFECTS) + len(F.CELLS)) and "---" not in curse.split("\\midrule")[1]
+    bands = (tmp_path / "t/c1_factorial_bands.tex").read_text()
+    assert bands.count("$0.900$") == 2 * (len(F.EFFECTS) + len(F.CELLS)) and "$(0.9,1]$" in bands
+    assert "\\newcommand{\\COneFacFineTextInBaseTopDec}{1.000}" in mac
+    assert "\\newcommand{\\COneFacFineTextInBaseMatchedDec}{-0.020}" in mac
+
+
+def test_the_rule_of_deviation_27(artifact, tmp_path):
+    run(artifact, tmp_path)
+    mac = (tmp_path / "t/macros_c1_factorial.tex").read_text()
+    n = len(F.EFFECTS)
+    assert f"COneFacFineAgreeUni}}{{{n}}}" in mac and f"COneFacFineAgreeDec}}{{{n - 2}}}" in mac
+
+
+def test_a_three_band_run_is_refused_as_the_four_band_one(artifact, tmp_path):
+    fine = json.loads((tmp_path / "fine.json").read_text())
+    fine["config"]["mask_rate_bands"] = F.BANDS
+    (tmp_path / "fine.json").write_text(json.dumps(fine))
+    with pytest.raises(SystemExit, match="fine-bands"):
+        run(artifact, tmp_path)
 
 
 @pytest.mark.parametrize("change", ["traces", "e1", "swapped"])

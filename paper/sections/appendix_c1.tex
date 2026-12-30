@@ -100,16 +100,21 @@ calibrator held fixed, excludes 0 and ours does not.
 
 \paragraph{Model and text, crossed.}
 \label{sec:c1-app-factorial}
-% deviations 21 and 25; scripts/c1_factorial.py and c1_factorial_outputs.py
+% deviations 21, 25 and 27; scripts/c1_factorial.py and c1_factorial_outputs.py
 LLaDA-8B-Base and LLaDA-8B-Instruct each read the first 500 FineWeb-Edu documents and the first 500 GSM8K questions
 (\Cres{COneFacDocsFinewebReport} and \Cres{COneFacDocsGsmReport} in the report half), GSM8K after one prompt with four worked
 examples, so that both see the same tokens. The masks are the same in uniform states; decoder states follow each model's own
 confidence. ``Text'' is corpus, prompt and answer length together. GSM8K answers are shorter, so states with
 \VivaPoolMax{} masked positions have higher mask rates there; text effects are therefore read from E1 averaged with equal
-weights over three mask-rate bands, $(0.35,0.55]$, $(0.55,0.75]$ and $(0.75,1]$ (Table~\ref{tab:c1-factorial}, Figure~\ref{fig:c1-factorial}).
-In decoder states the text effect is \CresCI{COneFacTextInBaseMatchedDec} for Base and
-\CresCI{COneFacTextInInstructMatchedDec} for Instruct, an interaction of \CresCI{COneFacInteractionMatchedDec}: neither factor has one
-effect. In uniform states tuning and GSM8K each lower E1. The whole winner's curse (Table~\ref{tab:c1-factorial-curse}) in decoder states of
+weights over three mask-rate bands, $(0.35,0.55]$, $(0.55,0.75]$ and $(0.75,1]$ (Table~\ref{tab:c1-factorial}, Figure~\ref{fig:c1-factorial}), and
+again with the last split at 0.9, above which the instruct models' E1 differs (Table~\ref{tab:c1-factorial-bands}); only the longer GSM8K answers reach the lowest band.
+In decoder states GSM8K raises Base's E1 by \CresCI{COneFacTextInBaseMatchedDec} with three bands and \CresCI{COneFacFineTextInBaseMatchedDec} with four.
+The text effect in Instruct depends on the bands, \CresCI{COneFacTextInInstructMatchedDec} with three and
+\CresCI{COneFacFineTextInInstructMatchedDec} with four, so we conclude nothing from its average: it goes from
+\CresCI{COneFacFineTextInInstructLowDec} in the lowest band to \CresCI{COneFacFineTextInInstructTopDec} above 0.9. The interaction is negative either way
+(\CresCI{COneFacInteractionMatchedDec} and \CresCI{COneFacFineInteractionMatchedDec}), but above 0.9 it is \CresCI{COneFacFineInteractionTopDec}. What tuning and
+text do to E1 thus depends on the mask rate, and neither has one effect. In uniform states tuning and GSM8K each lower E1 on average; tuning's effect on FineWeb-Edu
+alone depends on the bands. The whole winner's curse (Table~\ref{tab:c1-factorial-curse}) in decoder states of
 LLaDA-8B-Instruct is negative on FineWeb-Edu, with the added knots too (\CresCI{COneFacInstructFinewebCurseTailDec}) and with accuracy by confidence bin in place of the spline
 (\CresCI{COneFacBinnedInstructFinewebCurse}): at confidence 0.5 to 0.7, winners of \VivaPoolMax{} are right \Cres{COneFacBinnedAccWinners}\% of the time and
 all masked positions \Cres{COneFacBinnedAccAll}\%, and winners are right more often in \Cres{COneFacBinnedBandsAbove} of \Cres{COneFacBinnedBands} bands from 0.3 to 0.999. It is not detected on GSM8K
@@ -195,6 +200,14 @@ this. The crossing covers one model family and carries no claims.
     between cells (main effects: averages; interaction: tuning on GSM8K minus tuning on FineWeb-Edu). GSM8K uses the few-shot prompt unless
     marked chat. Both at once: Instruct, GSM8K, chat minus Base, FineWeb-Edu. Exploratory.}
   \label{tab:c1-factorial}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \IfFileExists{tables/c1/c1_factorial_bands.tex}{\Cfit{\input{tables/c1/c1_factorial_bands.tex}}}{\Cpending{C1 crossed table by band}}
+  \caption{E1 in the cells and effects of Table~\ref{tab:c1-factorial} at matched mask rates, averaged over three bands (the last $(0.75,1]$) and over four,
+    and within each of the four. Exploratory.}
+  \label{tab:c1-factorial-bands}
 \end{table*}
 
 \begin{table*}[t]

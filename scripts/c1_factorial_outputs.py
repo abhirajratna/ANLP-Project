@@ -3,7 +3,8 @@
 
     python scripts/c1_factorial_outputs.py --factorial artifacts/c1/c1_factorial_llada_fp16_v2.json \
         --tail artifacts/c1/c1_factorial_llada_fp16_tail_v1.json \\
-        --binned artifacts/c1/c1_binned_curse_llada_fp16_v1.json
+        --binned artifacts/c1/c1_binned_curse_llada_fp16_v1.json \\
+        --fine artifacts/c1/c1_factorial_llada_fp16_finebands_v1.json
 
 Writes, under ``--out-tables`` and ``--out-figures``:
 
@@ -13,6 +14,7 @@ Writes, under ``--out-tables`` and ``--out-figures``:
                            parts, stacked, with E1 and its 95% interval
   c1_factorial.tex         every cell and effect: E1 at matched mask rates, E1, and the three parts
   c1_factorial_curse.tex   Own and the whole winner's curse, without and with tail knots (deviation 25)
+  c1_factorial_bands.tex   E1 at matched rates with three and with four bands, and in each of the four (deviation 27)
   macros_c1_factorial.tex  COneFac<Effect or Cell><Quantity><Uni|Dec>[Lo|Hi], COneFacBinned... (spline-free check)
 """
 from __future__ import annotations
@@ -134,6 +136,61 @@ def binned_macros(b: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def band_keys(fine: dict) -> list[tuple[str, float, float]]:
+    return [(f"E1_rate_{lo}_{hi}", lo, hi) for lo, hi in fine["config"]["mask_rate_bands"]]
+
+
+def check_fine(res: dict, fine: dict) -> None:
+    """The four-band run must differ in the bands alone: same traces, same E1 and draws."""
+    if fine["inputs"] != res["inputs"]:
+        raise SystemExit("the four-band run read different traces")
+    if [hi for _, _, hi in band_keys(fine)] != [.55, .75, .9, 1.0]:
+        raise SystemExit("--fine must be a run with --fine-bands")
+    for mask in (UNI, DEC):
+        for group in ("cells", "effects"):
+            for key, q in res["by_mask_kind"][mask][group].items():
+                if q["E1"] != fine["by_mask_kind"][mask][group][key]["E1"]:
+                    raise SystemExit(f"E1 of {mask} {key} differs between the two runs")
+
+
+def bands_table(res: dict, fine: dict) -> str:
+    keys = band_keys(fine)
+
+    def cells(group, key, mask):
+        f = fine["by_mask_kind"][mask][group][key]
+        return [est_ci(e, 3) for e in (res["by_mask_kind"][mask][group][key]["E1_matched"], f["E1_matched"],
+                                       *(f[k] for k, _, _ in keys))]
+    return _tex("llllllll", ["Cell or effect", "Masks", "3 bands", "4 bands", *(f"$({lo:g},{hi:g}]$" for _, lo, hi in keys)],
+                _rows(res, cells))
+
+
+def verdict(e: dict) -> int:
+    """1 or -1: the interval lies on that side of 0; 0: it holds 0."""
+    return 1 if e["ci"][0] > 0 else -1 if e["ci"][1] < 0 else 0
+
+
+def fine_macros(res: dict, fine: dict) -> str:
+    """COneFacFine<Effect or Cell>{Matched,Low,LowMid,HighMid,Top}<Uni|Dec>[Lo|Hi]; COneFacFineAgree<Uni|Dec> of
+    COneFacFineEffects effects have the same sign and side of 0 with three and four bands."""
+    lines = []
+    words = dict(zip((k for k, _, _ in band_keys(fine)), ("Low", "LowMid", "HighMid", "Top")))
+    for mask, tag in ((UNI, "Uni"), (DEC, "Dec")):
+        r = fine["by_mask_kind"][mask]
+        for group in ("cells", "effects"):
+            for key, qs in r[group].items():
+                for q, word in {"E1_matched": "Matched", **words}.items():
+                    e, nd = qs[q], ci_decimals(qs[q], 3)
+                    for tail, v in (("", e["value"]), ("Lo", e["ci"][0]), ("Hi", e["ci"][1])):
+                        lines.append(f"\\newcommand{{\\COneFacFine{camel(key)}{word}{tag}{tail}}}{{{v:.{nd}f}}}")
+        three = res["by_mask_kind"][mask]["effects"]
+        same = {k: verdict(e["E1_matched"]) == verdict(three[k]["E1_matched"])
+                and (e["E1_matched"]["value"] > 0) == (three[k]["E1_matched"]["value"] > 0) for k, e in r["effects"].items()}
+        print(f"[factorial-outputs] {mask}: three and four bands disagree on", [k for k, ok in same.items() if not ok] or "no effect")
+        lines.append(f"\\newcommand{{\\COneFacFineAgree{tag}}}{{{sum(same.values())}}}")
+    lines.append(f"\\newcommand{{\\COneFacFineEffects}}{{{len(EFFECT_NAME)}}}")
+    return "\n".join(lines) + "\n"
+
+
 def figure(res: dict, out: Path) -> list[Path]:
     import figures_t9 as F
     plt = F._plt()
@@ -200,20 +257,23 @@ def main(argv=None) -> int:
     ap.add_argument("--factorial", required=True)
     ap.add_argument("--tail", required=True)
     ap.add_argument("--binned", required=True)
+    ap.add_argument("--fine", required=True)
     ap.add_argument("--out-tables", default="paper/tables/c1")
     ap.add_argument("--out-figures", default="paper/figures/c1")
     a = ap.parse_args(argv)
-    res, tail, binned = (json.loads(Path(p).read_text()) for p in (a.factorial, a.tail, a.binned))
+    res, tail, binned, fine = (json.loads(Path(p).read_text()) for p in (a.factorial, a.tail, a.binned, a.fine))
     check_pair(res, tail)
     if binned["inputs"] != res["inputs"]:
         raise SystemExit("the spline-free check read different traces")
+    check_fine(res, fine)
     t, f = Path(a.out_tables), Path(a.out_figures)
     t.mkdir(parents=True, exist_ok=True)
     f.mkdir(parents=True, exist_ok=True)
     (t / "c1_factorial.tex").write_text(table(res), encoding="utf-8")
     (t / "c1_factorial_curse.tex").write_text(curse_table(res, tail), encoding="utf-8")
-    (t / "macros_c1_factorial.tex").write_text(macros(res, tail) + binned_macros(binned), encoding="utf-8")
-    print("[factorial-outputs]", *(p.name for p in figure(res, f)), "c1_factorial.tex c1_factorial_curse.tex macros_c1_factorial.tex")
+    (t / "macros_c1_factorial.tex").write_text(macros(res, tail) + binned_macros(binned) + fine_macros(res, fine), encoding="utf-8")
+    (t / "c1_factorial_bands.tex").write_text(bands_table(res, fine), encoding="utf-8")
+    print("[factorial-outputs]", *(p.name for p in figure(res, f)), "c1_factorial.tex c1_factorial_curse.tex c1_factorial_bands.tex macros_c1_factorial.tex")
     return 0
 
 

@@ -405,3 +405,15 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     - **Decision rule.** The appendix keeps a statement on the text effect or the interaction in
       decoder states only if its sign, and that its interval excludes 0, are the same with three
       and with four bands. Otherwise it says that they depend on the bands. The values inside the bands are reported either way.
+    - **Result** (Ada job 157492, `artifacts/c1/c1_factorial_llada_fp16_finebands_v1.json`; every E1 over
+      all rates equals that of the three-band run exactly). k=4 decoder states, three bands then four:
+      - text in Base +0.018 [0.009, 0.028], +0.019 [0.009, 0.028]: kept;
+      - text in Instruct -0.025 [-0.037, -0.014], -0.010 [-0.021, 0.002]: **withdrawn, it depends on the
+        bands**. It runs from -0.073 in (0.35, 0.55] to +0.067 above 0.9;
+      - interaction -0.044 [-0.058, -0.030], -0.029 [-0.042, -0.015]: kept by the rule, but it is +0.041
+        [0.011, 0.071] above 0.9, and the appendix says so;
+      - tuning on GSM8K and the text main effect change sign and hold 0 with both; they were not stated.
+      In uniform states only tuning on FineWeb-Edu changes (-0.012 [-0.015, -0.010], 0.000 [-0.005, 0.004]).
+    - **The first-steps statement holds on the tasks only.** On FineWeb-Edu LLaDA-8B-Instruct's E1 is
+      +0.030, +0.035, +0.032 and +0.074 from the lowest band to the highest. The abstract, the introduction and
+      section 4 are worded accordingly.

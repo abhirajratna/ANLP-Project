@@ -86,13 +86,11 @@ Everything else is exploratory, with intervals and no claims.
 Of the
 \Cres{COneHolmEOneFamily} E1 tests in Table~\ref{tab:c1-main}, Holm rejects \Cres{COneHolmEOneReject} and
 \Cres{COneDeclaredEOne} are declared; \Cres{COneConfirmedEOne} meet both and are claims.
-For E2 the counts are \Cres{COneHolmETwoReject}, \Cres{COneDeclaredETwo} and
-\Cres{COneConfirmedETwo}.
 The signs differ, so we do not pool: E1 is positive and claimed in every $k{=}4$ decoder-state
 cell and in uniform states of Dream-7B-Instruct on both tasks. It is negative and claimed
 in uniform states of both base models and of LLaDA-8B-Instruct on GSM8K, where the gap
 shrinks with the field. Those of LLaDA-8B-Instruct on
-MBPP and the 110M model are declared, not claimed
+MBPP and the 110M model are only declared
 ($p_{\mathrm{Holm}}=\Cres{COneHolmPEOneLladaInstructMbppUni}$).
 % Regen check: COneHolmPEOneMdlmUni must equal COneHolmPEOneLladaInstructMbppUni (Holm step-down
 % ties them on v1 and the v1.1 dry run); if they differ, name both.
@@ -100,23 +98,24 @@ MBPP and the 110M model are declared, not claimed
 % ICC 0.006 / 0.036-0.056, Third contrast 0.054-0.100 (c1_main.tex), four of five.  (31 Oct: the E1-size sentence
 % |E1| <= 0.015 base/110M, up to 0.26 instruct MBPP, was cut for space; Table 2 shows it.)
 
-Uniform states matched to the decoder's mask counts keep the base models' negative
-sign (exploratory), so the sign change comes from which positions stay masked.
+Uniform states with the decoder's mask counts keep the base models' negative
+sign (exploratory): what changes is which positions stay masked.
 % 31 Oct (space): cut "for LLaDA-8B-Instruct on GSM8K they are already positive."
 % matched uniform: COneLladaBaseContrastUniMatchedTopkConfKFour, COneLladaInstructGsmContrastUniMatchedTopkConfKFour (CIs cut 31 Oct for space)
 
 \paragraph{Model or text?}
 % deviations 21 and 25: COneFac... macros of scripts/c1_factorial_outputs.py
 Our base models read web text, our instruct models tasks. In an exploratory $2{\times}2$ of LLaDA-8B
-checkpoint and text (Appendix~\ref{sec:c1-app-factorial}), decoder-state E1 is positive in all four
-cells, \Cres{COneFacBaseFinewebEOneDec} to \Cres{COneFacInstructFinewebEOneDec}: neither tuning nor a task is needed.
+checkpoint and text (Appendix~\ref{sec:c1-app-factorial}), decoder-state E1 needs
+neither tuning nor a task: it is \Cres{COneFacBaseFinewebEOneDec} to \Cres{COneFacInstructFinewebEOneDec} in the four cells.
 
 \paragraph{When in decoding?}
-% deviations 22 and 27: COneRate... macros of scripts/c1_mask_rate_outputs.py
-In $k{=}4$ decoder states of the instruct models E1 is \Cres{COneRateInstructTopMin} to \Cres{COneRateInstructTopMax} while over 90\% of the
-answer is masked (\Cres{COneRateInstructTopShareMin}--\Cres{COneRateInstructTopShareMax}\% of the states) and
+% deviations 22 and 27: COneRate... macros of scripts/c1_mask_rate_outputs.py, COneFacFine... of c1_factorial_outputs.py
+In $k{=}4$ decoder states of the instruct models on the tasks E1 is \Cres{COneRateInstructTopMin} to \Cres{COneRateInstructTopMax} while over 90\% of the
+answer is masked (\Cres{COneRateInstructTopShareMin}--\Cres{COneRateInstructTopShareMax}\% of states) and
 $\Cres{COneRateInstructBelowMin}$ to \Cres{COneRateInstructBelowMax} at lower mask rates. In the base and 110M models it is
 \Cres{COneRateBaseMin} to \Cres{COneRateBaseMax} at every mask rate (Table~\ref{tab:c1-mask-rate}, exploratory).
+LLaDA-8B-Instruct's on FineWeb-Edu is \Cres{COneFacFineInstructFinewebLowDec} even at low rates (Table~\ref{tab:c1-factorial-bands}).
 
 \paragraph{How much is the winner's curse?}
 % Corrected split (deviation 20) and the whole curse (deviation 23): macros of split_range_macros in
@@ -129,40 +128,39 @@ Own miscalibration is the rest: \Cres{COneOwnShareInstructMin}\% to \Cres{COneOw
 For the base and 110M models it is \Cres{COneOwnShareTailBaseMin}\% or more with either set of knots, and the curse lies between $\Cres{COneCurseBaseMin}$ and
 $\Cres{COneCurseBaseMax}$. A curse may remain: in simulation we miss a true curse of
 \ETwoSimTruthContext{} by $\ETwoSimBiasCurseContext$.
-Nor is the curse a property of instruct models: in the $2{\times}2$, LLaDA-8B-Instruct's is
+Nor is it a property of instruct models: in the $2{\times}2$, LLaDA-8B-Instruct's is
 \CresCI{COneFacInstructFinewebCurseDec} on FineWeb-Edu, where winners of large fields are right \emph{more} often at equal confidence, and
 \CresCI{COneFacInstructGsmCurseDec} on few-shot GSM8K.
 
-E2, the part the features explain, meets the claim rule in \Cres{COneConfirmedETwo} of
-\Cres{COneHolmETwoFamily} cells (the pre-registered estimator declared it in \Cres{COneETwoFrozenDeclared}).
+E2, the part the features explain, is declared in \Cres{COneDeclaredETwo} of
+\Cres{COneHolmETwoFamily} cells (\Cres{COneETwoFrozenDeclared} with the pre-registered estimator); Holm rejects \Cres{COneHolmETwoReject} and \Cres{COneConfirmedETwo} are claims.
 For base and 110M models $|\mathrm{E2}|$ is at most \Cres{COneETwoBaseAbsMax}, and in decoder states of both
 base models its interval holds 0. In \Cres{COneETwoInstructClaimed} of the
 eight instruct cells E2 is claimed and positive, \Cres{COneETwoInstructMin} to
 \Cres{COneETwoInstructMax}: at equal confidence, winners of large fields come from contexts where
 tokens are right less often. For LLaDA-8B-Instruct it is small and negative in uniform states on GSM8K, and imprecise in decoder states on MBPP,
-where most of the curse is residual selection.
+where Third dominates.
 
 Residual selection's interval lies above 0 in \Cres{COneThirdInstructAbove} of the eight instruct cells,
 all but decoder states on GSM8K, and in \Cres{COneThirdOverETwo} of them it exceeds $|\mathrm{E2}|$. Winners
-there are right less often than $\hat\pi(\ell,s)$ predicts: features are missing, or
-it is misfit (Table~\ref{tab:c1-shared}).
+there are right less often than $\hat\pi(\ell,s)$ predicts: features are missing, or it is misfit (Table~\ref{tab:c1-shared}).
 
 % ------------------------------------------------------------------- beta_z
 \subsection{The selection diagnostic $\beta_z$}
 \label{sec:c1-beta}
 
 $\beta_z$ (Eq.~\ref{eq:eqtwo}) asks whether field size predicts correctness beyond
-the winner's log-odds; we read it beside the sign of E2 (\S\ref{sec:validation}).
+the winner's log-odds, read beside the sign of E2 (\S\ref{sec:validation}).
 Without fixed effects it excludes 0 in \Cres{COneBetaExcludes} of \Cres{COneBetaCells} cells (Tables~\ref{tab:c1-main} and~\ref{tab:c1-beta}), negative in
 \Cres{COneBetaNegative}; with them its interval holds 0 in \Cres{COneBetaFieldPattern} of those: the pattern of a field effect. In two of
 these, both LLaDA-8B-Instruct, E2 is not clearly positive: they disagree.
 % 31 Oct (space): cut "The two positive cells, LLaDA-8B-Base and 110M decoder states, have E2 near the estimator's bias."
-Holm, run within each arm and kind of state, rejects \Cres{COneHolmGammaReject} of the
+Holm, within each arm and kind of state, rejects \Cres{COneHolmGammaReject} of the
 \Cres{COneHolmGammaFamily} tests of $\gamma_2,\gamma_3,\gamma_4$ (Eq.~\ref{eq:eqthree}), in
 \Cres{COneHolmGammaRows} of the 14 rows (Table~\ref{tab:c1-gamma}), all
-positive and all in the instruct models and Dream-7B-Base decoder states: within a state, at
-equal confidence, lower-ranked pool members are right more often than the winner, which
-Proposition~\ref{prop:select} excludes: errors are shared, or the calibration slope varies by state.
+positive, in the instruct models and Dream-7B-Base decoder states: at
+equal confidence, a state's lower-ranked pool members are right more often than its winner, which
+Proposition~\ref{prop:select} excludes: shared errors, or slopes that vary by state.
 
 % ------------------------------------------------------------------- E3, native gap
 \subsection{Decoder states}
@@ -171,16 +169,16 @@ Proposition~\ref{prop:select} excludes: errors are shared, or the calibration sl
 E3 compares accuracy at equal confidence and mask rate in decoder and matched uniform states
 (Appendix~\ref{sec:c1-app}); under teacher forcing a difference comes only from which
 positions stay masked. It is positive, its interval excluding 0,
-in \Cres{COneEThreeAbove} of \Cres{COneEThreeCells} cells, every arm at $k\in\{2,4,8\}$ (sup-$t$ $p\le\Cres{COneEThreePMax}$; exploratory; Table~\ref{tab:c1-e3}): tokens are right less often in the states a decoder visits, by \Cres{COneEThreeBaseMin} to \Cres{COneEThreeBaseMax} in
+in \Cres{COneEThreeAbove} of \Cres{COneEThreeCells} cells, every arm at $k\in\{2,4,8\}$ (sup-$t$ $p\le\Cres{COneEThreePMax}$; exploratory; Table~\ref{tab:c1-e3}): tokens are right less often in decoder states, by \Cres{COneEThreeBaseMin} to \Cres{COneEThreeBaseMax} in
 the base and 110M models and \Cres{COneEThreeInstructMin} to \Cres{COneEThreeInstructMax} in the instruct models.
-On tokens the $k{=}4$ decoder commits with 32--63 positions masked, $c-a$ is \Cres{COneNativeRatioMin} to \Cres{COneNativeRatioMax} times the
-arm's random-mask ECE (descriptive; Appendix~\ref{sec:c1-app-native}).
+On tokens the $k{=}4$ decoder commits with 32--63 masked, $c-a$ is \Cres{COneNativeRatioMin} to \Cres{COneNativeRatioMax} times the
+random-mask ECE (descriptive, \S\ref{sec:c1-app-native}).
 
 % ------------------------------------------------------------------- controls, robustness
 \subsection{Controls and robustness}
 \label{sec:c1-t8}
 \label{sec:c1-robust}
 
-Decoder-state E1 keeps its sign in every arm with position, token type or a temperature per mask-rate bin controlled, and on unseen articles. The base models' small
-negative uniform-state E1 does not reappear there, and with token type its interval holds 0. A 4-bit check does not rule out an effect of precision (Appendix~\ref{sec:c1-app}).
-An additive calibrator shrinks E2 (all exploratory; Appendix~\ref{sec:c1-app-robust}).
+Decoder-state E1 keeps its sign in every arm when position, token type or temperature by mask rate is controlled, and on unseen articles, where the base models' small
+negative uniform-state E1 does not reappear; with token type its interval holds 0. A 4-bit check does not rule out an effect of precision.
+An additive calibrator shrinks E2 (exploratory; Appendix~\ref{sec:c1-app-robust}).
