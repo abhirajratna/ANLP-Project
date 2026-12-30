@@ -37,7 +37,7 @@ for RUN in c1-llada-base c1-llada-instruct-gsm8k c1x-llada-instruct-fineweb c1x-
     M="$STAGE/$RUN/$RUN.dataset.json"
     if [ ! -e "$M" ]; then
         "$C3_PY" scripts/merge_traces.py --stem "$STAGE/$RUN/$RUN" --out "$M"
-        rsync -a --ignore-existing -e "ssh $C3_SSH_OPTS" "$STAGE/$RUN/$RUN".{dataset,meta}.json "$REMOTE/$RUN/"
+        rsync -a --ignore-existing -e "ssh $C3_SSH_OPTS" "$M" "$REMOTE/$RUN/"
     fi
     "$C3_PY" -c 'import sys; from c3.traces.shards import dataset_files; print("[fact]", sys.argv[1], len(dataset_files(sys.argv[1], verify=True)), "parts, sha256 ok")' "$M"
 done
