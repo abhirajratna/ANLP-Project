@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2026-12-30T10:15:59Z
-branch: abhiraj/c1-confound-2x2
+updated: 2026-12-30T10:47:17Z
+branch: abhiraj/c1-paper-corrected
 ---
-c1: #85 approved; #86, #87, #88 need review; paper branch pushed, waits for the campus VPN to fetch the last Ada runs
+c1: main-body figure for §4 done (needs the regeneration); waiting for the campus VPN to fetch the last Ada runs; #86-#88 need review
