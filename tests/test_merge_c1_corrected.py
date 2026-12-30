@@ -59,12 +59,19 @@ def test_unrerun_arms_lose_the_stale_numbers(roots, tmp_path):
     assert (tmp_path / "c1/A_knots5/macros.tex").read_text().count("COneAKnotsFiveContrastUni}") == 1
 
 
-def test_a_rerun_that_does_not_reproduce_the_published_run_is_refused(roots, tmp_path):
+@pytest.mark.parametrize("name,shift,refused", [
+    ("contrast", 1e-7, True), ("field_contrast", 1e-5, True), ("field_contrast", 2e-7, False)])
+def test_a_rerun_that_does_not_reproduce_the_published_run_is_refused(roots, tmp_path, name, shift, refused):
+    """E1 must match to rounding; the frozen E2 to the logistic fit's stopping rule."""
     bad = tmp_path / "pub"
     shutil.copytree(roots / "pub", bad)
     f = bad / "c1/A/results.json"
     d = json.loads(f.read_text())
-    d["by_mask_kind"]["uniform"]["field_contrast"]["value"] += 1e-4
+    d["by_mask_kind"]["uniform"][name]["ci"][1] += shift
     f.write_text(json.dumps(d))
-    with pytest.raises(SystemExit, match="not the published"):
-        M.main(["--published", str(bad), "--rerun", str(roots / "re"), "--out", str(tmp_path / "o")])
+    args = ["--published", str(bad), "--rerun", str(roots / "re"), "--out", str(tmp_path / "o")]
+    if refused:
+        with pytest.raises(SystemExit, match="not the published"):
+            M.main(args)
+    else:
+        M.main(args)

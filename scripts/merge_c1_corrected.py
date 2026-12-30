@@ -40,7 +40,14 @@ STALE = ("ece", "smooth_ece", "native", "decomposition", "field_contrast", "icc_
 VARIANTS = ("knots5", "knots13", "additive", "clean")
 
 
-def same(a, b, tol: float = 1e-9) -> bool:
+# E1 is a plain average and reproduces to rounding.  The frozen E2 goes through an iterative
+# logistic fit that stops at a 1e-10 relative change of the log-likelihood (c3/logit.py), which
+# fixes its predictions only to about 1e-7: on another node E2 moved by up to 1.8e-7.  The paper
+# prints at most four decimals.
+TOL = {"contrast": 1e-9, "field_contrast": 1e-6}
+
+
+def same(a, b, tol: float) -> bool:
     """Equal value and interval of two ``{value, ci}`` records."""
     return all(math.isclose(x, y, abs_tol=tol)
                for x, y in zip([a["value"], *a["ci"]], [b["value"], *b["ci"]]))
@@ -53,11 +60,11 @@ def corrected_field(c: dict, floor: float) -> dict:
 
 
 def merge_kind(pub: dict, frozen: dict, corr: dict, where: str) -> dict:
-    for name in ("contrast", "field_contrast"):
-        if not same(pub[name], frozen[name]):
+    for name, tol in TOL.items():
+        if not same(pub[name], frozen[name], tol):
             raise SystemExit(f"{where}: the rerun's frozen {name} {frozen[name]['value']:.6f} "
                              f"{frozen[name]['ci']} is not the published {pub[name]['value']:.6f} {pub[name]['ci']}")
-    if not same(pub["contrast"], corr["contrast"]):
+    if not same(pub["contrast"], corr["contrast"], TOL["contrast"]):
         raise SystemExit(f"{where}: E1 differs between the frozen and the corrected run")
     out = copy.deepcopy(pub)
     for k in STALE:

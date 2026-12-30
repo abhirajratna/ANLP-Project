@@ -131,6 +131,7 @@ def test_analyze_traces_reports_both_intervals(tmp_path):
 
 def test_mask_kinds_reads_only_those_arms_and_keeps_their_names(tmp_path):
     """Filtering while reading must give the numbers of the full read, under the full read's names."""
+    pytest.importorskip("torch")
     from c3.traces.collect import CollectConfig, Document, collect
     from c3.traces.models import ToyDiffusionLM
     rng = np.random.default_rng(0)
