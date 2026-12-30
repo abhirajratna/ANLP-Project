@@ -18,10 +18,11 @@
 #   C3_VARIANTS=1 C3_REPO=$PWD sbatch --array=0-6%1 slurm/c1_corrected.sbatch   # knots, additive, clean
 #   C3_MASK_RATE=1 C3_REPO=$PWD sbatch slurm/c1_corrected.sbatch                # E1 by mask rate
 #   C3_CORRECTED_ONLY=1 OUT=<new root> C3_REPO=$PWD sbatch slurm/c1_corrected.sbatch  # corrected alone
+#   C3_TAIL=1 OUT=<new root> C3_REPO=$PWD sbatch --array=0-6%2 slurm/c1_corrected.sbatch  # deviation 24
 set -euo pipefail
 REPO_DIR="${C3_REPO:-$SLURM_SUBMIT_DIR}"
-if [ "${C3_CORRECTED_ONLY:-0}" = 1 ] && [ -z "${OUT:-}" ]; then
-    echo "[corr] FATAL: C3_CORRECTED_ONLY needs OUT=<new root>, or it would overwrite the main run"; exit 1
+if [ "${C3_CORRECTED_ONLY:-0}${C3_TAIL:-0}" != 00 ] && [ -z "${OUT:-}" ]; then
+    echo "[corr] FATAL: C3_CORRECTED_ONLY and C3_TAIL need OUT=<new root>, or it would overwrite the main run"; exit 1
 fi
 OUT="${OUT:-/home2/$USER/c3-runs/c1-corrected}"
 M=artifacts/split_manifest
@@ -83,6 +84,8 @@ elif [ "${C3_VARIANTS:-0}" = 1 ]; then      # the sensitivity runs of the correc
     esac
 elif [ "${C3_CORRECTED_ONLY:-0}" = 1 ]; then     # no frozen run: OUT must not be the default root
     run "${CORR[@]}" --out "$OUT/corrected/$LABEL"
+elif [ "${C3_TAIL:-0}" = 1 ]; then      # Own and the whole curse with tail knots; its E2 is not used
+    run "${CORR[@]}" --own-form spline_tail --out "$OUT/corrected/${LABEL}_tail"
 else
     run --out "$OUT/frozen/$LABEL"
     run "${CORR[@]}" --out "$OUT/corrected/$LABEL"

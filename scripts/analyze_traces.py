@@ -396,10 +396,11 @@ def main() -> int:
     ap.add_argument("--calibrator-population", choices=["all", "eval"], default="all",
                     help="fit-half states the calibrators see: all (pre-registered) or only the "
                          f"states Delta(m) averages over, |M| >= {max(POOL_SIZES)} (eval)")
-    ap.add_argument("--own-form", choices=["isotonic", "spline"], default="isotonic",
+    ap.add_argument("--own-form", choices=["isotonic", "spline", "spline_tail"], default="isotonic",
                     help="form of pi_hat(l): isotonic (pre-registered) or the context model's spline "
                          "logistic without its features, which keeps the difference between the two "
-                         "forms out of the field term")
+                         "forms out of the field term; spline_tail adds knots above the 95th percentile, "
+                         "for the own term and the whole winner's curse only (deviation 24)")
     ap.add_argument("--cal-boot", type=int, default=0, metavar="B",
                     help="also report two-stage E2 intervals from the first B resamples, refitting "
                          "both calibrators on each resampled fit half (needs --split half)")

@@ -50,7 +50,8 @@ def _setup(scenario="context", n_docs=160, B=12, method="mc", fit_min=1, unequal
 
 @pytest.mark.parametrize("method,fit_min,unequal,own_form,sd", [
     ("mc", 1, False, "isotonic", 1.5), ("exact", 32, True, "spline", 1.5),
-    ("mc", 1, False, "spline", 6.0)])                       # sd=6: saturated scores
+    ("mc", 1, False, "spline", 6.0),                        # sd=6: saturated scores
+    ("exact", 32, False, "spline_tail", 1.5)])
 def test_two_stage_draws_match_brute_force_refits(method, fit_min, unequal, own_form, sd):
     pos, pools, codes, counts, fit_docs, report, models, dec, kw = _setup(
         method=method, fit_min=fit_min, unequal=unequal, own_form=own_form, sd=sd)
@@ -104,6 +105,18 @@ def test_matched_forms_remove_the_field_terms_null_bias():
     f = {form: _setup("uniform", B=2, own_form=form)[7].field.point[-1]
          for form in ("isotonic", "spline")}
     assert f["isotonic"] > 0.001 and abs(f["spline"]) < 0.001
+
+
+def test_tail_knots_change_the_own_calibrator_only():
+    """They sit above the 95th percentile, and ties of a saturated score are merged."""
+    pos, _, _, _, fit_docs, *_ = _setup(B=2)
+    plain, tail = (fit_on_half(pos, fit_docs, own_form=f, return_models=True) for f in ("spline", "spline_tail"))
+    k9, k12 = plain[3][0].spline.knots, tail[3][0].spline.knots
+    assert np.array_equal(k12[:9], k9) and k12.size == 12 and k12[9] > k9[-1]
+    assert np.array_equal(plain[1], tail[1]) and not np.array_equal(plain[0], tail[0])
+    from c3.splines import Spline
+    x = np.r_[np.linspace(-3, 3, 95), np.full(5, 9.0)]
+    assert np.unique(k := Spline.fit(x, 9, tail=(.98, .99, .998)).knots).size == k.size and k[-1] == 9.0
 
 
 def test_endpoints_leave_the_callers_mask_alone():

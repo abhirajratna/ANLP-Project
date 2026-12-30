@@ -331,3 +331,21 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     could not. Intervals only, no claims, no Holm family. Needed because the split between the
     two parts moved with the estimator (deviation 20), while their sum can move only through
     the own-confidence calibrator.
+
+24. **C1: the whole winner's curse with more knots in the upper tail (new, exploratory
+    sensitivity check).** Written before any of its results on real traces was computed. The
+    spline pi_hat(l) of deviation 20 is linear in log-odds above its last knot, the 95th
+    percentile of the scores, and most winners of large pools lie above it. In the simulated
+    `context` world that alone makes the whole curse read low by 0.007 against a true 0.008. The
+    runs with 5 and 13 knots end at the same percentile and cannot show it.
+    - **Change.** Knots at the 98th, 99th and 99.8th percentiles are added to pi_hat(l)
+      (`--own-form spline_tail`). Everything else is as in deviations 20 and 23. The knots were
+      chosen on the simulation.
+    - **Reported.** The Own and whole-curse contrasts (m = 32 minus m = 1) with two-stage
+      intervals, for the seven arms of Table 2, uniform and k=4 decoder states, beside the
+      values of deviation 23, whatever they show. Not reported: its E2 and residual-selection
+      terms. The two calibrators no longer share a form, and in the simulation E2's error grew.
+      E1, E2 and their Holm families do not change.
+    - **Decision rule.** The paper says that a base model's growth in decoder states is mostly
+      ordinary miscalibration only if Own is more than half of E1 with both sets of knots, and
+      that an instruct arm has a winner's curse only if both intervals lie above 0.

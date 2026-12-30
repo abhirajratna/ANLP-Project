@@ -109,6 +109,7 @@ class ContextLogistic:
     n_knots: int = DEFAULT_KNOTS
     ridge: float = 1e-4
     interactions: bool = True
+    tail_knots: tuple = ()        # quantiles of extra knots above the default ones (deviation 24)
     spline: Spline | None = None
     used: list = field(default_factory=list)
     intercept: float = 0.0
@@ -126,7 +127,7 @@ class ContextLogistic:
 
     def fit(self, pos: PositionFrame, weights: np.ndarray | None = None) -> "ContextLogistic":
         X_field, self.used = pos.field_features(self.features)
-        self.spline = Spline.fit(pos.ell, n_knots=self.n_knots)
+        self.spline = Spline.fit(pos.ell, n_knots=self.n_knots, tail=self.tail_knots)
         X = self._design(pos.ell, X_field)
         if weights is not None:
             # Rescale to mean 1 so the ridge keeps the same strength.
@@ -275,6 +276,21 @@ def _weights(pos: PositionFrame, weighting: str) -> np.ndarray | None:
     raise ValueError(f"weighting must be 'pool' or 'position', got {weighting!r}")
 
 
+TAIL_KNOTS = (0.98, 0.99, 0.998)
+"""Extra knots of ``own_form="spline_tail"``: the default ones stop at the 95th percentile, and
+most winners of large pools lie above it."""
+
+
+def fit_own(tr: PositionFrame, w: np.ndarray | None, own_form: str, n_knots: int = DEFAULT_KNOTS):
+    """pi_hat(l) in one of its forms: ``isotonic``, ``spline`` or ``spline_tail``."""
+    if own_form == "isotonic":
+        return IsotonicOwn().fit(tr.ell, tr.agree, w)
+    if own_form not in ("spline", "spline_tail"):
+        raise ValueError(f"own_form must be 'isotonic', 'spline' or 'spline_tail', got {own_form!r}")
+    return ContextLogistic(features=(), n_knots=n_knots,
+                           tail_knots=TAIL_KNOTS if own_form == "spline_tail" else ()).fit(tr, w)
+
+
 def fit_on_half(pos: PositionFrame, fit_docs, n_knots: int = DEFAULT_KNOTS,
                 features=FIELD_FEATURES, interactions: bool = True,
                 weighting: str = "pool", min_state_size: int = 1,
@@ -288,6 +304,8 @@ def fit_on_half(pos: PositionFrame, fit_docs, n_knots: int = DEFAULT_KNOTS,
     ``own_form="spline"`` fits pi_hat(l) as the context model without its features
     instead of isotonically.  The two calibrators then share a functional form, so their
     difference, the field term, holds context only (see ``endpoints.e2_boot``).
+    ``"spline_tail"`` adds the knots of ``TAIL_KNOTS`` to that model.  It is for the own term
+    and the whole winner's curse only: the forms no longer match, so do not read its field term.
 
     Predictions on fit-half positions are in-sample and must not be reported;
     callers restrict reporting to the other half.
@@ -295,12 +313,7 @@ def fit_on_half(pos: PositionFrame, fit_docs, n_knots: int = DEFAULT_KNOTS,
     in_fit = np.isin(pos.doc_id, np.asarray(list(fit_docs))) & eligible_states(pos, min_state_size)
     tr = pos.select(in_fit)
     w = _weights(tr, weighting)
-    if own_form == "isotonic":
-        own = IsotonicOwn().fit(tr.ell, tr.agree, w)
-    elif own_form == "spline":
-        own = ContextLogistic(features=(), n_knots=n_knots).fit(tr, w)
-    else:
-        raise ValueError(f"own_form must be 'isotonic' or 'spline', got {own_form!r}")
+    own = fit_own(tr, w, own_form, n_knots)
     ctx = ContextLogistic(features=features, n_knots=n_knots,
                           interactions=interactions).fit(tr, w)
     out = (own.predict(pos.ell), ctx.predict(pos), {"own": own.to_dict(), "context": ctx.to_dict()})
