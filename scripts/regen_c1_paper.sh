@@ -1,0 +1,20 @@
+#!/bin/bash
+# Every C1 table, figure and macro of the paper, from the committed result files alone.
+#
+#   bash scripts/regen_c1_paper.sh [scratch dir]      # default runs/c1_merged (git-ignored)
+#
+# published results + corrected rerun + whole-curse rerun -> merged root -> Holm summary -> paper/.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+OUT="${1:-runs/c1_merged}"
+PY="${PY:-python3}"
+[ ! -e "$OUT" ] || { echo "[regen] $OUT exists; remove it or name another directory" >&2; exit 1; }
+"$PY" scripts/merge_c1_corrected.py --published artifacts/c1/published --rerun artifacts/c1/corrected \
+    --curse artifacts/c1/corrected_curse/corrected --out "$OUT"
+inputs=()       # the seven arms of the Holm families, in the order of prereg/analysis_commands.sh
+for a in LladaBase DreamBase LladaInstructGsm LladaInstructMbpp DreamInstructGsm DreamInstructMbpp Mdlm; do
+    inputs+=("$a=$OUT/c1/$a")
+done
+"$PY" scripts/summarize_c1.py --results "${inputs[@]}" --primary-arms uniform decoder:topk_conf:k4 \
+    --out "$OUT/c1/summary"
+"$PY" scripts/c1_paper_outputs.py --results "$OUT"

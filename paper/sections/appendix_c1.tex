@@ -81,7 +81,7 @@ with lost context, so this describes and does not test E1.
 
 \begin{table*}[t]
   \centering
-  \Cfit{\input{tables/c1/c1_e2_frozen.tex}}
+  \IfFileExists{tables/c1/c1_e2_frozen.tex}{\Cfit{\input{tables/c1/c1_e2_frozen.tex}}}{\Cpending{C1 correction table}}
   \caption{The correction of \S\ref{sec:estimands}, every arm: E2 and ECE as pre-registered (frozen) and corrected.
     Frozen E2 intervals hold the calibrators fixed; corrected ones refit them. The frozen ECE left out states
     with fewer than \VivaPoolMax{} masked positions by mistake; the corrected one covers all masked positions.
@@ -91,7 +91,7 @@ with lost context, so this describes and does not test E1.
 
 \begin{table*}[t]
   \centering
-  \Cfit{\input{tables/c1/c1_sensitivity.tex}}
+  \IfFileExists{tables/c1/c1_sensitivity.tex}{\Cfit{\input{tables/c1/c1_sensitivity.tex}}}{\Cpending{C1 sensitivity table}}
   \caption{E1 and E2 with 5, 9 and 13 knots and without the documents the contamination screen flagged,
     and E2 with the additive calibrator (E2 add.). Exploratory.}
   \label{tab:c1-sens}
@@ -99,7 +99,7 @@ with lost context, so this describes and does not test E1.
 
 \begin{table*}[t]
   \centering
-  \Cfit{\input{tables/c1/c1_timesplit.tex}}
+  \IfFileExists{tables/c1/c1_timesplit.tex}{\Cfit{\input{tables/c1/c1_timesplit.tex}}}{\Cpending{C1 time-split table}}
   \caption{The columns of Table~\ref{tab:c1-main} on the time-split documents. Exploratory.}
   \label{tab:c1-ts}
 \end{table*}

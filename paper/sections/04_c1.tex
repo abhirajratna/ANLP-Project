@@ -43,8 +43,7 @@
 % Needs booktabs (the generated tables) and graphicx.
 % =====================================================================================
 
-\providecommand{\Cres}[1]{\ifcsname #1\endcsname\csname #1\endcsname\else\textbf{?}\fi}
-\providecommand{\CresCI}[1]{\ensuremath{\Cres{#1}\;[\Cres{#1Lo},\,\Cres{#1Hi}]}}
+% \Cres and \CresCI are defined in main.tex: the abstract and Sec. 1 use them too.
 % \Cfit{<table>}: the table at its natural width, shrunk to the line only if it is wider.
 \ifdefined\Cfitbox\else\newsavebox{\Cfitbox}\fi
 \providecommand{\Cfit}[1]{\sbox{\Cfitbox}{#1}%

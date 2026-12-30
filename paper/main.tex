@@ -26,6 +26,8 @@
 % which \inputs them and adds the Holm macros.  Absent until the report-half results exist;
 % 04_c1.tex then prints a bold ? for each number (\Cres).
 \IfFileExists{tables/c1/macros_c1.tex}{\input{tables/c1/macros_c1.tex}}{}
+\providecommand{\Cres}[1]{\ifcsname #1\endcsname\csname #1\endcsname\else\textbf{?}\fi}
+\providecommand{\CresCI}[1]{\ensuremath{\Cres{#1}\;[\Cres{#1Lo},\,\Cres{#1Hi}]}}
 
 % Figures that are committed artifacts are referenced from artifacts/ (see 05_c2.tex);
 % paper/figures/ is only for figures that are not.
@@ -56,7 +58,7 @@ audit calibration conditional on this selection (C1). In the states a confidence
 visits, the gap between a committed token's confidence and its accuracy grows with the number
 of candidates it beat in all seven model and task arms (Holm-corrected, held-out documents),
 and on the tokens it commits while 32--63 positions are still masked, confidence exceeds
-accuracy by \COneNativeRatioMin{} to \COneNativeRatioMax{} times the random-mask calibration error (descriptive).
+accuracy by \Cres{COneNativeRatioMin} to \Cres{COneNativeRatioMax} times the random-mask calibration error (descriptive).
 On splitting this growth, we find that for the base models it is mostly ordinary miscalibration, while for the instruct models it includes a winner's curse on both tasks. State features explain part of it, except for LLaDA on MBPP, where they explain none that we can detect.
 C2 computes the dependency and estimation errors of committing several tokens at once
 by using a JSON probe with a known joint distribution, showing that dependency dominates
