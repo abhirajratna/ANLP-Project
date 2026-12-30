@@ -61,30 +61,38 @@ def active_block_share(df, block_length: int) -> tuple:
 
 
 def replay(df, block_length: int, per_step: int) -> tuple:
-    """log1p(distance) as the trace has it, and as a sequential block decode would."""
+    """log1p(distance) as the trace has it, and as a sequential block decode would.
+
+    Both masks cover the WHOLE document, not the generated span.  ``distance_to_unmasked``
+    treats everything in [0, doc_len) that is not a row of the state as visible, the
+    prompt included, and ``c3.decode.loop`` passes ``x == mask_id`` over the whole canvas
+    for the same reason: the first slot of the span is anchored by the last prompt token,
+    and a span-local view would call it unanchored and report the span length instead.
+    """
     fit, dec = [], []
     for _, g in df.groupby("doc_id"):
-        first = g["state_id"].min()
-        st0 = g[g["state_id"] == first]
-        n = int(st0["span_len"].iloc[0])
+        st0 = g[g["state_id"] == g["state_id"].min()]
+        n = int(st0["doc_len"].iloc[0])
         s0 = int(st0["span_start"].iloc[0])
-        if n <= 0:
+        span = int(st0["span_len"].iloc[0])
+        if n <= 0 or span <= 0 or s0 + span > n:
             continue
         for _, gs in g.groupby("state_id"):
             m = np.zeros(n, bool)
-            idx = gs["position"].to_numpy(np.int64) - s0
+            idx = gs["position"].to_numpy(np.int64)
             idx = idx[(idx >= 0) & (idx < n)]
             if not idx.size:
                 continue
             m[idx] = True
             fit.append(distance_to_visible(m)[m])
         score = np.full(n, -np.inf)
-        idx0 = st0["position"].to_numpy(np.int64) - s0
+        idx0 = st0["position"].to_numpy(np.int64)
         ok = (idx0 >= 0) & (idx0 < n)
         score[idx0[ok]] = st0["ell"].to_numpy()[ok]
-        m = np.ones(n, bool)
-        for lo in range(0, n, block_length):
-            blk = np.arange(lo, min(lo + block_length, n))
+        m = np.zeros(n, bool)
+        m[s0:s0 + span] = True
+        for lo in range(s0, s0 + span, block_length):
+            blk = np.arange(lo, min(lo + block_length, s0 + span))
             while m[blk].any():
                 act = blk[m[blk]]
                 dec.append(distance_to_visible(m)[act])
@@ -119,8 +127,13 @@ def main() -> int:
             raise SystemExit(f"--trace wants NAME=PATH, got {spec!r}")
         name, path = spec.split("=", 1)
         df = read_trace_table(path, columns=["doc_id", "state_id", "position", "ell",
-                                             "span_start", "span_len"],
+                                             "span_start", "span_len", "doc_len"],
                               filters=arm_filter(a.arm)).to_pandas()
+        missing = [c for c in ("span_start", "span_len", "doc_len") if c not in df.columns]
+        if missing:
+            raise SystemExit(f"{path} has no {missing}; read_trace_table skips names a "
+                             f"file lacks, and a span-local fallback would quietly "
+                             f"change what the distance is measured against")
         docs = np.sort(df["doc_id"].unique())
         rng = np.random.default_rng(a.seed)
         pick = rng.choice(docs, size=min(a.docs, docs.size), replace=False)
