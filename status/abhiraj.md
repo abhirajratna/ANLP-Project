@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2026-12-30T22:31:10Z
+updated: 2026-12-30T22:47:26Z
 branch: abhiraj/c1-paper-corrected
 ---
-C1: PR #90 @ 0f211c7 has the mask-rate result and the 0.9-edge 2x2; #87 review answered; #92 reviewed. Waiting on the bootstrap accuracy job (157458), then G2 packet
+G2 packet ready for Antigravity sign-off (3d92e2d); paused at the gate. PR #90 @ 5ab1a18
