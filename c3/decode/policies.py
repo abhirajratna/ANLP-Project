@@ -247,7 +247,15 @@ class OSDT:
     name: str = "osdt"
 
     def tau_eff(self, ctx) -> float:
-        entry = None if self.schedule is None else self.schedule.get(int(getattr(ctx, "block", 0)))
+        if self.schedule is None:
+            # Without Phase 1 this is a static cutoff at min(tau, kappa) (1 - eps) wearing
+            # OSDT's name, which would quietly turn the dynamic baseline into another
+            # Threshold row.  run_t12's build_policy constructs policies straight from a
+            # grid entry, so refusing here is what stops that reaching a results table.
+            raise ValueError(
+                "OSDT has no profiled schedule: run Phase 1 first (policies.profile_osdt, "
+                "on a fit-split prompt).  A bare tau is a static threshold, not OSDT.")
+        entry = self.schedule.get(int(getattr(ctx, "block", 0)))
         if isinstance(entry, (list, tuple, np.ndarray)):
             entry = (entry[min(int(getattr(ctx, "block_step", 0)), len(entry) - 1)]
                      if len(entry) else None)

@@ -90,6 +90,63 @@ def test_klass_interpolates_tau_and_eps_along_the_path():
     assert knobs["history"] == 2 and knobs["fallback"] == 1
 
 
+OSDT_CAL = [{"policy": "osdt", "kappa": 0.95, "eps": 0.01},
+            {"policy": "osdt", "kappa": 0.6, "eps": 0.2}]
+
+
+def test_a_run_without_osdt_still_produces_the_prereg_seven(tmp_path):
+    """osdt is optional: the frozen prereg grid does not calibrate it, and must still work."""
+    g = make_run(tmp_path, "cal-gsm8k", "gsm8k", cal_configs())
+    grid = pk.pick_runs([g])["gsm8k"]
+    assert len(grid["configs"]) == 21
+    assert not [c for c in grid["configs"] if c["policy"] == "osdt"]
+    assert "7 decoders" in grid["what"]
+
+
+def test_osdt_is_picked_when_a_run_calibrated_it(tmp_path):
+    g = make_run(tmp_path, "cal-gsm8k", "gsm8k", cal_configs() + OSDT_CAL)
+    grid = pk.pick_runs([g])["gsm8k"]
+    picked = [c for c in grid["configs"] if c["policy"] == "osdt"]
+    assert len(picked) == 3                               # one per speed
+    assert all(set(c) == {"policy", "kappa", "eps"} for c in picked)
+    assert len(grid["configs"]) == 24
+    assert "8 decoders" in grid["what"]
+    # Faster speeds get a lower effective cutoff.
+    cuts = [pk._osdt_cut(c) for c in picked]
+    assert cuts == sorted(cuts, reverse=True)
+
+
+def test_one_lone_osdt_setting_is_an_error_not_a_silent_opt_out(tmp_path):
+    g = make_run(tmp_path, "cal-gsm8k", "gsm8k", cal_configs() + OSDT_CAL[:1])
+    with pytest.raises(SystemExit, match="osdt"):
+        pk.pick_runs([g])
+
+
+def test_osdt_interpolates_the_cap_and_the_slack_along_the_path():
+    pts = [(2.0, {"policy": "osdt", "kappa": 0.9, "eps": 0.01}),
+           (8.0, {"policy": "osdt", "kappa": 0.5, "eps": 0.2})]
+    knobs, _ = pk.pick_for_target("osdt", pts, 4.0)
+    assert knobs["kappa"] == pytest.approx(0.75, abs=1e-3)
+    assert knobs["eps"] == pytest.approx(0.045, rel=0.05)      # geometric midpoint
+    assert set(knobs) == {"kappa", "eps"}
+
+
+def test_osdt_picks_get_more_aggressive_with_the_target():
+    pts = [(2.0, {"policy": "osdt", "kappa": 0.95, "eps": 0.01}),
+           (4.0, {"policy": "osdt", "kappa": 0.8, "eps": 0.05}),
+           (8.0, {"policy": "osdt", "kappa": 0.6, "eps": 0.2})]
+    cuts = [pk._osdt_cut(pk.pick_for_target("osdt", pts, t)[0]) for t in (2.0, 4.0, 8.0)]
+    assert cuts == sorted(cuts, reverse=True)      # a faster target means a lower cutoff
+
+
+def test_an_osdt_slack_outside_the_unit_interval_is_refused():
+    # eps = 0 cannot be swept in log space, and a schedule relaxed by 100% commits
+    # everything; both mean a malformed grid rather than a usable setting.
+    for bad in (0.0, 1.0, -0.1):
+        with pytest.raises(ValueError):
+            pk._osdt_cut({"kappa": 0.8, "eps": bad})
+
+
 def test_target_far_outside_the_calibrated_range_is_refused():
     pts = tau_points((2.0, 0.9), (4.0, 0.8))
     with pytest.raises(pk.OutOfRange):
@@ -129,7 +186,8 @@ def path_nfes(klass_top):
     (klass_top = the fastest of klass's six)."""
     nfes = [128, 96, 64, 48, 32, 24, 16, 12, 8]
     return {"threshold": nfes[:8], "entropy_bounded": nfes, "c3a": nfes[:8],
-            "klass": nfes[:5] + [klass_top]}
+            "klass": nfes[:5] + [klass_top],
+            "osdt": [128, 32]}            # optional: 2 and 8 tokens/step, bracketing the targets
 
 
 def make_run(root, name, task, configs, scale=1.0, klass_top=24, half="fit",

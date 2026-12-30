@@ -24,6 +24,18 @@ def test_osdt_is_registered_as_a_policy():
     assert POLICIES["osdt"] is OSDT
 
 
+def test_osdt_without_a_profiled_schedule_refuses_to_run():
+    """run_t12's build_policy builds straight from a grid entry.
+
+    An OSDT with no schedule is a static cutoff at min(tau, kappa)(1 - eps) under OSDT's
+    name, which would put a second Threshold row in the results table and call it the
+    dynamic baseline.  It has to fail loudly instead.
+    """
+    with pytest.raises(ValueError, match="Phase 1"):
+        OSDT(kappa=0.75, eps=0.2).select({"ell": np.array([1.0]), "conf": np.array([0.99])},
+                                         _ctx(n=1))
+
+
 def test_threshold_is_capped_by_kappa_then_relaxed_by_eps():
     # tau above the cap: min(0.95, 0.75) * (1 - 0.2) = 0.60
     p = OSDT(schedule={0: 0.95}, kappa=0.75, eps=0.2)
