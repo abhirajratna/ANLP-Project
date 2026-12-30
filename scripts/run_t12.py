@@ -73,6 +73,25 @@ def load_configs(path) -> list[dict]:
     return cfgs
 
 
+def load_calibrator(path):
+    """The calibrator at ``path``, as whichever class wrote it.
+
+    C3a's is a ``ContextLogistic`` (per-state features) and C3b's a
+    ``PositionLogistic`` (per-position as well); they share this flag, so loading one
+    as the other would silently read the wrong coefficients.  The file's own ``kind``
+    decides.
+    """
+    from c3.calibrators import ContextLogistic, PositionLogistic
+
+    d = json.loads(Path(path).read_text())
+    d = d.get("calibrator", d)
+    kinds = {"context_logistic": ContextLogistic, "position_logistic": PositionLogistic}
+    kind = d.get("kind")
+    if kind not in kinds:
+        raise SystemExit(f"{path}: unknown calibrator kind {kind!r}; known: {sorted(kinds)}")
+    return kinds[kind].from_dict(d)
+
+
 def build_policy(cfg: dict, calibrator=None, log_freq=None, clamp: bool = False):
     name = cfg["policy"]
     kw = {k: v for k, v in cfg.items() if k != "policy"}
@@ -265,8 +284,7 @@ def main() -> int:
     configs = load_configs(a.configs)
     calibrator = log_freq = None
     if a.calibrator:
-        from c3.calibrators import ContextLogistic
-        calibrator = ContextLogistic.load(a.calibrator)
+        calibrator = load_calibrator(a.calibrator)
     t_load = time.perf_counter()
     model = build_model(a.model, a.precision, path=a.model_path, device=a.device,
                         device_map=a.device_map, max_memory=parse_max_memory(a.max_memory))

@@ -200,6 +200,11 @@ def state_field_features(ell_masked: np.ndarray, n_masked: int, region_size: int
             "log_n_masked": float(np.log(max(int(n_masked), 1)))}
 
 
+BLOCK_FEATURES = ("block_median_ell", "block_mask_rate", "log_n_eligible", "block_progress")
+"""The keys ``block_field_features`` returns, so a policy can tell which of a
+calibrator's features need the active block rather than the whole region."""
+
+
 def block_field_features(ell_eligible: np.ndarray, n_eligible: int, block_size: int,
                          block: int, n_blocks: int) -> dict:
     """The same field features read over the ACTIVE BLOCK rather than the whole region.
@@ -221,6 +226,171 @@ def block_field_features(ell_eligible: np.ndarray, n_eligible: int, block_size: 
             "block_mask_rate": float(n_eligible) / float(max(int(block_size), 1)),
             "log_n_eligible": float(np.log(max(int(n_eligible), 1))),
             "block_progress": float(block) / float(max(int(n_blocks), 1))}
+
+
+POSITION_FEATURES = ("margin", "entropy")
+"""Per-position statistics beyond ell that one forward pass already yields
+(``c3.decode.scoring.position_stats``), so a policy reading them costs no extra compute.
+
+``ell`` is deliberately not among them: it is exactly logit(conf) -- Eq. 2's
+z_top1 - logsumexp(z_others) is the log-odds of p_top1 -- and it enters through the
+spline instead.  ``p_true`` is not among them either, and must never be: it needs the
+reference answer, and a free-running decoder has none (``c3.decode.loop.decode`` passes
+``true_ids=None`` when no reference is given, leaving the column NaN).  A policy that
+read it would be scoring itself on the label.
+"""
+
+LABEL_FEATURES = ("agree", "p_true", "logp_true", "true")
+"""Never features: each is the label, or needs it."""
+
+
+@dataclass
+class PositionLogistic:
+    """pi_hat(l, x_i, s): per-position, so the ranking *inside* a step can change.
+
+    ``ContextLogistic`` gives every position of a step the same field features g(s).
+    Within one step its pi_hat is therefore a function of ell alone, and ranking by it
+    is ranking by ell -- which is exactly why C3a takes the count from the calibrator
+    and the order from the model.  This fit adds per-position terms x_i that *differ
+    between the positions of a single step*: ``margin`` (p1 - p2) and ``entropy``.
+    Two positions with the same conf but different tail mass stop being
+    interchangeable -- one top-1 beats a single close rival, the other beats a long
+    tail -- and that difference is the whole of what C3b can learn and C3a cannot.
+
+    Features are standardised on the fit rows, ``center`` and ``scale`` travelling with
+    the model, so a single ridge means the same thing for a margin in [0, 1] and an
+    entropy in [0, log V].  ``feature_ranges`` records each feature's fit-row range, for
+    the same out-of-range accounting C3a does on its field features.
+
+    ``fit`` takes raw arrays rather than a ``PositionFrame``: the frame carries ten
+    columns and neither ``margin`` nor ``entropy`` is among them, though the traces
+    store both (``c3.assemble.SCALAR_COLUMNS``).
+    """
+
+    position_features: tuple = POSITION_FEATURES
+    field_features: tuple = DECODE_FEATURES
+    n_knots: int = DEFAULT_KNOTS
+    ridge: float = 1e-4
+    interactions: bool = True
+    spline: Spline | None = None
+    used: list = field(default_factory=list)
+    center: dict = field(default_factory=dict)
+    scale: dict = field(default_factory=dict)
+    constant: list = field(default_factory=list)
+    intercept: float = 0.0
+    beta: np.ndarray | None = None
+    converged: bool = False
+    feature_ranges: dict | None = None
+
+    def _names(self) -> list:
+        names = list(self.position_features) + list(self.field_features)
+        bad = [n for n in names if n in LABEL_FEATURES]
+        if bad:
+            raise ValueError(f"{bad} is the label, or needs it; a decoder has no reference "
+                             f"answer, so it can never be a feature")
+        if len(set(names)) != len(names):
+            raise ValueError(f"duplicate feature names: {names}")
+        return names
+
+    def _stack(self, feats: dict, n: int) -> np.ndarray:
+        """(n, |used|) standardised columns, broadcasting per-state scalars over positions."""
+        missing = [name for name in self.used if name not in feats]
+        if missing:
+            raise KeyError(f"features {missing} are needed by this calibrator")
+        if not self.used:
+            return np.empty((n, 0))
+        cols = []
+        for name in self.used:
+            v = np.broadcast_to(np.asarray(feats[name], dtype=np.float64), (n,))
+            cols.append((v - self.center[name]) / self.scale[name])
+        return np.column_stack(cols)
+
+    def _design(self, ell: np.ndarray, Z: np.ndarray) -> np.ndarray:
+        cols = [self.spline.transform(ell)]
+        if Z.size:
+            cols.append(Z)
+            if self.interactions:
+                cols.append(ell[:, None] * Z)
+        return np.column_stack(cols)
+
+    def fit(self, ell, agree, feats: dict, weights=None) -> "PositionLogistic":
+        """``feats`` maps every feature name to a per-row array (or a scalar to broadcast)."""
+        ell = np.asarray(ell, dtype=np.float64)
+        agree = np.asarray(agree, dtype=np.float64)
+        n = ell.size
+        if agree.size != n:
+            raise ValueError(f"agree has {agree.size} rows, ell has {n}")
+        self.used = self._names()
+        missing = [name for name in self.used if name not in feats]
+        if missing:
+            raise KeyError(f"features {missing} are missing from the fit rows")
+        # Standardise on the fit rows; a feature that never varies keeps scale 1 so its
+        # column is a constant the intercept absorbs, rather than a divide by zero.
+        self.center, self.scale, self.constant, self.feature_ranges = {}, {}, [], {}
+        for name in self.used:
+            v = np.broadcast_to(np.asarray(feats[name], dtype=np.float64), (n,))
+            sd = float(v.std())
+            self.center[name] = float(v.mean())
+            self.scale[name] = sd if sd > 0 else 1.0
+            if sd <= 0:
+                self.constant.append(name)
+            self.feature_ranges[name] = {"min": float(v.min()), "max": float(v.max())}
+        self.spline = Spline.fit(ell, n_knots=self.n_knots)
+        X = self._design(ell, self._stack(feats, n))
+        if weights is not None:
+            weights = np.asarray(weights, dtype=np.float64)
+            weights = weights * (weights.size / weights.sum())
+        names = self.spline.names() + list(self.used)
+        if self.interactions and self.used:
+            names += [f"ell*{u}" for u in self.used]
+        res = fit_fe_logit(agree, X, np.zeros(n, dtype=np.int64), n_groups=1, names=names,
+                           ridge_fe=0.0, ridge_beta=self.ridge, weights=weights)
+        self.intercept = float(res.alpha[0])
+        self.beta = res.beta
+        self.converged = bool(res.converged)
+        return self
+
+    def predict_arrays(self, ell, feats: dict) -> np.ndarray:
+        """pi_hat per position: ``ell`` per position, ``feats`` per position or per state."""
+        if self.beta is None:
+            raise RuntimeError("PositionLogistic is not fitted")
+        ell = np.asarray(ell, dtype=np.float64)
+        return _sigmoid(self.intercept
+                        + self._design(ell, self._stack(feats, ell.size)) @ self.beta)
+
+    def to_dict(self) -> dict:
+        return {"kind": "position_logistic",
+                "position_features": list(self.position_features),
+                "field_features": list(self.field_features),
+                "features": list(self.used), "interactions": self.interactions,
+                "knots": self.spline.knots.tolist(), "center": self.center,
+                "scale": self.scale, "constant": list(self.constant),
+                "intercept": self.intercept, "beta": self.beta.tolist(),
+                "converged": self.converged, "feature_ranges": self.feature_ranges}
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "PositionLogistic":
+        if d.get("kind") != "position_logistic":
+            raise ValueError(f"not a position logistic: kind={d.get('kind')!r}")
+        knots = np.asarray(d["knots"], dtype=np.float64)
+        return cls(position_features=tuple(d["position_features"]),
+                   field_features=tuple(d["field_features"]), n_knots=knots.size,
+                   interactions=bool(d["interactions"]), spline=Spline(knots),
+                   used=list(d["features"]), center=dict(d["center"]),
+                   scale=dict(d["scale"]), constant=list(d.get("constant", [])),
+                   intercept=float(d["intercept"]),
+                   beta=np.asarray(d["beta"], dtype=np.float64),
+                   converged=bool(d["converged"]), feature_ranges=d.get("feature_ranges"))
+
+    @classmethod
+    def load(cls, path) -> "PositionLogistic":
+        """A calibrator saved by ``scripts/fit_c3b_calibrator.py`` (its ``calibrator``
+        entry) or a bare ``to_dict()`` JSON."""
+        import json
+        from pathlib import Path
+
+        d = json.loads(Path(path).read_text())
+        return cls.from_dict(d.get("calibrator", d))
 
 
 def _features_exact(pos: PositionFrame, names) -> np.ndarray:

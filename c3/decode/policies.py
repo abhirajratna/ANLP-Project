@@ -347,10 +347,119 @@ class C3a:
         return _stable_order(stats["ell"]), n
 
 
+@dataclass
+class C3b:
+    """Rank by pi_hat per position, and commit while the step's expected errors fit ``beta``.
+
+    Two changes from C3a, which this keeps separate so the ablation can tell them apart.
+
+    *The order.*  C3a ranks by ell because its calibrator cannot do better: every
+    position of a step gets the same field features, so within a step c_hat is a
+    function of ell alone.  ``PositionLogistic`` adds per-position terms (margin,
+    entropy) that differ across the positions of one step, so pi_hat can put a
+    position with a clean single rival ahead of one with the same conf and a long
+    tail.  The order is pi_hat's.
+
+    *The count.*  C3a commits every position with c_hat >= 1 - alpha, a per-token
+    rule under which the positions of a step never interact: ten at c_hat = 0.97 all
+    go, and the step is expected to commit 0.3 wrong tokens.  C3b instead spends a
+    budget, committing the largest n with
+
+        sum_{j <= n} (1 - pi_hat_(j))  <=  beta,
+
+    the expected number of wrong tokens in this step.  Those same ten positions cost
+    0.30 together, so beta = 0.25 stops at eight.  The budget is additive over a
+    decode -- expected wrong commits <= beta x steps -- which a per-token threshold
+    gives no handle on, and it tightens exactly where C3a is loosest: wide steps
+    early in a block, where many mediocre positions each clear 1 - alpha.
+
+    At least one position is always committed; otherwise a step whose cheapest
+    position already costs more than beta would stall the decode forever.
+    """
+
+    beta: float
+    calibrator: object = field(default=None, repr=False)
+    clamp: bool = True
+    log: list | None = field(default=None, repr=False)
+    name: str = "c3b"
+
+    def __post_init__(self) -> None:
+        if not self.beta > 0:
+            raise ValueError(f"beta must be positive, got {self.beta}")
+
+    def _used(self) -> list:
+        return list(getattr(self.calibrator, "used", ()) or ())
+
+    @property
+    def needs_state(self) -> bool:
+        """Only ask the loop for the region-wide features if the fit actually used one."""
+        from ..frame import FIELD_FEATURES
+        return any(n in FIELD_FEATURES for n in self._used())
+
+    @property
+    def needs_block_state(self) -> bool:
+        from ..calibrators import BLOCK_FEATURES
+        return any(n in BLOCK_FEATURES for n in self._used())
+
+    def features(self, stats, ctx) -> tuple[dict, list]:
+        """(every feature the calibrator wants, the names outside its fit range).
+
+        A name present in ``stats`` is per-position and is taken from there; anything
+        else is a per-state feature and comes from the step's state, the block's state
+        last so a block feature wins a name collision.
+        """
+        state = {}
+        if getattr(ctx, "state", None):
+            state.update(ctx.state)
+        if getattr(ctx, "block_state", None):
+            state.update(ctx.block_state)
+        ranges = getattr(self.calibrator, "feature_ranges", None) or {}
+        feats, outside = {}, []
+        for name in self._used():
+            if name in stats:
+                v = np.asarray(stats[name], dtype=np.float64)
+            elif name in state:
+                v = np.float64(state[name])
+            else:
+                raise ValueError(f"C3b's calibrator needs {name!r}, which is neither a "
+                                 f"per-position statistic of this step nor in its state")
+            r = ranges.get(name)
+            if r is not None and (np.any(v < r["min"]) or np.any(v > r["max"])):
+                outside.append(name)
+                if self.clamp:
+                    v = np.clip(v, r["min"], r["max"])
+            feats[name] = v
+        return feats, outside
+
+    def calibrated(self, stats, ctx) -> tuple[np.ndarray, list]:
+        """(pi_hat for every eligible position, the features outside the fit range)."""
+        if self.calibrator is None:
+            raise ValueError("C3b needs a fitted calibrator")
+        feats, outside = self.features(stats, ctx)
+        p = self.calibrator.predict_arrays(np.asarray(stats["ell"], dtype=np.float64), feats)
+        if not np.all(np.isfinite(p)):
+            raise ValueError("C3b's calibrator returned a non-finite pi_hat")
+        return p, outside
+
+    def select(self, stats, ctx):
+        p, outside = self.calibrated(stats, ctx)
+        order = _stable_order(p)
+        # 1 - pi_hat >= 0, so the running cost is non-decreasing and searchsorted gives
+        # the largest n whose total still fits the budget.
+        spent = np.cumsum(1.0 - p[order])
+        n = max(1, int(np.searchsorted(spent, self.beta, side="right")))
+        if self.log is not None:
+            self.log.append({"step": int(ctx.step), "block": int(getattr(ctx, "block", 0)),
+                             "n_eligible": int(p.size), "n_commit": n,
+                             "spent": float(spent[n - 1]), "budget": float(self.beta),
+                             "outside": outside})
+        return order, n
+
+
 POLICIES = {"topk_conf": TopKConfidence, "margin": Margin, "threshold": Threshold,
             "entropy_bounded": EntropyBounded, "klass": KLASS, "osdt": OSDT,
-            "pc_sampler": PCSampler, "c3a": C3a}
-CALIBRATED = ("c3a",)
+            "pc_sampler": PCSampler, "c3a": C3a, "c3b": C3b}
+CALIBRATED = ("c3a", "c3b")
 
 
 def unigram_log_freq(token_arrays, vocab_size: int, smoothing: float = 1.0) -> np.ndarray:
