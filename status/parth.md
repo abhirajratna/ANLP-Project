@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2026-10-30T19:24:39Z
-branch: parth/t12-driver
+updated: 2026-12-30T17:32:57Z
+branch: parth/g0-baselines-fix
 ---
-parth: auditing the final report (Murfy 'ANLP final report' = main paper/) against all results; read-only, no edits yet
+parth: v2 loop bootstrapped; own c3-methods; branch parth/g0-baselines-fix off abhiraj/gemini-critique-step (780361b); starting G0 (KLASS fix + OSDT)
