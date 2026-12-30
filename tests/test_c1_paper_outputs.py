@@ -304,6 +304,19 @@ def test_native_macros_per_level_with_doc_counts():
     assert "\\newcommand{\\COneLladaInstructGsmNativeThirtyTwoDecTopkConfKFour}{0.079}" in body
     assert "{\\COneLladaInstructGsmNativeDocsThirtyTwoDecTopkConfKFour}{651}" in body
     assert "TwoFiftySix" not in body                     # 2 documents: below NATIVE_MIN_DOCS
+    assert "NativeRatio" not in body                     # a range needs every primary arm
+
+
+def test_native_ratio_range_over_the_primary_arms():
+    ece = dict(zip(P.MAIN_ARMS, (0.01, 0.02, 0.02, 0.02, 0.02, 0.02, 0.04)))
+    row = {"level": 32, "delta": 0.05, "ci_low": 0.03, "ci_high": 0.07, "n_docs": 50}
+    R = type("R", (), {"labels": list(P.MAIN_ARMS), "kind": lambda self, l, k, v=None:
+                       {"native": {"rows": [row]}} if k.startswith("decoder") else {"ece": {"ece": ece[l]}}})()
+    m = P.Macros()
+    P.native_macros(R, m)
+    body = "\n".join(m.lines)
+    assert "{\\COneNativeRatioMin}{1.2}" in body and "{\\COneNativeRatioMax}{5.0}" in body
+    assert "{\\COneNativeAboveECE}{6}" in body           # the arm with ECE 0.04 is inside the interval
 
 
 

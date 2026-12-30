@@ -714,6 +714,18 @@ def native_macros(R: Results, m: Macros) -> None:
             name = f"{p}{label}Native{_WORDS[level]}{arm_tag(mask)}"
             _est_macros(m, name, {"value": w["delta"], "ci": [w.get("ci_low"), w.get("ci_high")]})
             m.add(f"{p}{label}NativeDocs{_WORDS[level]}{arm_tag(mask)}", str(int(w["n_docs"])))
+    ratios = []
+    for label in MAIN_ARMS:
+        w = _native_at(R.kind(label, mask), 32)
+        ece = ((R.kind(label, "uniform") or {}).get("ece") or {}).get("ece")
+        if w and _ok(ece):
+            ratios.append((w["delta"] / ece, w["ci_low"] > ece))
+    if len(ratios) == len(MAIN_ARMS):           # a range over fewer arms would not say so
+        m.comment("that gap at 32-63 masked over the arm's uniform-state ECE: range over the primary "
+                  "arms, and the number of arms whose interval lies above the ECE")
+        m.add(f"{p}NativeRatioMin", f"{min(r for r, _ in ratios):.1f}")
+        m.add(f"{p}NativeRatioMax", f"{max(r for r, _ in ratios):.1f}")
+        m.add(f"{p}NativeAboveECE", str(sum(above for _, above in ratios)))
 
 
 def holm_footnote_macros(R: Results, m: Macros) -> None:

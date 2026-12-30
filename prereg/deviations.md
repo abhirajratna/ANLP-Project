@@ -271,6 +271,12 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       decoder states, it fell from 0.036 to 0.008 with an interval that includes 0.
     - **Reporting.** The corrected E2 is the main result, with the frozen E2 beside it in the
       appendix for every arm.
+    - **Result (30 Dec 2026, `artifacts/c1/corrected`, all ten arms).** E1 reproduces to
+      rounding, the frozen E2 to 2e-7. The claim rule (declared, and Holm over the same 14
+      cells) holds for 10 corrected E2 cells instead of 14. The four that drop out: k=4 decoder
+      states of both base models and of LLaDA-8B-Instruct on MBPP (interval includes 0), and
+      uniform states of LLaDA-8B-Instruct on GSM8K (declared, not rejected by Holm). The
+      committed-token gap is 1.9 to 3.4 times the random-mask ECE, not 1.8 to 4.4.
 
 21. **C1: a model x text 2x2 (new, exploratory).** Written, and revised after an internal audit,
     before any of its new traces was read. The seven arms pair base models with FineWeb-Edu and
