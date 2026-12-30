@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""T10: C2 on real text -- parallel-sequential disagreement and the (B) proxies,
-with the disagreement proxy calibrated on the probe (plan v2 T10).
+"""T10: C2 on real text -- parallel-sequential disagreement, the KL proxy D_par and
+the (B) proxies, with the (A) proxies calibrated on the probe (plan v2 T10).
 
     python scripts/run_t10.py --model-path train110m-v3.pt --run train110m-v3 \\
         --corpus /home2/$USER/c3-runs/corpus/calibration_docs.jsonl \\
@@ -10,7 +10,7 @@ Real text: the first ``--n-docs`` fit-half documents (``--manifest`` value 0) in
 doc_id order that reach 256 tokens, one uniform mask per rate 0.1, ..., 1.0 each.
 At every state the 8 most confident positions are committed in parallel (one
 pass) and one by one (8 passes); per k in {2, 4, 8} this gives the disagreement
-rate, and at the same positions Delta and the cross-entropy (k = 1 as well).
+rate and D_par (KL of sequential from parallel, full vocabulary, nats; JSD beside it), and at the same positions Delta and the cross-entropy (k = 1 as well).
 Probe: for each ``--probe TAG=CKPT`` the same proxy on the states of the
 confidence-rule trajectories behind ``<grid-dir>/grid_<TAG>.json``, per (rho, k)
 cell, rank-correlated with the exact (A) per field.  The checkpoint and the spec
@@ -63,6 +63,11 @@ ASSUMPTIONS = [
     "(exactly 0 analytically at rho = 0; the float residue would otherwise be ranked).",
     "No torch deterministic settings, as scripts/run_probe.py, so the probe passes are the "
     "grid's; probe batches and length groups are the grid's (--probe-batch-size 32).",
+    "D_par(S) = sum over ranks 2..k of KL(q_r || m_r) in nats, q_r the sequential and m_r the "
+    "parallel distribution at rank r, over the full vocabulary with [MASK] excluded (float64 "
+    "log-softmax of the same passes; no extra forward pass). jsd is the same sum of Jensen-Shannon "
+    "divergences. Per state the sum over the k ranks, then the document mean; on the probe the "
+    "sum over a trajectory's steps divided by its fields, as (A) per field.",
     "At rate 1.0 every document's input is the all-[MASK] sequence, so the parallel and "
     "sequential tokens (hence the disagreement) are identical for every document there; only "
     "Delta and CE vary. per_k therefore weights one shared state 1/10; per_k_rates_below_1 "
@@ -239,14 +244,16 @@ def main() -> int:
               f"states, {rt['forward_passes']} forward passes in {rt['seconds']} s", flush=True)
         for r in rt["per_k"]:
             parts = [f"{m} {r[m]['mean']:.4f} [{r[m]['ci95'][0]:.4f}, {r[m]['ci95'][1]:.4f}]"
-                     for m in ("disagreement", "delta", "ce") if m in r]
+                     for m in ("disagreement", "D_par", "jsd", "delta", "ce") if m in r]
             print(f"[t10]   k={r['k']}: " + "; ".join(parts), flush=True)
     for tag, rec in record.get("probe_calibration", {}).items():
         al, sp = rec["alignment"], rec["spearman"]
         print(f"[t10] probe {tag}: {al.get('steps_same_state')}/{al.get('steps_here')} states are "
               f"the grid's ({al.get('steps_bitwise')} bit for bit)"
               + (f"; Spearman {sp['rho_s']:.3f} [{sp['ci95'][0]:.3f}, {sp['ci95'][1]:.3f}] over "
-                 f"{sp['n_cells']} cells" if sp else "; too few cells for a Spearman"), flush=True)
+                 f"{sp['n_cells']} cells; D_par Spearman {rec['spearman_D_par']['rho_s']:.3f}, "
+                 f"Pearson {rec['pearson_D_par']['r']:.3f}" if sp
+                 else "; too few cells for a Spearman"), flush=True)
         if al.get("steps_same_state") is not None and al["steps_same_state"] != al["steps_here"]:
             print(f"[t10] WARNING: {tag}: {al['steps_here'] - al['steps_same_state']} states differ "
                   f"from the grid's", flush=True)

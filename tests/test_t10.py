@@ -170,6 +170,58 @@ def test_delta_and_ce_follow_their_definitions():
     assert np.all(np.isfinite(cols["logp_true"])) and np.all(cols["logp_true"] <= 0)
 
 
+# ------------------------------------------------------------------ KL in nats
+
+def _softmax_without_mask(logits, mask_id=7):
+    z = np.array(logits, dtype=np.float64)
+    z[mask_id] = -np.inf
+    e = np.exp(z - z.max())
+    return e / e.sum()
+
+
+def _follower_divergences(pair):
+    """The copy toy's follower of ``pair`` at a fully masked state: marginal m, then q
+    once its leader holds token 1.  Returns (KL(q||m), JSD) in nats."""
+    s = 4.0 - 0.3 * pair
+    marg, seq = np.zeros(8), np.zeros(8)
+    marg[2], marg[1] = s - 0.05, s - 0.55
+    seq[1] = s + 5.0
+    m, q = _softmax_without_mask(marg), _softmax_without_mask(seq)
+    m, q = m[:7], q[:7]
+    mid = (m + q) / 2
+    kl = float(np.sum(q * np.log(q / m)))
+    jsd = float((np.sum(q * np.log(q / mid)) + np.sum(m * np.log(m / mid))) / 2)
+    return kl, jsd
+
+
+def test_kl_and_jsd_are_of_the_sequential_given_the_marginal():
+    cols = _run_one(_copy_toy(), 0, np.full(16, 3))
+    full = cols["rate_idx"] == 9
+    want = [_follower_divergences(p) for p in range(4)]
+    assert cols["kl"][full][0::2] == pytest.approx(np.zeros(4), abs=1e-9)     # leaders
+    assert cols["kl"][full][1::2] == pytest.approx([k for k, _ in want], rel=1e-5)
+    assert cols["jsd"][full][1::2] == pytest.approx([j for _, j in want], rel=1e-5)
+    rates = summarise_text(cols, n_boot=50)["per_k_rate"]
+    at_full = {r["k"]: r for r in rates if r["rate"] == 1.0}
+    # D_par(S) sums over ranks 2..k of one state, not their average
+    assert at_full[1]["D_par"]["mean"] == 0.0
+    assert at_full[2]["D_par"]["mean"] == pytest.approx(want[0][0], rel=1e-5)
+    assert at_full[4]["D_par"]["mean"] == pytest.approx(want[0][0] + want[1][0], rel=1e-5)
+    assert at_full[8]["D_par"]["mean"] == pytest.approx(sum(k for k, _ in want), rel=1e-5)
+    assert at_full[8]["jsd"]["mean"] == pytest.approx(sum(j for _, j in want), rel=1e-5)
+
+
+def test_positions_that_ignore_each_other_have_no_divergence():
+    cols = _toy_cols(_independent())
+    assert np.abs(cols["kl"]).max() < 1e-12 and np.abs(cols["jsd"]).max() < 1e-12
+
+
+def test_kl_is_measured_at_the_same_passes():
+    counter = {"forward_passes": 0}
+    _run_one(_toy(), 0, np.arange(48) % 60, counter=counter, batch_size=10)
+    assert counter["forward_passes"] == 1 + 7
+
+
 # ------------------------------------------------------------------ documents
 
 class _WordTokenizer:
@@ -229,7 +281,8 @@ def _probe_rows(rhos=(0.0, 0.5, 1.0), ks=(1, 2, 4), n=6):
                     A = 1e-17 if rho == 0 else rho * (k - 1) / 80 * c + rng.uniform(0, 1e-4)
                     rows.append({"instance_id": 100 * r + i, "rho": rho, "k": k, "step": step,
                                  "n_fields": 8, "n_commit": c, "A": A, "n_disagree": nd,
-                                 "n_agree_true_parallel": c, "n_agree_true_sequential": c - nd})
+                                 "n_agree_true_parallel": c, "n_agree_true_sequential": c - nd,
+                                 "D_par": A ** 2 if rho else 0.0, "jsd": A / 10 if rho else 0.0})
                     left, step, todo = left - c, step + 1, todo - nd
     return rows
 
@@ -255,6 +308,26 @@ def test_summarise_probe_pools_per_instance_and_ranks_cells():
     assert sp["rho_s"] == pytest.approx(1.0)
     assert sp["ci95"] == pytest.approx([1.0, 1.0])
     assert out["max_abs_cell_A_recomputed_minus_grid"] < 1e-4
+    # D_par per field: summed over the trajectory's steps, divided by its fields
+    rows = _probe_rows()
+    mine = [r for r in rows if r["rho"] == 1.0 and r["k"] == 4]
+    assert cells[(1.0, 4)]["D_par_per_field"]["mean"] == pytest.approx(
+        sum(r["D_par"] for r in mine) / (6 * 8))
+    assert cells[(1.0, 4)]["jsd_per_field"]["mean"] == pytest.approx(
+        sum(r["jsd"] for r in mine) / (6 * 8))
+    for key in ("spearman_D_par", "spearman_jsd", "pearson_D_par", "pearson_disagreement"):
+        assert out[key]["n_cells"] == 6
+    assert out["spearman_D_par"]["rho_s"] == pytest.approx(1.0)
+    # paired: both correlations from the same resample, so the difference has its own interval
+    diff = out["spearman_D_par_minus_disagreement"]
+    assert diff["diff"] == pytest.approx(
+        out["spearman_D_par"]["rho_s"] - out["spearman"]["rho_s"])
+    # in _probe_rows D_par and the disagreement both rank the cells exactly as (A) does
+    assert diff["diff"] == pytest.approx(0.0, abs=1e-12)
+    assert diff["ci95"] == pytest.approx([0.0, 0.0], abs=1e-12)
+    a = [cells[(r, k)]["A_per_field_grid"] for r in (0.0, 0.5, 1.0) for k in (2, 4)]
+    d = [cells[(r, k)]["D_par_per_field"]["mean"] for r in (0.0, 0.5, 1.0) for k in (2, 4)]
+    assert out["pearson_D_par"]["r"] == pytest.approx(np.corrcoef(d, a)[0, 1])
 
 
 @pytest.fixture(scope="module")
@@ -291,3 +364,15 @@ def test_probe_states_are_the_grids_states(gpt2):
         assert al["steps_here"] == al["steps_grid"] == len(grid_rows)
         assert al["steps_same_state"] == al["steps_bitwise"] == len(grid_rows)
         assert all(0 <= r["n_disagree"] <= r["n_commit"] - 1 for r in mine)
+        assert all(r["D_par"] >= 0 and 0 <= r["jsd"] <= r["n_commit"] * np.log(2) for r in mine)
+        assert all(r["D_par"] == 0 for r in mine if r["n_commit"] == 1)
+        assert any(r["D_par"] > 0 for r in mine)
+
+
+def test_log_probs_leaves_the_callers_logits_alone():
+    torch = pytest.importorskip("torch")
+    from c3.disagreement import _log_probs
+
+    z = torch.zeros(8, dtype=torch.float64)
+    _log_probs(z, 7)
+    assert torch.equal(z, torch.zeros(8, dtype=torch.float64))
