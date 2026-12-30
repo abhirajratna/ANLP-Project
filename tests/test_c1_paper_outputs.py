@@ -355,6 +355,37 @@ def test_split_ranges_follow_their_rules():
     assert not m.lines
 
 
+def test_text_ranges_by_hand():
+    dec = P.PRIMARY_MASKS[1]
+    est = lambda v, lo, hi: {"value": v, "ci": [lo, hi]}  # noqa: E731
+    beta = {(l, k): [est(-0.2, -0.3, -0.1), est(0.0, -0.1, 0.1)] for l in P.MAIN_ARMS for k in P.PRIMARY_MASKS}
+    beta["Mdlm", dec] = [est(0.02, 0.01, 0.03), est(0.0, -0.1, 0.1)]           # positive: not the field pattern
+    beta["DreamBase", dec][1] = est(-0.02, -0.03, -0.01)                       # negative, but FE excludes 0
+    beta["LladaBase", dec][0] = est(-0.01, -0.02, 0.01)                        # does not exclude 0
+
+    class R:
+        e3 = {l: {"comparisons": {f"decoder:topk_conf:k{k}_vs_matched": {
+            "type_effect": est(0.05 if l in P.INSTRUCT else 0.001 * k, -1 if (l, k) == ("Mdlm", 2) else 0.0001, 1),
+            "type_test": {"p": 0.0011 if k == 8 else 1e-4}} for k in P.E3_KS}} for l in P.MAIN_ARMS}
+        t8 = {l: {"rows": [{"arm": k, "control": c, "effect": e, "without": est(0.1, 0.05, 0.2),
+                            "with": est(-0.1 if (l, c, k) == ("Mdlm", "position", dec) else 0.1, 0.05, 0.2),
+                            "difference": est(-0.031 if k == dec else 0.0041, 0, 0)}
+                           for k in P.PRIMARY_MASKS for c, e, _ in P.T8_CONTROLS]} for l in P.MAIN_ARMS}
+
+        def kind(self, l, k, v=None):
+            b = beta[l, k]
+            return {"regression": {"eq2_nofe": {"beta_z": b[0]}, "eq2_fe": {"beta_z": b[1]}}}
+    m = P.Macros()
+    P.text_range_macros(R(), m)
+    got = {k.removeprefix("COne"): v for k, v in (NEWCOMMAND.match(x).groups() for x in m.lines if x[0] == "\\")}
+    assert (got["EThreeBaseMin"], got["EThreeBaseMax"], got["EThreeInstructMax"]) == ("0.002", "0.008", "0.05")
+    assert (got["EThreePMax"], got["EThreeCells"], got["EThreeAbove"]) == ("0.002", "21", "20")
+    assert [got[f"Beta{x}"] for x in ("Cells", "Excludes", "Negative", "FieldPattern")] == ["14", "13", "12", "11"]
+    assert (got["ControlDecMax"], got["ControlUniBaseMax"]) == ("0.031", "0.005")
+    assert (got["ControlDecKept"], got["ControlDecCells"]) == ("20", "21")
+    assert "NativeBaseMin" not in got                                            # no native rows here
+
+
 def test_tail_knot_runs_are_checked_and_shown_beside_the_main_ones(results, tmp_path):
     d = tmp_path / "tail" / "LladaBase_tail"
     d.mkdir(parents=True)

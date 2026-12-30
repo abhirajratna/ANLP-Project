@@ -35,8 +35,7 @@
 %
 % Labels defined here: sec:c1, sec:c1-main, sec:c1-beta, sec:c1-e3, sec:c1-t8,
 % sec:c1-robust, tab:c1-main; in appendix_c1.tex: sec:c1-app, sec:c1-app-native, tab:c1-t8.
-% The gamma, E3, robustness, shared-error and beta_z tables are not in the paper (space):
-% c1_paper_outputs.py still writes them, and the code archive carries them.
+% The gamma, E3, robustness, residual-selection and beta_z tables are in appendix_c1.tex.
 % Used from Secs. 2-3: sec:setup, eq:gap, prop:select, prop:split,
 % eq:gapsplit, sec:instrument, tab:runs, sec:traces, sec:estimands, eq:eqtwo, eq:eqthree,
 % sec:inference, sec:validation.
@@ -143,7 +142,7 @@ all but decoder states on GSM8K, and in \Cres{COneThirdOverETwo} of them it exce
 there are right less often than $\hat\pi(\ell,s)$ predicts: our state features miss something, or
 $\hat\pi(\ell,s)$ is misfit.
 Residuals correlate within states in every arm (ICC at most \Cres{COneICCBaseMax} in base and 110M
-models, \Cres{COneICCInstructMin} to \Cres{COneICCInstructMax} in instruct models).
+models, \Cres{COneICCInstructMin} to \Cres{COneICCInstructMax} in instruct models; Table~\ref{tab:c1-shared}).
 
 % ------------------------------------------------------------------- beta_z
 \subsection{The selection diagnostic $\beta_z$}
@@ -151,14 +150,13 @@ models, \Cres{COneICCInstructMin} to \Cres{COneICCInstructMax} in instruct model
 
 $\beta_z$ (Eq.~\ref{eq:eqtwo}) asks whether winning a larger field predicts correctness beyond
 the winner's own log-odds; we read it beside the sign of E2 (\S\ref{sec:validation}).
-Without fixed effects it excludes 0 in all 14 cells (Table~\ref{tab:c1-main}) and is negative in
-12, and with them its interval holds 0 in 8 of those 12: the pattern of a field effect. In two of
-these eight (LLaDA-8B-Instruct, uniform on GSM8K and decoder on MBPP) E2 is not clearly positive, so the two disagree.
+Without fixed effects it excludes 0 in \Cres{COneBetaExcludes} of \Cres{COneBetaCells} cells (Tables~\ref{tab:c1-main} and~\ref{tab:c1-beta}) and is negative in
+\Cres{COneBetaNegative}, and with them its interval holds 0 in \Cres{COneBetaFieldPattern} of those: the pattern of a field effect. In two of
+these (LLaDA-8B-Instruct, uniform on GSM8K and decoder on MBPP) E2 is not clearly positive, so the two disagree.
 % 31 Oct (space): cut "The two positive cells, LLaDA-8B-Base and 110M decoder states, have E2 near the estimator's bias."
-% counts: \ddagger markers of tab:c1-main (regen of 28 Oct; recheck at the final regen)
 Holm, run within each arm and kind of state, rejects \Cres{COneHolmGammaReject} of the
 \Cres{COneHolmGammaFamily} tests of $\gamma_2,\gamma_3,\gamma_4$ (Eq.~\ref{eq:eqthree}), in
-\Cres{COneHolmGammaRows} of the 14 rows, all
+\Cres{COneHolmGammaRows} of the 14 rows (Table~\ref{tab:c1-gamma}), all
 positive and all in the instruct models and Dream-7B-Base decoder states: within a state, at
 equal confidence, lower-ranked pool members are right more often than the winner, which
 Proposition~\ref{prop:select} excludes. Like the ICC, we read this as a
@@ -171,10 +169,9 @@ sign of shared errors (or of a calibration slope that varies by state); none is 
 E3 compares accuracy at equal confidence and mask rate in decoder and matched uniform states
 (Appendix~\ref{sec:c1-app}); the decoder is teacher-forced, so a difference comes from which
 positions remain masked, not from its own mistakes. It is positive, its interval excluding 0,
-in every arm and at every $k\in\{2,4,8\}$ (sup-$t$ $p\le0.002$; exploratory): tokens are right less often in the states a decoder visits, by 0.001 to 0.006 in
-the base and 110M models and 0.03 to 0.06 in the instruct models, so C3a's calibrator is fitted on
+in \Cres{COneEThreeAbove} of \Cres{COneEThreeCells} cells, every arm at $k\in\{2,4,8\}$ (sup-$t$ $p\le\Cres{COneEThreePMax}$; exploratory; Table~\ref{tab:c1-e3}): tokens are right less often in the states a decoder visits, by \Cres{COneEThreeBaseMin} to \Cres{COneEThreeBaseMax} in
+the base and 110M models and \Cres{COneEThreeInstructMin} to \Cres{COneEThreeInstructMax} in the instruct models, so C3a's calibrator is fitted on
 decoder states (\S\ref{sec:c3}).
-% ranges and p from tables/c1/c1_e3.tex, matched columns (regen of 28 Oct; recheck)
 The decoder's own commits are more overconfident still: with 32--63 positions masked, $c-a$ on the $k{=}4$ decoder's commits is \Cres{COneNativeRatioMin} to \Cres{COneNativeRatioMax} times its
 arm's random-mask ECE in every arm, its interval above it (descriptive;
 Appendix~\ref{sec:c1-app-native}).
@@ -185,8 +182,7 @@ Appendix~\ref{sec:c1-app-native}).
 \label{sec:c1-robust}
 
 Position, token type and a temperature per mask-rate bin leave decoder-state E1 with its
-sign in every arm, but not LLaDA-8B-Base's small uniform-state E1, which token type takes
-to 0; a 4-bit check does not rule out an effect of precision (Appendix~\ref{sec:c1-app}). Five checks outside the Holm families are in Appendix~\ref{sec:c1-app-robust}. Decoder-state E1
+sign in every arm, but with token type the interval of either base model's small uniform-state E1 holds 0; a 4-bit check does not rule out an effect of precision (Appendix~\ref{sec:c1-app}). Five checks outside the Holm families are in Appendix~\ref{sec:c1-app-robust}. Decoder-state E1
 stays positive on unseen articles, where the base models' small negative uniform-state E1 does not reappear.
 E2 keeps its sign and declared flag in \Cres{COneKnotsAgree} of \Cres{COneKnotsCells} cells with other knot counts
 and in \Cres{COneAdditiveAgree} of \Cres{COneAdditiveCells} with an additive calibrator, which shrinks it, and an

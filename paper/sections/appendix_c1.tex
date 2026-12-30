@@ -2,8 +2,7 @@
 % Appendix to Sec. 4 (C1).  Owner: abhiraj.  FALLBACK by ojas (ojas/paper-c1), with 04_c1.tex.
 % ayush's cut plan (20261028T142626Z-ayush-d69e): E3 and control definitions (from Sec. 3),
 % the control and precision results and the committed-token gap (from Sec. 4) are here; the
-% gamma table went to the code archive.  scripts/c1_paper_outputs.py still writes c1_gamma,
-% c1_e3, c1_sensitivity, c1_shared and c1_beta.  \Cfit and \Cpending are defined in 04_c1.tex.
+% gamma, E3, residual-selection and beta_z tables came back when the page limit went.  \Cfit and \Cpending are defined in 04_c1.tex.
 % Labels: sec:c1-app, sec:c1-app-native, tab:c1-t8.
 % =====================================================================================
 
@@ -40,10 +39,10 @@ Table~\ref{tab:c1-t8} gives each control. For LLaDA-8B-Base in uniform states th
 is below $0.0001$ for position,
 \CresCI{TEightLladaBaseTokenTypeEOneUniDifference} for token type and
 \CresCI{TEightLladaBaseTemperatureLogoddsEOneUniDifference} for a temperature per mask-rate bin.
-In decoder states E1 keeps its sign under every control in every arm and moves by about
-0.03 at most (temperature, LLaDA-8B-Instruct on MBPP: 0.156 to 0.125): the growth is not where
+In decoder states E1 keeps its sign, its interval off 0, in \Cres{COneControlDecKept} of \Cres{COneControlDecCells} cells and moves by at most
+\Cres{COneControlDecMax}: the growth is not where
 winners sit, what kind of token they are, or an over- or underconfidence by mask rate. In
-uniform states the small base and 110M contrasts move by up to 0.004, so their sign is not
+uniform states the small base and 110M contrasts move by up to \Cres{COneControlUniBaseMax}, so their sign is not
 robust.
 % from tables/c1/c1_t8.tex (regen of 28 Oct; recheck)
 On the 4-bit run's report half (\VivaLladaBaseFourBitDocs{} documents, calibrators from its fit
@@ -63,10 +62,9 @@ base models' E2.
 % 3.41 (DreamInstructMbpp) with the corrected ECE, CI low end above the ECE in all 7.
 For tokens the $k{=}4$ decoder commits with 32--63 positions masked, $c-a$ is
 \CresCI{COneLladaInstructGsmNativeThirtyTwoDecTopkConfKFour} for LLaDA-8B-Instruct on GSM8K,
-against an ECE of \Cres{COneLladaInstructGsmECEUni} over random masks; it is 0.013 to 0.018 for
-the base and 110M models and 0.079 to 0.176 for the instruct models. The mask count mixes field size
+against an ECE of \Cres{COneLladaInstructGsmECEUni} over random masks; it is \Cres{COneNativeBaseMin} to \Cres{COneNativeBaseMax} for
+the base and 110M models and \Cres{COneNativeInstructMin} to \Cres{COneNativeInstructMax} for the instruct models (Figure~\ref{fig:c1-overview}). The mask count mixes field size
 with lost context, so this describes and does not test E1.
-% Hand-typed, re-check at the regen: 0.013-0.018, 0.079-0.176, 0.15-0.27.
 
 \paragraph{Robustness.}
 \label{sec:c1-app-robust}
@@ -141,6 +139,52 @@ calibrator held fixed, excludes 0 and ours does not.
 \begin{table*}[t]
   \centering
   \IfFileExists{tables/c1/c1_timesplit.tex}{\Cfit{\input{tables/c1/c1_timesplit.tex}}}{\Cpending{C1 time-split table}}
-  \caption{The columns of Table~\ref{tab:c1-main} on the time-split documents. Exploratory.}
+  \caption{The columns of Table~\ref{tab:c1-main} on the time-split documents, where $\beta_z$ was not fitted. Exploratory.}
   \label{tab:c1-ts}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \Cfit{\input{../artifacts/t0/table.tex}}
+  \caption{The four simulated worlds of \S\ref{sec:validation}, one data set of 200 documents each, with the pre-registered
+    estimators. Second lines: the pattern we expected before running, and the one observed; $^\dagger$they differ.
+    The field term of the first two worlds, truly 0, reads high: that is the bias \S\ref{sec:estimands} corrects.}
+  \label{tab:t0}
+\end{table*}
+
+\begin{figure*}[t]
+  \centering
+  \IfFileExists{figures/c1/c1_overview.pdf}{\includegraphics[width=\textwidth]{figures/c1/c1_overview}}{\Cpending{C1 overview figure}}
+  \caption{$\Delta(m)$ in uniform and $k{=}4$ decoder states of the seven arms, with 95\% intervals, beside each arm's
+    ECE over random masks (dotted). Last panel: that ECE against $c-a$ on the tokens the decoder commits, by the number of
+    positions still masked. Scales differ.}
+  \label{fig:c1-overview}
+\end{figure*}
+
+\begin{table*}[t]
+  \centering
+  \IfFileExists{tables/c1/c1_shared.tex}{\Cfit{\input{tables/c1/c1_shared.tex}}}{\Cpending{C1 shared table}}
+  \caption{Residual selection $\E_m[\hat\pi(\ell,s)-a]$ at $m=1$ and $m=\VivaPoolMax{}$, and the intra-class correlation of the residuals $a-\hat\pi(\ell,s)$ within states. Exploratory.}
+  \label{tab:c1-shared}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \IfFileExists{tables/c1/c1_beta.tex}{\Cfit{\input{tables/c1/c1_beta.tex}}}{\Cpending{C1 beta table}}
+  \caption{$\beta_z$ of Eq.~\ref{eq:eqtwo} without and with state fixed effects, with 95\% intervals. Exploratory.}
+  \label{tab:c1-beta}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \IfFileExists{tables/c1/c1_gamma.tex}{\Cfit{\input{tables/c1/c1_gamma.tex}}}{\Cpending{C1 gamma table}}
+  \caption{$\gamma_2,\gamma_3,\gamma_4$ of Eq.~\ref{eq:eqthree} with state fixed effects. $^*$rejected by Holm within the row. Exploratory.}
+  \label{tab:c1-gamma}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \IfFileExists{tables/c1/c1_e3.tex}{\Cfit{\input{tables/c1/c1_e3.tex}}}{\Cpending{C1 e3 table}}
+  \caption{E3: how much less often decoder-state tokens are right than tokens of uniform states at equal confidence and mask rate, against matched uniform states and against the uniform grid; $p$: sup-$t$ test. Exploratory.}
+  \label{tab:c1-e3}
 \end{table*}

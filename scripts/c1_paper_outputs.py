@@ -411,6 +411,12 @@ def main_col_table(R: Results) -> str:
     return _table("llll", head, body, "results/c1/<Label>/results.json and the Holm summary") + CLAIMED_NOTE
 
 
+def with_regression(R: Results) -> list[str]:
+    """The main arms, and any other arm for which Eq. 2-3 were fitted (the time-split runs skip them)."""
+    return [l for l in labels_for_main(R)
+            if l in MAIN_ARMS or any((R.kind(l, k) or {}).get("regression") for k in PRIMARY_MASKS)]
+
+
 def beta_table(R: Results) -> str:
     """Eq. 2 beta_z, no FE and FE, with 95% CIs (the main table gives the values only)."""
     def cells(label, mask):
@@ -419,7 +425,7 @@ def beta_table(R: Results) -> str:
             return [DASH, DASH]
         return [est_ci(b, 2, sup(m)) for b, m in (beta(r, "eq2_nofe"), beta(r, "eq2_fe"))]
 
-    body = _arm_rows(R, labels_for_main(R), cells, 2)
+    body = _arm_rows(R, with_regression(R), cells, 2)
     return _table("llll", ["Arm", "Masks", "$\\beta_z$, no FE", "$\\beta_z$, FE"], body,
                   "results/c1/<Label>/results.json (regression.eq2_nofe, eq2_fe)")
 
@@ -445,7 +451,7 @@ def gamma_table(R: Results) -> str:
     head = ["Arm", "Masks"]
     for k in (2, 3, 4):
         head += [f"$\\gamma_{k}$", f"$p_{{\\mathrm{{Holm}}}}(\\gamma_{k})$"]
-    body = _arm_rows(R, labels_for_main(R), cells, 6)
+    body = _arm_rows(R, with_regression(R), cells, 6)
     return _table("llrrrrrr", head, body, "results/c1/summary/c1_summary.json (rows[].gamma)") + (
         "% Eq. 3 with state fixed effects: rank 2, 3, 4 of the retained top ranks against rank 1.  * = Holm-\n"
         "% rejected within the row (three tests).  An arm without a summary row is ---.\n")
@@ -765,6 +771,57 @@ def native_macros(R: Results, m: Macros) -> None:
 INSTRUCT = tuple(l for l in MAIN_ARMS if "Instruct" in l)
 
 
+def text_range_macros(R: Results, m: Macros) -> None:
+    """The ranges and counts Sec. 4 and its appendix quote for E3, beta_z, the committed tokens and
+    the controls.  Each is written only when every main arm has its numbers."""
+    p, dec = "COne", PRIMARY_MASKS[1]
+    up = lambda x, nd: f"{math.ceil(round(x * 10 ** nd, 6)) / 10 ** nd:.{nd}f}"  # noqa: E731  ("at most")
+    groups = (("Base", [l for l in MAIN_ARMS if l not in INSTRUCT], 3), ("Instruct", list(INSTRUCT), 2))
+    e3 = {}
+    for l in MAIN_ARMS:
+        comp = (R.e3.get(l) or {}).get("comparisons") or {}
+        cs = [comp.get(f"decoder:topk_conf:k{k}_vs_matched") or {} for k in E3_KS]
+        if all("type_effect" in c and "type_test" in c for c in cs):
+            e3[l] = [(c["type_effect"], c["type_test"]["p"]) for c in cs]
+    if len(e3) == len(MAIN_ARMS):
+        m.comment("E3 against matched uniform states, k = 2, 4, 8: range of the type effect, largest sup-t p, "
+                  "and cells whose interval lies above 0")
+        for name, labels, nd in groups:
+            v = [t["value"] for l in labels for t, _ in e3[l]]
+            m.add(f"{p}EThree{name}Min", f"{min(v):.{nd}f}")
+            m.add(f"{p}EThree{name}Max", f"{max(v):.{nd}f}")
+        m.add(f"{p}EThreePMax", up(max(q for x in e3.values() for _, q in x), 3))
+        m.add(f"{p}EThreeCells", str(sum(len(x) for x in e3.values())))
+        m.add(f"{p}EThreeAbove", str(sum(t["ci"][0] > 0 for x in e3.values() for t, _ in x)))
+    b = {(l, k): [beta(R.kind(l, k), eq)[0] for eq in ("eq2_nofe", "eq2_fe")]
+         for l in MAIN_ARMS for k in PRIMARY_MASKS}
+    if all(x and y for x, y in b.values()):
+        m.comment("beta_z over the primary cells: excludes 0 without FE, is negative there, and of those the "
+                  "interval with FE holds 0")
+        out = [c for c, (x, _) in b.items() if ci_excludes_zero(x)]
+        neg = [c for c in out if b[c][0]["value"] < 0]
+        m.add(f"{p}BetaCells", str(len(b)))
+        m.add(f"{p}BetaExcludes", str(len(out)))
+        m.add(f"{p}BetaNegative", str(len(neg)))
+        m.add(f"{p}BetaFieldPattern", str(sum(not ci_excludes_zero(b[c][1]) for c in neg)))
+    nat = {l: w["delta"] for l in MAIN_ARMS if (w := _native_at(R.kind(l, dec), 32))}
+    if len(nat) == len(MAIN_ARMS):
+        m.comment("c - a of the tokens committed with 32-63 positions masked: range per group of arms")
+        for name, labels, _ in groups:
+            m.add(f"{p}Native{name}Min", f"{min(nat[l] for l in labels):.3f}")
+            m.add(f"{p}Native{name}Max", f"{max(nat[l] for l in labels):.3f}")
+    t8 = {(l, k, c): _t8_row(R.t8.get(l), k, e, c) for l in MAIN_ARMS for k in PRIMARY_MASKS for c, e, _ in T8_CONTROLS}
+    if all(d for _, _, d in t8.values()):
+        m.comment("largest change a control makes to E1: decoder states, all arms; uniform states, base and "
+                  "110M; and decoder cells whose E1 keeps its sign with an interval off 0")
+        m.add(f"{p}ControlDecMax", up(max(abs(d["value"]) for (_, k, _), (_, _, d) in t8.items() if k == dec), 3))
+        m.add(f"{p}ControlUniBaseMax", up(max(abs(d["value"]) for (l, k, _), (_, _, d) in t8.items()
+                                              if k != dec and l not in INSTRUCT), 3))
+        kept = [ci_excludes_zero(w) and w["value"] * wo["value"] > 0 for (_, k, _), (wo, w, _) in t8.items() if k == dec]
+        m.add(f"{p}ControlDecKept", str(sum(kept)))
+        m.add(f"{p}ControlDecCells", str(len(kept)))
+
+
 def own_share_macros(m: Macros, which: str, share: dict, curse: dict) -> None:
     """Own / E1 in k = 4 decoder states, percent, and the range of the curse there: per arm, over the
     instruct arms, and over the other three.  ``which`` is "" or "Tail" (the knots of deviation 24)."""
@@ -976,6 +1033,7 @@ def summary_macros(R: Results, m: Macros) -> None:
     shared_error_macros(R, m)
     native_macros(R, m)
     split_range_macros(R, m)
+    text_range_macros(R, m)
     independent_macros(R, m)
     if not R.summary:
         m.comment("no results/c1/summary/c1_summary.json yet: no Holm macros")
