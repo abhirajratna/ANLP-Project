@@ -355,3 +355,19 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       intervals of the whole curse lie above 0 with both. No contrast of the whole curse moves by
       more than 0.005. In simulation the added knots remove the bias (-0.0067 to +0.0002,
       `artifacts/t0/e2_coverage_tail_v1.json`), but they were chosen on that simulator.
+
+25. **C1: the whole winner's curse in the 2x2 (new, exploratory).** Written after the result of
+    deviation 21 (`artifacts/c1/c1_factorial_llada_fp16_v1.json`) was read. In k=4 decoder states
+    of LLaDA-8B-Instruct on FineWeb-Edu, Own (+0.092) exceeds E1 (+0.040), so the whole
+    curse is about -0.052; with the few-shot prompt on GSM8K it is about +0.007. The paper reports a positive
+    curse for the four instruct arms, all of them on tasks with a chat prompt. Its scope therefore
+    depends on these cells, and deviation 21 gave no interval for the sum of the two parts.
+    - **Change.** `scripts/c1_factorial.py` also returns the whole curse (field term plus residual
+      selection, from the same two-stage draws), and runs a second time with the tail knots of
+      deviation 24 (`--own-form spline_tail`, Own and whole curse only). The rest is unchanged; the
+      9-knot run must reproduce every number of the first.
+    - **Reported.** Own and whole curse of every cell and effect, both masks, both sets of knots,
+      whatever they show. Intervals only, no claims.
+    - **Decision rule.** The paper calls the curse positive (negative) in a cell only if both
+      intervals lie above (below) 0. Whatever the outcome, it does not call the curse a property of
+      instruct models if any instruct cell fails to show it.

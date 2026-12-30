@@ -68,8 +68,13 @@ EFFECTS = {
 }
 
 
-def cell(df, codes, counts, fit_docs, report_docs, cal_boot: int, seed: int = 0) -> tuple[dict, dict]:
-    """``{quantity: (value, draws)}`` of one cell and one mask arm, and what contributed to it."""
+def cell(df, codes, counts, fit_docs, report_docs, cal_boot: int, seed: int = 0,
+         own_form: str = "spline") -> tuple[dict, dict]:
+    """``{quantity: (value, draws)}`` of one cell and one mask arm, and what contributed to it.
+
+    With tail knots (deviation 25) the two calibrators do not share a form, so only their sum, the
+    whole curse, is returned: never the field term or the residual alone.
+    """
     pos, pools = position_and_pool_frames(df, pool_sizes=POOL_SIZES, n_pools_per_size=N_POOLS,
                                           seed=seed, retain=RETAIN, min_state_size=HI)
     report = np.isin(pos.doc_id, report_docs)
@@ -94,12 +99,13 @@ def cell(df, codes, counts, fit_docs, report_docs, cal_boot: int, seed: int = 0)
                               "E1": bands[-1][0]})
     out["E1_matched"] = (float(np.mean([v for v, _ in bands])), np.mean([x for _, x in bands], axis=0))
     pi_own, pi_ctx, _, models = fit_on_half(pos, fit_docs, n_knots=DEFAULT_KNOTS, min_state_size=HI,
-                                            return_models=True, own_form="spline")
+                                            return_models=True, own_form=own_form)
     dec = decompose(pools, pos, pi_own, pi_ctx, codes, counts[:cal_boot], pos_mask=report, **ex)
     ts = two_stage(dec, pools, pos, *models, codes, counts[:cal_boot], fit_docs, report,
                    fit_min_state_size=HI, **ex)
-    for name in ("delta_own", "field", "residual"):
-        out[name] = getattr(ts, name).contrast(HI, LO)
+    parts = {name: getattr(ts, name).contrast(HI, LO) for name in ("delta_own", "field", "residual")}
+    out["curse"] = tuple(x + y for x, y in zip(parts["field"], parts["residual"]))
+    out.update({"delta_own": parts["delta_own"]} if own_form == "spline_tail" else parts)
     return out, info
 
 
@@ -118,7 +124,8 @@ def effects(cells: dict) -> dict:
     return out
 
 
-def analyse(frames: dict, texts: dict, halves: dict, n_boot: int, cal_boot: int, seed: int = 0) -> dict:
+def analyse(frames: dict, texts: dict, halves: dict, n_boot: int, cal_boot: int, seed: int = 0,
+            own_form: str = "spline") -> dict:
     """``frames[cell]`` is a trace table; ``texts[cell]`` its text; ``halves[text][doc]`` 0 fit, 1 report."""
     for a, b in SAME_INPUT:
         if a in frames and b in frames:
@@ -138,7 +145,7 @@ def analyse(frames: dict, texts: dict, halves: dict, n_boot: int, cal_boot: int,
         for name, df in frames.items():
             codes, counts, fit, rep = common[texts[name]]
             d = df[(df["arm"] == mask) & df["doc_id"].isin(codes)].reset_index(drop=True)
-            cells[name], infos[name] = cell(d, codes, counts, fit, rep, cal_boot, seed)
+            cells[name], infos[name] = cell(d, codes, counts, fit, rep, cal_boot, seed, own_form)
             print(f"[factorial] {mask} {name}: E1 = {cells[name]['E1'][0]:+.4f}", flush=True)
         out["by_mask_kind"][mask] = {"cells": {c: {q: summary(*v) for q, v in r.items()}
                                                for c, r in cells.items()},
@@ -187,6 +194,9 @@ def main(argv=None) -> int:
     ap.add_argument("--n-boot", type=int, default=10_000)
     ap.add_argument("--cal-boot", type=int, default=1000)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--own-form", choices=("spline", "spline_tail"), default="spline",
+                    help="spline_tail: knots added in the upper tail of pi(l), for Own and the whole "
+                         "winner's curse only (deviation 25)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
     if Path(a.out).exists():
@@ -195,9 +205,9 @@ def main(argv=None) -> int:
     halves = {t: {int(k): int(v) for k, v in json.loads((ROOT / m).read_text()).items()}
               for t, m in MANIFESTS.items()}
     res = analyse({c: load(p, c) for c, p in paths.items()}, {c: t for c, (_, t) in CELLS.items()},
-                  halves, a.n_boot, a.cal_boot, a.seed)
+                  halves, a.n_boot, a.cal_boot, a.seed, a.own_form)
     res.update(config={"n_docs": N_DOCS, "n_boot": a.n_boot, "cal_boot": a.cal_boot, "seed": a.seed,
-                       "contrast": f"({HI}) - ({LO})", "own_form": "spline", "calibrator_population": "eval",
+                       "contrast": f"({HI}) - ({LO})", "own_form": a.own_form, "calibrator_population": "eval",
                        "mask_rate_bands": BANDS, "sign": "conf - agree (positive = overconfident)", "effects": EFFECTS,
                        "cells": {c: {"run": r, "text": t} for c, (r, t) in CELLS.items()}},
                inputs={c: {"dataset": p.name, "sha256": sha256_file(p)} for c, p in paths.items()},

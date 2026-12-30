@@ -152,3 +152,16 @@ def test_cells_are_the_runs_they_say():
     for bad in ({"variant": "instruct"}, {"task_format": None}, {"dataset": "fineweb"}, {"precision": "4bit"}):
         with pytest.raises(SystemExit):
             F.check_meta("base_gsm8k", {**ok, **bad})
+
+
+def test_the_whole_curse_is_what_own_leaves_of_e1(frame):
+    u = frame[frame["arm"] == "uniform"].reset_index(drop=True)
+    codes, counts = np.arange(30), F.doc_boot_counts(30, 60, seed=0, label="t")
+    main = F.cell(u, codes, counts, codes[::2], codes[1::2], 60)[0]
+    tail = F.cell(u, codes, counts, codes[::2], codes[1::2], 60, own_form="spline_tail")[0]
+    for c in (main, tail):
+        assert c["curse"][0] == pytest.approx(c["E1"][0] - c["delta_own"][0])
+        np.testing.assert_allclose(c["curse"][1], c["E1"][1][:60] - c["delta_own"][1])
+    assert main["E1"][0] == tail["E1"][0] and main["delta_own"][0] != tail["delta_own"][0]
+    # two calibrators of different forms: no field term, no residual
+    assert not {"field", "residual"} & set(tail) and {"field", "residual"} <= set(main)
