@@ -23,6 +23,9 @@ def main(path: str) -> int:
     import pandas as pd
 
     src = Path(path)
+    dest = src.with_name(src.stem + "-paired.json")
+    if dest.exists():
+        raise SystemExit(f"{dest} already exists; artefacts are append-only")
     run = json.loads(src.read_text())
     rows_path = src.with_suffix(".probe.parquet")
     rows = pd.read_parquet(rows_path)
@@ -42,7 +45,6 @@ def main(path: str) -> int:
         for k in ("spearman_D_par_minus_disagreement", "pearson_D_par_minus_disagreement"):
             print(f"{tag} {k}: {keep[k]['diff']:.3f} {[round(x, 3) for x in keep[k]['ci95']]}")
     out["provenance"] = provenance()
-    dest = src.with_name(src.stem + "-paired.json")
     dest.write_text(json.dumps(out, indent=1))
     print(f"-> {dest}")
     return 0
