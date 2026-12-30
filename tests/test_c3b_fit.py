@@ -163,6 +163,74 @@ def test_a_state_with_no_disagreement_contributes_no_pair():
     assert got["macro"] == pytest.approx(1.0)
 
 
+# ------------------------------------------------- what beta actually buys
+
+
+def test_budget_realisation_replays_the_policy_and_counts_the_errors():
+    """A perfectly calibrated pi_hat must predict the errors it makes.
+
+    Every position carries pi_hat = 0.9, so each commit is priced at 0.1; beta = 0.25
+    buys two per state.  One of the two committed positions in each state disagrees, so
+    the realised count is 1.0 against a predicted 0.2 -- a ratio of 5, which is what an
+    over-confident calibrator looks like in this check.
+    """
+    mod = _module()
+    state = np.array([0, 0, 0, 1, 1, 1])
+    agree = np.array([1, 0, 1, 1, 0, 1])
+    rows = _Rows(state, agree)
+    got = mod.budget_realisation(np.full(6, 0.9), rows, [0.25])[0]
+    assert got["mean_commit"] == pytest.approx(2.0)
+    assert got["predicted_errors_per_step"] == pytest.approx(0.2)
+    assert got["realised_errors_per_step"] == pytest.approx(1.0)
+    assert got["ratio"] == pytest.approx(5.0)
+
+
+def test_budget_realisation_is_honest_when_the_calibrator_is():
+    """pi_hat equal to the truth: predicted and realised must agree up to sampling."""
+    mod = _module()
+    rng = np.random.default_rng(7)
+    n_states, per = 400, 8
+    state = np.repeat(np.arange(n_states), per)
+    p = rng.uniform(0.75, 0.999, n_states * per)
+    agree = (rng.uniform(size=p.size) < p).astype(float)
+    got = mod.budget_realisation(p, _Rows(state, agree), [0.3])[0]
+    assert got["ratio"] == pytest.approx(1.0, abs=0.25)
+
+
+def test_a_bigger_budget_commits_more_and_predicts_more():
+    mod = _module()
+    rng = np.random.default_rng(8)
+    state = np.repeat(np.arange(200), 6)
+    p = rng.uniform(0.8, 0.99, state.size)
+    agree = (rng.uniform(size=p.size) < p).astype(float)
+    got = mod.budget_realisation(p, _Rows(state, agree), [0.05, 0.2, 0.6])
+    assert [g["mean_commit"] for g in got] == sorted(g["mean_commit"] for g in got)
+    assert [g["predicted_errors_per_step"] for g in got] == sorted(
+        g["predicted_errors_per_step"] for g in got)
+
+
+def test_the_diagnostic_uses_the_policy_rule_itself():
+    """If these drifted apart the check would validate a rule the decoder does not use."""
+    from c3.decode.policies import C3b, StepContext, budget_prefix
+
+    p = np.array([0.95, 0.6, 0.99, 0.9])
+    order, n, spent = budget_prefix(p, 0.2)
+    got_order, got_n = C3b(beta=0.2, calibrator=_FixedP(p)).select(
+        {"ell": np.zeros(4)}, StepContext(step=0, positions=np.arange(4)))
+    assert list(got_order) == list(order) and got_n == n
+    assert spent == pytest.approx(float(np.cumsum(1 - p[order])[n - 1]))
+
+
+class _FixedP:
+    def __init__(self, p):
+        self.p = np.asarray(p, dtype=np.float64)
+        self.used = []
+        self.feature_ranges = None
+
+    def predict_arrays(self, ell, feats):
+        return self.p
+
+
 def test_ties_score_a_half():
     """Two positions a policy cannot tell apart are a coin flip, not a win."""
     got = _module().within_state_auc(np.ones(4), _Rows([0, 0, 0, 0], [1, 1, 0, 0]))

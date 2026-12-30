@@ -161,6 +161,43 @@ def within_state_auc(score: np.ndarray, rows: FitRows) -> dict:
             "n_states": len(per_state), "n_pairs": int(pairs_total)}
 
 
+def budget_realisation(p: np.ndarray, rows: FitRows, betas) -> list:
+    """Replay C3b's rule on every fit state: does the budget it spends match the errors?
+
+    The AUC says whether the order is right and ECE whether pi_hat is calibrated over
+    all eligible positions.  Neither is what beta promises.  ``sum (1 - pi_hat)`` over
+    the *committed prefix* is a prediction of how many of those commits are wrong, and
+    it is only a risk control if the realised count matches it.
+
+    That is also where this fit is most fragile.  ``Spline.fit`` puts its last knot at
+    the 95th percentile of ell and is linear in log-odds above it, and the committed
+    prefix is drawn from exactly that tail -- so a tail misfit lands squarely in the
+    budget while barely moving a pooled ECE.  ``realised / predicted`` above 1 means
+    the budget is spending risk it has not accounted for.
+    """
+    from c3.decode.policies import budget_prefix
+
+    agree = rows.pos.agree
+    order = np.argsort(rows.pos.state_id, kind="stable")
+    s, y, q = rows.pos.state_id[order], agree[order], np.asarray(p)[order]
+    groups = np.split(np.arange(s.size), np.flatnonzero(np.diff(s)) + 1)
+    out = []
+    for beta in betas:
+        predicted = realised = committed = 0.0
+        for sl in groups:
+            o, n, spent = budget_prefix(q[sl], beta)
+            predicted += spent
+            realised += float((1.0 - y[sl][o[:n]]).sum())
+            committed += n
+        n_states = len(groups)
+        out.append({"beta": float(beta),
+                    "predicted_errors_per_step": predicted / n_states,
+                    "realised_errors_per_step": realised / n_states,
+                    "ratio": float(realised / predicted) if predicted > 0 else float("nan"),
+                    "mean_commit": committed / n_states, "n_states": n_states})
+    return out
+
+
 def scores(p: np.ndarray, rows: FitRows, counts: np.ndarray, codes: np.ndarray) -> dict:
     """Document-first log-loss and Brier (pool weights), equal-mass ECE, and the AUC."""
     pos = rows.pos
@@ -187,7 +224,7 @@ def feature_summary(rows: FitRows, names) -> dict:
 
 
 def dev_check(rows: FitRows, position_features, field_features, knots: int,
-              n_boot: int, seed: int) -> dict:
+              n_boot: int, seed: int, betas) -> dict:
     """Fit on dev-fit, score on dev-eval: C3b against C3a and against raw sigma(ell).
 
     The same ``hash_halves(., 1)`` re-split every other development analysis uses.  It is
@@ -230,6 +267,9 @@ def dev_check(rows: FitRows, position_features, field_features, knots: int,
     # decides whether a per-position fit changes any commit.
     out["within_state_auc"] = {"ell": within_state_auc(te.pos.ell, te),
                                **{k: arms[k]["auc"] for k in arms}}
+    # What beta actually buys, which is neither of the above.
+    out["budget_realisation"] = budget_realisation(
+        c3b.predict_arrays(te.pos.ell, te.features(names)), te, betas)
     return out
 
 
@@ -246,6 +286,8 @@ def main() -> int:
     ap.add_argument("--knots", type=int, default=DEFAULT_KNOTS)
     ap.add_argument("--n-boot", type=int, default=2000, help="for the development check")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--betas", type=float, nargs="+", default=[0.05, 0.1, 0.25, 0.5, 1.0],
+                    help="step-risk budgets the development check replays")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
@@ -256,13 +298,19 @@ def main() -> int:
     print(f"[c3b] {len(rows):,} decoder-state positions from {n_docs} fit-half documents "
           f"({', '.join(a.arms)})", flush=True)
 
-    check = dev_check(rows, a.position_features, a.field_features, a.knots, a.n_boot, a.seed)
+    check = dev_check(rows, a.position_features, a.field_features, a.knots, a.n_boot,
+                      a.seed, a.betas)
     auc = check["within_state_auc"]
     print(f"[c3b] dev check: within-state AUC ell {auc['ell']['macro']:.4f} -> c3b "
           f"{auc['c3b']['macro']:.4f}"
           + (f" (c3a {auc['c3a']['macro']:.4f})" if "c3a" in auc else ""), flush=True)
     print(f"[c3b] dev check: log-loss {check['log_loss']['raw']:.4f} (raw) -> "
           f"{check['log_loss']['c3b']:.4f} (c3b)", flush=True)
+    for b in check["budget_realisation"]:
+        print(f"[c3b] beta={b['beta']:<5g} commits {b['mean_commit']:.2f}/step, "
+              f"predicted {b['predicted_errors_per_step']:.4f} vs realised "
+              f"{b['realised_errors_per_step']:.4f} errors/step (ratio {b['ratio']:.2f})",
+              flush=True)
 
     names = list(a.position_features) + list(a.field_features)
     cal = PositionLogistic(position_features=tuple(a.position_features),

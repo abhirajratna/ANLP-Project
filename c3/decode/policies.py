@@ -347,6 +347,25 @@ class C3a:
         return _stable_order(stats["ell"]), n
 
 
+def budget_prefix(p: np.ndarray, beta: float) -> tuple[np.ndarray, int, float]:
+    """C3b's rule: ``(order, n, spent)`` for the largest n with
+
+        sum_{j <= n} (1 - pi_hat_(j))  <=  beta,
+
+    at least one.  1 - pi_hat >= 0, so the running cost is non-decreasing and
+    ``searchsorted`` finds n directly.
+
+    Factored out because the fit-half diagnostic replays it to compare the budget a
+    step spends against the errors it actually makes.  If the two implementations
+    drifted apart, that check would be validating a rule the decoder does not use.
+    """
+    p = np.asarray(p, dtype=np.float64)
+    order = _stable_order(p)
+    spent = np.cumsum(1.0 - p[order])
+    n = max(1, int(np.searchsorted(spent, beta, side="right")))
+    return order, n, float(spent[n - 1])
+
+
 @dataclass
 class C3b:
     """Rank by pi_hat per position, and commit while the step's expected errors fit ``beta``.
@@ -443,15 +462,11 @@ class C3b:
 
     def select(self, stats, ctx):
         p, outside = self.calibrated(stats, ctx)
-        order = _stable_order(p)
-        # 1 - pi_hat >= 0, so the running cost is non-decreasing and searchsorted gives
-        # the largest n whose total still fits the budget.
-        spent = np.cumsum(1.0 - p[order])
-        n = max(1, int(np.searchsorted(spent, self.beta, side="right")))
+        order, n, spent = budget_prefix(p, self.beta)
         if self.log is not None:
             self.log.append({"step": int(ctx.step), "block": int(getattr(ctx, "block", 0)),
                              "n_eligible": int(p.size), "n_commit": n,
-                             "spent": float(spent[n - 1]), "budget": float(self.beta),
+                             "spent": spent, "budget": float(self.beta),
                              "outside": outside})
         return order, n
 
