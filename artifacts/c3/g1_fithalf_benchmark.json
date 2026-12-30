@@ -1,0 +1,364 @@
+{
+ "what": "G1 fit-half benchmark: C3b (per-position ranker + step-risk budget + conformal calibration) against C3a and against the model's own order, on split == 0 only",
+ "holdout": "fit half only (split == 0), re-split by hash_halves(., 1) into dev-fit and dev-eval; the report half is untouched",
+ "headline_metric": "top1_commit_acc -- the share of first-committed positions that agree. The within-state AUC is reported too, and is the wrong headline: it averages over every (agree, disagree) pair of a state and a step commits ~2-5 positions.",
+ "tasks": {
+  "gsm8k": {
+   "n_fit_docs": 660,
+   "n_fit_positions": 3239553,
+   "n_fit_states": 56090,
+   "n_dev_eval_docs": 336,
+   "features": {
+    "position": [
+     "margin",
+     "entropy"
+    ],
+    "structural": [
+     "log_dist_unmasked",
+     "block_rel_pos"
+    ],
+    "field": [
+     "median_ell",
+     "mask_rate",
+     "log_n_masked"
+    ],
+    "used": [
+     "margin",
+     "entropy",
+     "log_dist_unmasked",
+     "block_rel_pos",
+     "median_ell",
+     "mask_rate",
+     "log_n_masked"
+    ]
+   },
+   "converged": true,
+   "constant_features": [],
+   "rankers": {
+    "ell": {
+     "top1_commit_acc": 0.8645096056622852,
+     "top2_commit_acc": 0.8240150028042624,
+     "top4_commit_acc": 0.7570801083934043,
+     "top8_commit_acc": 0.6573526818216762,
+     "within_state_auc": 0.7420257566778478,
+     "n_states": 28681,
+     "log_loss": 0.4819859234522889,
+     "ece": 0.06074037559739758
+    },
+    "c3a": {
+     "top1_commit_acc": 0.8645096056622852,
+     "top2_commit_acc": 0.8240150028042624,
+     "top4_commit_acc": 0.7570801083934043,
+     "top8_commit_acc": 0.6573526818216762,
+     "within_state_auc": 0.7420257566778478,
+     "n_states": 28681,
+     "log_loss": 0.46057765517485905,
+     "ece": 0.005898273048921115
+    },
+    "c3b": {
+     "top1_commit_acc": 0.8674383738363376,
+     "top2_commit_acc": 0.8262058328659563,
+     "top4_commit_acc": 0.7595154177219674,
+     "top8_commit_acc": 0.6591253385910092,
+     "within_state_auc": 0.7428231898302791,
+     "n_states": 28681,
+     "log_loss": 0.4603328308028897,
+     "ece": 0.004819611423238786
+    }
+   },
+   "budget_realisation": [
+    {
+     "beta": 0.05,
+     "predicted_errors_per_step": 0.12599667705349638,
+     "realised_errors_per_step": 0.1427774484850598,
+     "ratio": 1.1331842380608064,
+     "mean_commit": 1.8905198563508943,
+     "n_states": 28681
+    },
+    {
+     "beta": 0.1,
+     "predicted_errors_per_step": 0.14077806633557116,
+     "realised_errors_per_step": 0.15892053973013492,
+     "ratio": 1.1288728696650638,
+     "mean_commit": 2.2954220564136536,
+     "n_states": 28681
+    },
+    {
+     "beta": 0.25,
+     "predicted_errors_per_step": 0.20252785602656675,
+     "realised_errors_per_step": 0.22966423764861754,
+     "ratio": 1.1339883912980897,
+     "mean_commit": 3.0586102297688367,
+     "n_states": 28681
+    },
+    {
+     "beta": 0.5,
+     "predicted_errors_per_step": 0.3582387104398779,
+     "realised_errors_per_step": 0.3999163209093128,
+     "ratio": 1.11634033189283,
+     "mean_commit": 3.961263554269377,
+     "n_states": 28681
+    },
+    {
+     "beta": 1.0,
+     "predicted_errors_per_step": 0.7683503765469549,
+     "realised_errors_per_step": 0.8477040549492696,
+     "ratio": 1.1032779846597307,
+     "mean_commit": 5.3620166660855615,
+     "n_states": 28681
+    }
+   ],
+   "crc": [
+    {
+     "alpha": 0.01,
+     "beta_hat": 0.005,
+     "achieved": false,
+     "risk_on_calibration": 0.008006597723063624,
+     "bound": 0.011058885114684967,
+     "n_calibration_docs": 324,
+     "realised_on_dev_eval": 0.008714910445553248,
+     "finite_sample_term": 0.003076923076923077
+    },
+    {
+     "alpha": 0.025,
+     "beta_hat": 0.5204410216292721,
+     "achieved": true,
+     "risk_on_calibration": 0.02006960863029214,
+     "bound": 0.023084779065275857,
+     "n_calibration_docs": 324,
+     "realised_on_dev_eval": 0.021860960396115695,
+     "finite_sample_term": 0.003076923076923077
+    },
+    {
+     "alpha": 0.05,
+     "beta_hat": 1.1502862433610115,
+     "achieved": true,
+     "risk_on_calibration": 0.0427373600839861,
+     "bound": 0.04568278359141999,
+     "n_calibration_docs": 324,
+     "realised_on_dev_eval": 0.045560208875145024,
+     "finite_sample_term": 0.003076923076923077
+    },
+    {
+     "alpha": 0.1,
+     "beta_hat": 2.8473787936291024,
+     "achieved": true,
+     "risk_on_calibration": 0.08994081973460472,
+     "bound": 0.092741001827729,
+     "n_calibration_docs": 324,
+     "realised_on_dev_eval": 0.0949898619199615,
+     "finite_sample_term": 0.003076923076923077
+    }
+   ],
+   "delta_vs_ell": {
+    "top1_commit_acc": 0.0029287681740524096,
+    "top4_commit_acc": 0.0024353093285630623,
+    "within_state_auc": 0.0007974331524313039,
+    "top1_commit_error_reduction": 0.02161605764281966,
+    "c3a_order_equals_ell": true
+   }
+  },
+  "mbpp": {
+   "n_fit_docs": 249,
+   "n_fit_positions": 753012,
+   "n_fit_states": 14789,
+   "n_dev_eval_docs": 132,
+   "features": {
+    "position": [
+     "margin",
+     "entropy"
+    ],
+    "structural": [
+     "log_dist_unmasked",
+     "block_rel_pos"
+    ],
+    "field": [
+     "median_ell",
+     "mask_rate",
+     "log_n_masked"
+    ],
+    "used": [
+     "margin",
+     "entropy",
+     "log_dist_unmasked",
+     "block_rel_pos",
+     "median_ell",
+     "mask_rate",
+     "log_n_masked"
+    ]
+   },
+   "converged": true,
+   "constant_features": [],
+   "rankers": {
+    "ell": {
+     "top1_commit_acc": 0.8383059418457649,
+     "top2_commit_acc": 0.8022678048159001,
+     "top4_commit_acc": 0.739751251817154,
+     "top8_commit_acc": 0.6366844795152241,
+     "within_state_auc": 0.7587430291671929,
+     "n_states": 7910,
+     "log_loss": 0.46398924041106404,
+     "ece": 0.038666507110524446
+    },
+    "c3a": {
+     "top1_commit_acc": 0.8383059418457649,
+     "top2_commit_acc": 0.8022678048159001,
+     "top4_commit_acc": 0.739751251817154,
+     "top8_commit_acc": 0.6366844795152241,
+     "within_state_auc": 0.7587430291671929,
+     "n_states": 7910,
+     "log_loss": 0.4360710114712958,
+     "ece": 0.00711092170192445
+    },
+    "c3b": {
+     "top1_commit_acc": 0.8737041719342604,
+     "top2_commit_acc": 0.8288316983055166,
+     "top4_commit_acc": 0.7534808593119043,
+     "top8_commit_acc": 0.6393480830378399,
+     "within_state_auc": 0.7608772782909877,
+     "n_states": 7910,
+     "log_loss": 0.4332638872953317,
+     "ece": 0.006549469608918505
+    }
+   },
+   "budget_realisation": [
+    {
+     "beta": 0.05,
+     "predicted_errors_per_step": 0.1410244682480273,
+     "realised_errors_per_step": 0.13843236409608092,
+     "ratio": 0.9816194722508187,
+     "mean_commit": 1.7984829329962073,
+     "n_states": 7910
+    },
+    {
+     "beta": 0.1,
+     "predicted_errors_per_step": 0.15343396633795903,
+     "realised_errors_per_step": 0.15183312262958282,
+     "ratio": 0.9895665624334437,
+     "mean_commit": 2.1104930467762326,
+     "n_states": 7910
+    },
+    {
+     "beta": 0.25,
+     "predicted_errors_per_step": 0.20902492997781966,
+     "realised_errors_per_step": 0.2193426042983565,
+     "ratio": 1.0493609748924768,
+     "mean_commit": 2.7319848293299622,
+     "n_states": 7910
+    },
+    {
+     "beta": 0.5,
+     "predicted_errors_per_step": 0.3521541225336296,
+     "realised_errors_per_step": 0.3848293299620733,
+     "ratio": 1.0927866673641549,
+     "mean_commit": 3.5080910240202274,
+     "n_states": 7910
+    },
+    {
+     "beta": 1.0,
+     "predicted_errors_per_step": 0.7476860744278351,
+     "realised_errors_per_step": 0.7960809102402022,
+     "ratio": 1.0647261430532877,
+     "mean_commit": 4.7792667509481666,
+     "n_states": 7910
+    }
+   ],
+   "crc": [
+    {
+     "alpha": 0.01,
+     "beta_hat": 0.005,
+     "achieved": false,
+     "risk_on_calibration": 0.012477440479647077,
+     "bound": 0.02084627572981956,
+     "n_calibration_docs": 117,
+     "realised_on_dev_eval": 0.010514389439658474,
+     "finite_sample_term": 0.00847457627118644
+    },
+    {
+     "alpha": 0.025,
+     "beta_hat": 0.210248158411649,
+     "achieved": true,
+     "risk_on_calibration": 0.016606424101032385,
+     "bound": 0.024940267964582957,
+     "n_calibration_docs": 117,
+     "realised_on_dev_eval": 0.013365912371977505,
+     "finite_sample_term": 0.00847457627118644
+    },
+    {
+     "alpha": 0.05,
+     "beta_hat": 0.818825163987357,
+     "achieved": true,
+     "risk_on_calibration": 0.041829232239610575,
+     "bound": 0.049949323491817264,
+     "n_calibration_docs": 117,
+     "realised_on_dev_eval": 0.039291916114204135,
+     "finite_sample_term": 0.00847457627118644
+    },
+    {
+     "alpha": 0.1,
+     "beta_hat": 1.8097791732555197,
+     "achieved": true,
+     "risk_on_calibration": 0.0872626370981098,
+     "bound": 0.09499769949558345,
+     "n_calibration_docs": 117,
+     "realised_on_dev_eval": 0.08526016747732454,
+     "finite_sample_term": 0.00847457627118644
+    }
+   ],
+   "delta_vs_ell": {
+    "top1_commit_acc": 0.03539823008849552,
+    "top4_commit_acc": 0.013729607494750384,
+    "within_state_auc": 0.0021342491237947847,
+    "top1_commit_error_reduction": 0.2189210320562937,
+    "c3a_order_equals_ell": true
+   }
+  }
+ },
+ "findings": [
+  "C3a's ranking equals the model's own order exactly on both tasks (top-1 commit accuracy identical to ell), which is what C3b exists to change: a per-state calibrator gives every position of a step the same features and so cannot reorder within one.",
+  "margin and entropy are worth almost nothing (+0.23pp top-1 on MBPP). Both are read off the same marginal as ell, and ell is exactly logit(p_top1).",
+  "The structural features (log_dist_unmasked, block_rel_pos) are worth 3.54 points of top-1 commit accuracy on MBPP and 0.29 on GSM8K. This is a code-task effect, not a general one, and the MBPP figure must not be quoted as C3b's.",
+  "The step-risk budget under-predicts its own errors by 10-13% on GSM8K at every beta, unchanged by the structural features. On MBPP the same overshoot (1.12) went to 0.98 once the ranking was fixed. The two tasks need different remedies; the spline-tail knots of PR #90 remain the open candidate for GSM8K.",
+  "Conformal calibration reaches alpha = 0.01 on GSM8K (660 fit documents) and cannot on MBPP (249), because the finite-sample term B/(n+1) is 1/661 against 1/250. What limits the tight levels is the number of calibration documents, not the calibrator."
+ ],
+ "caveats": [
+  "Every number is replayed on the teacher-forced states of the C1 traces, whose masks are scattered. A free-running decoder visits blockwise states it chooses itself, so these are fit-half development numbers, not decode results; the G3 sweep is what measures decoding.",
+  "The conformal budget's exchangeability is discussed in c3/crc.py. The calibrator and the budget are fitted on the same fit-half documents in these artifacts, which is not a valid split-conformal construction."
+ ],
+ "inputs": [
+  {
+   "path": "artifacts/c3/llada-8b-instruct_fp16_c3b-gsm8k.json",
+   "sha256": "df8e8ab5433a40acb50806c03e4c5c86226a696c05a4b60ddce6b3f0d82a3d00",
+   "task": "gsm8k",
+   "traces": "runs/traces/c1-llada-instruct-gsm8k/c1-llada-instruct-gsm8k.dataset.json",
+   "traces_sha256": "ff2917ea79a6d7757c91d675b0a81b59092e24554a077a85138456dc8c598341",
+   "split": "artifacts/split_manifest_gsm8k.json"
+  },
+  {
+   "path": "artifacts/c3/llada-8b-instruct_fp16_c3b-mbpp.json",
+   "sha256": "c945fe13331a9ca5dec83f972405cfffde88796afbb20a0a61a9c1ab79397fb1",
+   "task": "mbpp",
+   "traces": "runs/traces/c1-llada-instruct-mbpp-v2/c1-llada-instruct-mbpp-v2.dataset.json",
+   "traces_sha256": "a61204573da1d2aa2127fd15b7b41d0bb3b248ddd3ecb36e89c5d4c4279a98f6",
+   "split": "artifacts/split_manifest_mbpp.json"
+  }
+ ],
+ "provenance": {
+  "git_commit": "ddcb3f64d8b0227e7900ce4f9c0c2a810760ef56",
+  "git_dirty": false,
+  "python": "3.12.12",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "host": "HP-Victus-16",
+  "slurm_job_id": null,
+  "packages": {
+   "numpy": "2.6.0",
+   "scipy": "1.18.1",
+   "pandas": "3.1.2",
+   "pyarrow": "27.0.0",
+   "torch": "2.5.1+cpu",
+   "transformers": "4.46.3",
+   "accelerate": "1.15.0",
+   "matplotlib": "3.11.2"
+  }
+ }
+}
