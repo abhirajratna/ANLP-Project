@@ -92,8 +92,8 @@ The signs differ, so we do not pool: E1 is positive and claimed in every $k{=}4$
 cell and in uniform states of Dream-7B-Instruct on both tasks. It is negative and claimed
 in uniform states of both base models and of LLaDA-8B-Instruct on GSM8K, where the gap
 shrinks with the field. Uniform states of LLaDA-8B-Instruct on
-MBPP and of the 110M model are declared, not claimed
-(both $p_{\mathrm{Holm}}=\Cres{COneHolmPEOneLladaInstructMbppUni}$).
+MBPP and the 110M model are declared, not claimed
+($p_{\mathrm{Holm}}=\Cres{COneHolmPEOneLladaInstructMbppUni}$).
 % Regen check: COneHolmPEOneMdlmUni must equal COneHolmPEOneLladaInstructMbppUni (Holm step-down
 % ties them on v1 and the v1.1 dry run); if they differ, name both.
 % Hand-typed from c1_main.tex / c1_shared.tex (regen 9b4edab): 12, 0.005, 0.013,
@@ -123,9 +123,9 @@ out and which makes it read low in simulation (\S\ref{sec:validation}). In $k{=}
 \CresCI{COneCurseDreamInstructMbppDecTopkConfKFour} on MBPP (exploratory), and \Cres{COneCurseTailInstructMin} to \Cres{COneCurseTailInstructMax} with more knots
 in the upper tail (Table~\ref{tab:c1-curse}).
 Own miscalibration is the rest: \Cres{COneOwnShareInstructMin}\% to \Cres{COneOwnShareInstructMax}\% of E1.
-In these states of the base and 110M models it is \Cres{COneOwnShareBaseMin}\% or more of the growth
+For the base and 110M models, in the same states, it is \Cres{COneOwnShareBaseMin}\% or more
 (\Cres{COneOwnShareTailBaseMin}\% with the added knots), and the curse lies between $\Cres{COneCurseBaseMin}$ and
-$\Cres{COneCurseBaseMax}$. They may still have one: in simulation this estimate misses a true curse of
+$\Cres{COneCurseBaseMax}$. A curse may remain: in simulation we miss a true curse of
 \ETwoSimTruthContext{} by $\ETwoSimBiasCurseContext$.
 
 This is not a property of instruct models: in the $2{\times}2$, LLaDA-8B-Instruct's curse is
@@ -134,7 +134,7 @@ This is not a property of instruct models: in the $2{\times}2$, LLaDA-8B-Instruc
 
 E2, the part the features explain, meets the claim rule in \Cres{COneConfirmedETwo} of
 \Cres{COneHolmETwoFamily} cells (the pre-registered estimator declared it in \Cres{COneETwoFrozenDeclared}).
-In the base and 110M models $|\mathrm{E2}|$ is at most \Cres{COneETwoBaseAbsMax}, and in decoder states of both
+For base and 110M models $|\mathrm{E2}|$ is at most \Cres{COneETwoBaseAbsMax}, and in decoder states of both
 base models its interval holds 0. In \Cres{COneETwoInstructClaimed} of the
 eight instruct cells E2 is claimed and positive, \Cres{COneETwoInstructMin} to
 \Cres{COneETwoInstructMax}: at equal confidence, winners of large fields come from contexts where
@@ -144,7 +144,7 @@ selection (\CresCI{COneThirdLladaInstructMbppDecTopkConfKFour}).
 
 The interval of residual selection lies above 0 in \Cres{COneThirdInstructAbove} of the eight instruct cells,
 all but decoder states on GSM8K, and in \Cres{COneThirdOverETwo} of them it exceeds $|\mathrm{E2}|$. Winners
-there are right less often than $\hat\pi(\ell,s)$ predicts: our state features miss something, or
+there are right less often than $\hat\pi(\ell,s)$ predicts: our features miss something, or
 $\hat\pi(\ell,s)$ is misfit (Table~\ref{tab:c1-shared}).
 
 % ------------------------------------------------------------------- beta_z
@@ -162,7 +162,7 @@ Holm, run within each arm and kind of state, rejects \Cres{COneHolmGammaReject} 
 \Cres{COneHolmGammaRows} of the 14 rows (Table~\ref{tab:c1-gamma}), all
 positive and all in the instruct models and Dream-7B-Base decoder states: within a state, at
 equal confidence, lower-ranked pool members are right more often than the winner, which
-Proposition~\ref{prop:select} excludes: a sign of shared errors, or of a calibration slope that varies by state.
+Proposition~\ref{prop:select} excludes: errors are shared, or the calibration slope varies by state.
 
 % ------------------------------------------------------------------- E3, native gap
 \subsection{Decoder states}

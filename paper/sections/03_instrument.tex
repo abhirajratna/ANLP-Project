@@ -137,7 +137,7 @@ states (14 tests each), and $\gamma_2,\gamma_3,\gamma_4$ within each arm and kin
 \paragraph{Known truth.}
 We ran the pipeline on simulated traces in four worlds (Table~\ref{tab:t0}): calibrated everywhere;
 miscalibrated alike in every context; miscalibrated by context (the winner's curse of
-Proposition~\ref{prop:split}); and scores that shift together in some states (violating
+Proposition~\ref{prop:split}); and scores shifted together in a state (violating
 Proposition~\ref{prop:select}). The E1 contrast was zero only in the first, and $\beta_z$ without
 fixed effects strongly negative only in the third. Three findings shape \S\ref{sec:c1}. First, over \ETwoSimRuns{} simulated data sets of \ETwoSimDocs{}
 documents, E2 is unbiased where the truth is zero (its interval covers 0 in
@@ -149,8 +149,8 @@ most winners of large pools lie. Three more knots up there cut the bias to
 $\ETwoSimBiasCurseTailContext$ (\ETwoSimCoverageCurseTailContext{}\%); we use them as a check (Appendix~\ref{sec:c1-app-robust}). The pre-registered estimator of E2 covered the truth in
 \ETwoSimCoverageFrozenCalibrated{}\%, \ETwoSimCoverageFrozenUniform{}\% and
 \ETwoSimCoverageFrozenContext{}\%. Second, fixed effects do not fully clean $\beta_z$ in the third
-world. Third, shared errors give a \emph{negative} field
-term with a \emph{positive} $\beta_z$ without fixed effects. Too few knots let curvature load onto $z_{r,m}$.
+world. Third, shared shifts give a \emph{negative} field
+term with a \emph{positive} $\beta_z$ without fixed effects.
 
 % \subsection{Inference}
 % \label{sec:inference}

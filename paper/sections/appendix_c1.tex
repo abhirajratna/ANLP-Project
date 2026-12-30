@@ -18,7 +18,7 @@ Averages are taken within a document, every state weighing the same, then across
 documents without pools drop out. A state's \VivaNPools{} winners at each
 $m$ weigh equally, and its positions $1/|M_s|$ at $m=1$. Calibrators weight positions by
 $1/(|M_s|\times\text{states of that kind in their document})$; decoder states are fitted per $k$.
-Knots sit at evenly spaced quantiles of fit-half $\ell$, 5\% to 95\%. In
+Knots sit at evenly spaced quantiles of fit-half $\ell$, 5\% to 95\%; in simulation too few of them let curvature load onto $z_{r,m}$. In
 Eqs.~\ref{eq:eqtwo}--\ref{eq:eqthree}, $m=1$ rows are the drawn singletons and $\alpha_s$ has a
 ridge of $10^{-3}$ on the unweighted log-likelihood.
 
@@ -214,6 +214,7 @@ this. The crossing covers one model family and carries no claims.
   \Cfit{\input{../artifacts/t0/table.tex}}
   \caption{The four simulated worlds of \S\ref{sec:validation}, one data set of 200 documents each, with the pre-registered
     estimators. Second lines: the pattern we expected before running, and the one observed; $^\dagger$they differ.
+    Errors shared across positions: in some states the scores of a subset of positions shift up together, their correctness unchanged.
     The field term of the first two worlds, truly 0, reads high: that is the bias \S\ref{sec:estimands} corrects.}
   \label{tab:t0}
 \end{table*}
