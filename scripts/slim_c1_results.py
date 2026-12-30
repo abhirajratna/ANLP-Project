@@ -80,7 +80,7 @@ def local(root: Path, out: Path) -> list[dict]:
     for f in sorted(root.rglob("results.json")):
         rel = f.relative_to(root)
         slim(f, out / rel)
-        rows.append({"file": str(rel), "source": str(rel), "source_sha256": sha256_file(f),
+        rows.append({"file": rel.as_posix(), "source": rel.as_posix(), "source_sha256": sha256_file(f),
                      "sha256": sha256_file(out / rel)})
     return rows
 
@@ -93,6 +93,8 @@ def main(argv=None) -> int:
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
     out = Path(a.out)
+    if (out / "slim_manifest.json").exists():
+        raise SystemExit(f"{out} already holds slimmed results; name another directory")
     rows = local(Path(a.local), out) if a.local else published(Path(a.sources), out, a.scratch)
     if not rows:
         raise SystemExit("no result files found")

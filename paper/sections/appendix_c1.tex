@@ -180,6 +180,16 @@ this. The crossing covers one model family and carries no claims.
 
 \begin{table*}[t]
   \centering
+  \IfFileExists{tables/c1/c1_mask_rate.tex}{\Cfit{\input{tables/c1/c1_mask_rate.tex}}}{\Cpending{C1 mask-rate table}}
+  \caption{E1 over all states and within bands of the mask rate, the share of the passage or answer still masked, on the report half.
+    In decoder states of the instruct models the fit half agrees: \Cres{COneRateInstructTopFitMin} to \Cres{COneRateInstructTopFitMax}
+    above 0.9 and $\Cres{COneRateInstructBelowFitMin}$ to \Cres{COneRateInstructBelowFitMax} below. The edge at 0.9 was added after a first
+    look at the instruct arms. TS: time-split documents. Exploratory.}
+  \label{tab:c1-mask-rate}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
   \IfFileExists{tables/c1/c1_factorial.tex}{\Cfit{\input{tables/c1/c1_factorial.tex}}}{\Cpending{C1 crossed table}}
   \caption{LLaDA-8B, checkpoint and text crossed: the contrasts of Table~\ref{tab:c1-main} in each cell, and the effects as differences
     between cells (main effects: averages; interaction: tuning on GSM8K minus tuning on FineWeb-Edu). GSM8K uses the few-shot prompt unless

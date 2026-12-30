@@ -23,3 +23,5 @@ done
 "$PY" scripts/c1_factorial_outputs.py --factorial artifacts/c1/c1_factorial_llada_fp16_v2.json \
     --tail artifacts/c1/c1_factorial_llada_fp16_tail_v1.json \
     --binned artifacts/c1/c1_binned_curse_llada_fp16_v1.json
+# E1 by mask rate (deviations 22 and 27)
+"$PY" scripts/c1_mask_rate_outputs.py --results artifacts/c1/mask_rate
