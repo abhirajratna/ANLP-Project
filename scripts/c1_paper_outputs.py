@@ -1525,6 +1525,12 @@ def pick_main(R: Results, wanted: str | None) -> str:
     return "LladaBase" if "LladaBase" in R.labels else (R.labels[0] if R.labels else "LladaBase")
 
 
+def repo_path(p: Path) -> str:
+    """Relative to the repository where possible: the manifest is committed."""
+    p = Path(p)
+    return p.relative_to(ROOT).as_posix() if p.is_absolute() and p.is_relative_to(ROOT) else str(p)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--results", default="results", help="results root (c1/, e3/, t8/ below it)")
@@ -1567,7 +1573,7 @@ def main(argv=None) -> int:
     manifest = {"results_root": str(root), "main_arm": main_arm, "arms_present": R.labels,
                 "arms_missing": [l for l in MAIN_ARMS if l not in R.labels],
                 "summary_present": R.summary is not None, "macro_files": macro_files,
-                "sources": {k: {"path": str(p), "sha256": sha256_file(p)}
+                "sources": {k: {"path": repo_path(p), "sha256": sha256_file(p)}
                             for k, p in sorted(R.sources.items())},
                 "outputs": sorted(p.name for p in written),
                 "provenance": provenance()}

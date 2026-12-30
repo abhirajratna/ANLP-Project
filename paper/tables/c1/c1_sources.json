@@ -200,7 +200,7 @@
     },
     "c1/summary/c1_summary.json": {
       "path": "runs/c1_merged/c1/summary/c1_summary.json",
-      "sha256": "533dd29410c749ac4d76c5b369b9c929168f0cc40a47538ca6399da6c97b309b"
+      "sha256": "99ed6cc9705477b3a2eff3c926c566f8a6683a9e7be6177c7a7aad4b5ce69032"
     },
     "e3/DreamBase/results.json": {
       "path": "runs/c1_merged/e3/DreamBase/results.json",
@@ -231,7 +231,7 @@
       "sha256": "f3f66f49f185b3900e031173e82f3d01e8a01df78c153f02c6b3c4bfa4d8a147"
     },
     "independent_estimator/summary_e2.csv": {
-      "path": "/home/andaburger/.cache/c3-wt/paper/artifacts/c1/independent_estimator/summary_e2.csv",
+      "path": "artifacts/c1/independent_estimator/summary_e2.csv",
       "sha256": "9fe4a33d06c52dbe11113ff4bf2de3c64adf239bf5b8aa7d98513fb603b2c906"
     },
     "macros/c1-DreamBase": {
@@ -519,7 +519,7 @@
     "macros_c1.tex"
   ],
   "provenance": {
-    "git_commit": "53ea57fdaeb6e4a68f773fc01579d6433398c609",
+    "git_commit": "bd3e400017ac3ee63f9d20c95a2a9c377d4db4d2",
     "git_dirty": true,
     "python": "3.13.9",
     "platform": "Linux-6.17.0-41-generic-x86_64-with-glibc2.42",

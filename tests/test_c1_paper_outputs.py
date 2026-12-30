@@ -765,3 +765,8 @@ def test_ci_macros_get_decimals_where_rounding_misleads():
     assert (got["Narrow"], got["NarrowLo"], got["NarrowHi"]) == ("0.0009", "0.0005", "0.0014")
     assert (got["NearZero"], got["NearZeroLo"], got["NearZeroHi"]) == ("-0.0012", "-0.0021", "-0.0003")
     assert (got["Plain"], got["PlainLo"], got["PlainHi"]) == ("0.025", "0.011", "0.040")
+
+
+def test_the_manifest_names_repo_files_without_the_machine():
+    assert P.repo_path(P.INDEPENDENT) == "artifacts/c1/independent_estimator/summary_e2.csv"
+    assert P.repo_path(Path("/elsewhere/x.json")) == "/elsewhere/x.json"
