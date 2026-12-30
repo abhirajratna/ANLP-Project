@@ -1,6 +1,6 @@
 ---
 member: ojas
-updated: 2026-12-30T21:51:22Z
+updated: 2026-12-30T22:42:59Z
 branch: ojas/c2-kl-proxy
 ---
-c2-probe: PR #92 (D_par, 110M) up; LLaDA-8B-Base D_par running (Ada 157460); reviews of #86-#88 wait on ojas
+c2-probe: PR #92 has D_par for 110M and LLaDA-8B-Base; next: D_par adjacency handoff to parth, 8B Instruct + JSON probe; reviews of #86-#88 wait on ojas
