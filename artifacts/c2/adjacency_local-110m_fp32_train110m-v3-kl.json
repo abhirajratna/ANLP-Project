@@ -1,0 +1,37 @@
+{
+ "task": "T10-adjacency",
+ "source": "artifacts/c2/t10_local-110m_fp32_train110m-v3-kl.json",
+ "rows_sha256": "23ef5959032ddbc7b58e4a4257b13b57d9c438913e0666199801f9ff73ea23f7",
+ "unit": "nats of KL per committed rank >= 2, mask rates below 1",
+ "n_docs": 300,
+ "n_adjacent": 1240,
+ "n_other": 17660,
+ "adjacent_mean": 0.06704121457583917,
+ "other_mean_same_cells": 0.013434231511775247,
+ "diff": {
+  "mean": 0.053606983064063925,
+  "ci95": [
+   0.04398959547814452,
+   0.06445998957282789
+  ]
+ },
+ "n_boot": 10000,
+ "seed": 0,
+ "provenance": {
+  "git_commit": "c38496bf694bbe0a6b16097ea1a0b4f817070363",
+  "git_dirty": false,
+  "python": "3.12.12",
+  "platform": "Linux-7.3.11-arch1-2-x86_64-with-glibc2.44",
+  "host": "arch",
+  "slurm_job_id": null,
+  "packages": {
+   "numpy": "2.6.0",
+   "scipy": "1.18.1",
+   "pandas": "3.1.2",
+   "pyarrow": "27.0.0",
+   "torch": "2.16.0+cpu",
+   "transformers": "4.46.3",
+   "matplotlib": "3.11.2"
+  }
+ }
+}
