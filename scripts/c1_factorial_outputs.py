@@ -4,7 +4,8 @@
     python scripts/c1_factorial_outputs.py --factorial artifacts/c1/c1_factorial_llada_fp16_v2.json \
         --tail artifacts/c1/c1_factorial_llada_fp16_tail_v1.json \\
         --binned artifacts/c1/c1_binned_curse_llada_fp16_v1.json \\
-        --fine artifacts/c1/c1_factorial_llada_fp16_finebands_v1.json
+        --fine artifacts/c1/c1_factorial_llada_fp16_finebands_v1.json \\
+        --two-stage artifacts/c1/two_stage_error_llada_fp16_v1.json
 
 Writes, under ``--out-tables`` and ``--out-figures``:
 
@@ -191,6 +192,18 @@ def fine_macros(res: dict, fine: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def two_stage_macros(d: dict) -> str:
+    """COneFacTwoStage...: one-step bootstrap draws against full refits, over every cell, mask kind and term."""
+    terms = [t for c in d["cells"].values() for m in c.values() for t in m["terms"].values()]
+    n = {m["n_exact"] for c in d["cells"].values() for m in c.values()}
+    if len(d["cells"]) != 4 or len(n) != 1:
+        raise SystemExit("--two-stage must hold four cells with one number of refits")
+    sd = [t["sd_ratio"] for t in terms]
+    vals = {"MaxErr": f"{100 * max(t['rms_over_width'] for t in terms):.1f}", "SdMin": f"{min(sd):.3f}",
+            "SdMax": f"{max(sd):.3f}", "Refits": n.pop()}
+    return "".join(f"\\newcommand{{\\COneFacTwoStage{k}}}{{{v}}}\n" for k, v in vals.items())
+
+
 def figure(res: dict, out: Path) -> list[Path]:
     import figures_t9 as F
     plt = F._plt()
@@ -258,6 +271,7 @@ def main(argv=None) -> int:
     ap.add_argument("--tail", required=True)
     ap.add_argument("--binned", required=True)
     ap.add_argument("--fine", required=True)
+    ap.add_argument("--two-stage", required=True)
     ap.add_argument("--out-tables", default="paper/tables/c1")
     ap.add_argument("--out-figures", default="paper/figures/c1")
     a = ap.parse_args(argv)
@@ -271,7 +285,8 @@ def main(argv=None) -> int:
     f.mkdir(parents=True, exist_ok=True)
     (t / "c1_factorial.tex").write_text(table(res), encoding="utf-8")
     (t / "c1_factorial_curse.tex").write_text(curse_table(res, tail), encoding="utf-8")
-    (t / "macros_c1_factorial.tex").write_text(macros(res, tail) + binned_macros(binned) + fine_macros(res, fine), encoding="utf-8")
+    (t / "macros_c1_factorial.tex").write_text(macros(res, tail) + binned_macros(binned) + fine_macros(res, fine)
+                                             + two_stage_macros(json.loads(Path(a.two_stage).read_text())), encoding="utf-8")
     (t / "c1_factorial_bands.tex").write_text(bands_table(res, fine), encoding="utf-8")
     print("[factorial-outputs]", *(p.name for p in figure(res, f)), "c1_factorial.tex c1_factorial_curse.tex c1_factorial_bands.tex macros_c1_factorial.tex")
     return 0

@@ -92,6 +92,9 @@ We chose them on simulated traces, where the main fit reads the curse low (\S\re
 either on real ones; the runs with 5 and 13 knots also stop at the 95th percentile and cannot show this. In that
 simulation residual selection alone is off by $\ETwoSimBiasThirdContext$ on a truth of 0, so the split of the curse into its two
 parts is less reliable than their sum. E2 keeps the main fit: with the added knots the two calibrators no longer share a form.
+\emph{Bootstrap:} in four of the five cells of Table~\ref{tab:c1-factorial} we also refitted both calibrators to convergence in \Cres{COneFacTwoStageRefits} resamples. The one-step
+draws of the three parts and of the curse differ from these by at most \Cres{COneFacTwoStageMaxErr}\% of the interval's width (root mean square), and their spread is
+\Cres{COneFacTwoStageSdMin} to \Cres{COneFacTwoStageSdMax} times as large.
 \emph{Independent estimator:}
 % artifacts/c1/independent_estimator (HF 21130a52, report half): E2 = field_contrast_est at m = 32.
 an exact all-subsets estimator with its own calibrator (after \citealt{dorigo2026greedy})
