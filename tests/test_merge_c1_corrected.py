@@ -75,3 +75,20 @@ def test_a_rerun_that_does_not_reproduce_the_published_run_is_refused(roots, tmp
             M.main(args)
     else:
         M.main(args)
+
+
+def test_curse_comes_from_a_run_that_agrees(roots, tmp_path):
+    later = tmp_path / "later/A"
+    shutil.copytree(roots / "re/corrected/A", later)
+    corr = roots / "re/corrected/A/results.json"
+    had = json.loads(corr.read_text())
+    without = copy.deepcopy(had)
+    curse = without["by_mask_kind"]["uniform"]["contrasts_two_stage"].pop("curse")
+    without["by_mask_kind"] = {k: without["by_mask_kind"]["uniform"] for k in M.PRIMARY}
+    had["by_mask_kind"] = {k: had["by_mask_kind"]["uniform"] for k in M.PRIMARY}
+    out = M.add_curse(copy.deepcopy(without), had, "A")
+    assert out["by_mask_kind"]["uniform"]["contrasts_two_stage"]["curse"] == curse
+    assert M.add_curse(without, None, "A") is without
+    had["by_mask_kind"]["uniform"]["contrasts_two_stage"]["residual"]["value"] += 1e-4
+    with pytest.raises(SystemExit, match="residual differs"):
+        M.add_curse(without, had, "A")
