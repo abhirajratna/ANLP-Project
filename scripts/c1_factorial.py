@@ -44,6 +44,11 @@ N_DOCS = 500
 # Mask-rate bands of E1_matched, each holding two rates of the uniform grid; a 90-token answer
 # has 32 masked positions from a rate of about 0.36 up.
 BANDS = ((.35, .55), (.55, .75), (.75, 1.0))
+# With the edge at 0.9 (deviation 27): the band above it holds most of the instruct arms' decoder-state E1
+# (deviation 22).  --fine-bands gives E1 in each band as a quantity of its own, so every effect is
+# also taken inside one band; no calibrators, so no parts.
+FINE_BANDS = ((.35, .55), (.55, .75), (.75, .9), (.9, 1.0))
+MIN_DOCS = 20                 # contributing documents a band needs in every cell, as in c1_mask_rate.py
 # cell -> (run, text); documents of one text are shared by its cells
 CELLS = {
     "base_fineweb": ("c1-llada-base", "fineweb"),
@@ -69,7 +74,7 @@ EFFECTS = {
 
 
 def cell(df, codes, counts, fit_docs, report_docs, cal_boot: int, seed: int = 0,
-         own_form: str = "spline") -> tuple[dict, dict]:
+         own_form: str = "spline", fine: bool = False) -> tuple[dict, dict]:
     """``{quantity: (value, draws)}`` of one cell and one mask arm, and what contributed to it.
 
     With tail knots (deviation 25) the two calibrators do not share a form, so only their sum, the
@@ -90,14 +95,23 @@ def cell(df, codes, counts, fit_docs, report_docs, cal_boot: int, seed: int = 0,
             # over every masked report position, as in C1; unsigned, so no effect is taken of it
             "ece": ece_equal_mass(pos.conf[report], pos.agree[report], 15).ece, "bands": []}
     bands = []
-    for lo, hi in BANDS:
+    for lo, hi in FINE_BANDS if fine else BANDS:
         in_band = (pos.mask_rate > lo) & (pos.mask_rate <= hi)
+        states, first = np.unique(pos.state_id[used & in_band], return_index=True)
+        n_docs = int(np.unique(pos.doc_id[used & in_band]).size)
+        if n_docs < MIN_DOCS:
+            raise SystemExit(f"mask rates ({lo}, {hi}]: only {n_docs} documents; the interval would rest on a few")
         d = delta_m(pools, pos, codes, counts, pos_mask=report & in_band, **ex)
         bands.append(d.contrast(HI, LO))
-        info["bands"].append({"rates": [lo, hi], "n_docs": int(np.unique(pos.doc_id[used & in_band]).size),
+        if fine:
+            out[f"E1_rate_{lo}_{hi}"] = bands[-1]
+        info["bands"].append({"rates": [lo, hi], "n_docs": n_docs,
+                              "mean_rate": float(pos.mask_rate[used & in_band][first].mean()) if states.size else None,
                               "n_states": int(np.unique(pos.state_id[used & in_band]).size),
                               "E1": bands[-1][0]})
     out["E1_matched"] = (float(np.mean([v for v, _ in bands])), np.mean([x for _, x in bands], axis=0))
+    if fine:
+        return out, info
     pi_own, pi_ctx, _, models = fit_on_half(pos, fit_docs, n_knots=DEFAULT_KNOTS, min_state_size=HI,
                                             return_models=True, own_form=own_form)
     dec = decompose(pools, pos, pi_own, pi_ctx, codes, counts[:cal_boot], pos_mask=report, **ex)
@@ -110,6 +124,8 @@ def cell(df, codes, counts, fit_docs, report_docs, cal_boot: int, seed: int = 0,
 
 
 def summary(value: float, draws: np.ndarray) -> dict:
+    if not np.isfinite(draws).all():              # percentile_ci would drop them: an interval given that a band was sampled
+        raise SystemExit("some resamples have no value: too few documents in a band")
     return {"value": float(value), "ci": list(percentile_ci(draws)), "n_draws": int(np.isfinite(draws).sum())}
 
 
@@ -125,7 +141,7 @@ def effects(cells: dict) -> dict:
 
 
 def analyse(frames: dict, texts: dict, halves: dict, n_boot: int, cal_boot: int, seed: int = 0,
-            own_form: str = "spline") -> dict:
+            own_form: str = "spline", fine: bool = False) -> dict:
     """``frames[cell]`` is a trace table; ``texts[cell]`` its text; ``halves[text][doc]`` 0 fit, 1 report."""
     for a, b in SAME_INPUT:
         if a in frames and b in frames:
@@ -145,7 +161,7 @@ def analyse(frames: dict, texts: dict, halves: dict, n_boot: int, cal_boot: int,
         for name, df in frames.items():
             codes, counts, fit, rep = common[texts[name]]
             d = df[(df["arm"] == mask) & df["doc_id"].isin(codes)].reset_index(drop=True)
-            cells[name], infos[name] = cell(d, codes, counts, fit, rep, cal_boot, seed, own_form)
+            cells[name], infos[name] = cell(d, codes, counts, fit, rep, cal_boot, seed, own_form, fine)
             print(f"[factorial] {mask} {name}: E1 = {cells[name]['E1'][0]:+.4f}", flush=True)
         out["by_mask_kind"][mask] = {"cells": {c: {q: summary(*v) for q, v in r.items()}
                                                for c, r in cells.items()},
@@ -160,6 +176,8 @@ def check_same_masks(a, b, where: str) -> None:
         u = df[df["arm"] == "uniform"]
         keys.append(u[["doc_id", "state_id", "position"]])
     shared = set(keys[0]["doc_id"]) & set(keys[1]["doc_id"])
+    if not shared:
+        raise SystemExit(f"{where}: no document in common")
     x, y = (k[k["doc_id"].isin(shared)].sort_values(["doc_id", "state_id", "position"]).to_numpy() for k in keys)
     if not np.array_equal(x, y):
         raise SystemExit(f"{where}: the uniform states differ, so the cells are not paired")
@@ -194,6 +212,7 @@ def main(argv=None) -> int:
     ap.add_argument("--n-boot", type=int, default=10_000)
     ap.add_argument("--cal-boot", type=int, default=1000)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--fine-bands", action="store_true", help="mask-rate bands with an edge at 0.9, E1 only (deviation 27)")
     ap.add_argument("--own-form", choices=("spline", "spline_tail"), default="spline",
                     help="spline_tail: knots added in the upper tail of pi(l), for Own and the whole "
                          "winner's curse only (deviation 25)")
@@ -205,10 +224,10 @@ def main(argv=None) -> int:
     halves = {t: {int(k): int(v) for k, v in json.loads((ROOT / m).read_text()).items()}
               for t, m in MANIFESTS.items()}
     res = analyse({c: load(p, c) for c, p in paths.items()}, {c: t for c, (_, t) in CELLS.items()},
-                  halves, a.n_boot, a.cal_boot, a.seed, a.own_form)
+                  halves, a.n_boot, a.cal_boot, a.seed, a.own_form, a.fine_bands)
     res.update(config={"n_docs": N_DOCS, "n_boot": a.n_boot, "cal_boot": a.cal_boot, "seed": a.seed,
                        "contrast": f"({HI}) - ({LO})", "own_form": a.own_form, "calibrator_population": "eval",
-                       "mask_rate_bands": BANDS, "sign": "conf - agree (positive = overconfident)", "effects": EFFECTS,
+                       "mask_rate_bands": FINE_BANDS if a.fine_bands else BANDS, "sign": "conf - agree (positive = overconfident)", "effects": EFFECTS,
                        "cells": {c: {"run": r, "text": t} for c, (r, t) in CELLS.items()}},
                inputs={c: {"dataset": p.name, "sha256": sha256_file(p)} for c, p in paths.items()},
                provenance=provenance())

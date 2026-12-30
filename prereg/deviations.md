@@ -390,3 +390,18 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       of 32 are right 48% of the time and all masked positions 32%, and winners are right more often in
       each of the seven bands from 0.3 to 0.999. (The edges give 117 to 119 bins, not 60: two
       sets of 60-quantiles, merged.)
+
+27. **C1: mask rate, reported and used in the 2x2 (new, exploratory).** Written before the run of the
+    second point. (26 is parth's, on section 6.)
+    - **Deviation 22 was computed but left out of the paper.** Its results
+      (`artifacts/c1/mask_rate`) bear on the headline: in k=4 decoder states of the four instruct
+      arms E1 is +0.18 to +0.38 where more than 90% of the answer is masked and -0.05 to +0.04
+      below that; in the base and 110M models it is not concentrated there. The abstract, the
+      introduction and section 4 now say so, with a table of every arm.
+    - **The 2x2's matched rates had one band from 0.75 to 1** (deviation 21), which joins these two
+      regimes. Raised by parth in review of PR #87. `scripts/c1_factorial.py --fine-bands` adds the edge at 0.9 and also
+      gives E1 and every effect inside each band. The edge comes from the look of deviation 22. In (0.35, 0.55] only GSM8K's longer
+      answers contribute (191 of 249 documents).
+    - **Decision rule.** The appendix keeps a statement on the text effect or the interaction in
+      decoder states only if its sign, and that its interval excludes 0, are the same with three
+      and with four bands. Otherwise it says that they depend on the bands. The values inside the bands are reported either way.
