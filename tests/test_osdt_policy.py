@@ -104,6 +104,44 @@ def test_the_gsm8k_configuration_from_the_paper_runs_end_to_end():
     assert all(s.positions.size >= 1 for s in res.steps)
 
 
+def test_profiling_records_every_eligible_slot_not_only_the_committed_ones():
+    """The Phase 1 trap: StepRecord.conf holds only what the step committed.
+
+    A static-threshold profiling run commits exactly the positions at or above tau, so a
+    schedule calibrated on StepRecord.conf would have every quantile >= tau and collapse
+    to a constant.  OSDTProfiler records the full eligible vector instead.
+    """
+    pytest.importorskip("torch")
+    from c3.decode.loop import decode
+    from c3.decode.policies import OSDTProfiler, Threshold, profile_osdt
+    from c3.traces.models import ToyDiffusionLM
+
+    rng = np.random.default_rng(4)
+    x0 = rng.integers(0, 60, 40)
+    model = ToyDiffusionLM(noise_dispersion=0.3)
+    model.set_reference(x0)
+    x = x0.copy()
+    x[8:] = model.mask_token_id
+
+    tau = 0.9
+    prof = OSDTProfiler(Threshold(tau=tau))
+    res = decode(model, x, prof, block_length=16)
+
+    recorded = np.concatenate([c for _, _, c in prof.records])
+    committed = np.concatenate([s.conf for s in res.steps])
+    assert recorded.size > committed.size, "the profiler saw no more than it committed"
+    assert recorded.min() < tau, "the eligible vector should include unconfident slots"
+
+    from_profile = osdt_schedule(prof.records, mode="block", mu="q1")
+    from_committed = osdt_schedule([(s.block, i, s.conf) for i, s in enumerate(res.steps)],
+                                   mode="block", mu="q1")
+    # The trap in numbers: calibrating on committed confidences sits far higher.
+    assert min(from_profile.values()) < min(from_committed.values())
+
+    sched = profile_osdt(model, x, tau=tau, mode="block", mu="q1", block_length=16)
+    assert sched and all(np.isfinite(v) for v in sched.values())
+
+
 def test_the_loop_reports_the_block_and_the_step_within_it():
     pytest.importorskip("torch")
     from c3.decode.loop import decode

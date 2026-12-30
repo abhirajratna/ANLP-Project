@@ -16,6 +16,7 @@ import pytest
 torch = pytest.importorskip("torch")
 
 from c3.decode.loop import decode
+from c3.decode.policies import KLASS, StepContext
 
 
 class ScriptedLM:
@@ -44,9 +45,11 @@ class SpyLowest:
 
     def __init__(self):
         self.seen = []
+        self.eligible = []
 
     def select(self, stats, ctx):
         self.seen.append({int(p): list(v) for p, v in ctx.kl_history.items()})
+        self.eligible.append([int(p) for p in ctx.positions])
         return np.arange(ctx.positions.size), 1
 
 
@@ -121,6 +124,46 @@ def test_kl_history_is_not_reset_at_a_block_boundary():
     final = spy.seen[-1]
     assert 5 in final and final[5], "block 0's history was dropped when block 1 opened"
     assert any(p >= 6 for p in final), "block 1 recorded no history of its own"
+
+
+def test_a_later_block_opens_with_history_already_accumulated():
+    """The reference keeps p_prev for every position, not just the active block's.
+
+    llada_klass.py updates p_prev and kl_history over the whole [1, L, V] tensor each
+    forward pass, so by the time block b >= 1 opens its positions already have a history
+    and need one warm-up step, not two.
+    """
+    vocab, length, mask_id, prompt = 6, 8, 5, 4
+    scripts = _script(vocab, length, mask_id, seed=5)
+    x = np.arange(length) % 3
+    x[prompt:] = mask_id                          # masked 4..7, blocks [4,5] and [6,7]
+
+    spy = SpyLowest()
+    decode(ScriptedLM(scripts, mask_id), x, spy, block_length=2, topk=3)
+
+    # Block 1 (positions 6, 7) is not eligible during block 0, but it accrues KLs anyway.
+    opened = next(i for i, e in enumerate(spy.eligible) if e and min(e) >= 6)
+    assert opened > 0, "block 1 was eligible from the start; the blocks did not split"
+    assert spy.seen[opened].get(6), "block 1 opened with no accumulated history"
+    assert len(spy.seen[opened][6]) >= 2, "one warm-up step should already be covered"
+
+
+def test_klass_takes_one_warm_up_step_per_block_not_two():
+    """With history available, the reference still gates on the step within the block."""
+    from c3.decode.policies import KLASS
+
+    stats = {"ell": np.array([2.0, 1.0]), "conf": np.array([0.95, 0.94])}
+    hist = {10: [1e-6, 1e-6], 11: [1e-6, 1e-6]}            # both long settled
+
+    # block_step 0: the warm-up step, so only the fallback single commit.
+    ctx0 = StepContext(step=0, positions=np.array([10, 11]), block=1, block_step=0,
+                       kl_history=hist)
+    assert KLASS(tau=0.9, eps_kl=1e-3, history=2).select(stats, ctx0)[1] == 1
+
+    # block_step 1: both positions may commit in parallel.
+    ctx1 = StepContext(step=1, positions=np.array([10, 11]), block=1, block_step=1,
+                       kl_history=hist)
+    assert KLASS(tau=0.9, eps_kl=1e-3, history=2).select(stats, ctx1)[1] == 2
 
 
 def test_mask_token_never_makes_the_kl_nan():

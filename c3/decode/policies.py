@@ -130,9 +130,14 @@ class KLASS:
     def select(self, stats, ctx):
         conf = np.asarray(stats["conf"], dtype=np.float64)
         stable = np.zeros(conf.size, dtype=bool)
+        # The reference gates on the step within the block (llada_klass.py:
+        # ``if step >= kl_history_length - 1``), so a block that opens with its history
+        # already full still spends one warm-up step before it may commit in parallel.
+        warm = int(getattr(ctx, "block_step", self.history)) >= self.history - 1
         for j, pos in enumerate(ctx.positions):
             kl = ctx.kl_history.get(int(pos), [])
-            stable[j] = (len(kl) >= self.history and all(v < self.eps_kl for v in kl[-self.history:])
+            stable[j] = (warm and len(kl) >= self.history
+                         and all(v < self.eps_kl for v in kl[-self.history:])
                          and conf[j] > self.tau)
         by_conf = _stable_order(stats["ell"])
         if stable.any():
@@ -176,6 +181,45 @@ def osdt_schedule(profile, mode: str = "block", mu: str = "q1") -> dict:
     for (b, s), v in sorted(groups.items()):
         out.setdefault(b, {})[s] = stat(v)
     return {b: [d[s] for s in sorted(d)] for b, d in out.items()}
+
+
+class OSDTProfiler:
+    """Wraps a policy and records every eligible position's confidence per step.
+
+    OSDT's Phase 1 calibrates on the confidence vector over all eligible masked slots.
+    ``DecodeResult.steps[s].conf`` is *not* that vector -- it holds only the positions the
+    step committed, which are the ones that cleared the static threshold -- so calibrating
+    on it would put every quantile at or above that threshold and collapse the schedule to
+    a constant.  Use this wrapper, or ``profile_osdt``, instead.
+    """
+
+    def __init__(self, inner):
+        self.inner = inner
+        self.name = f"profile[{getattr(inner, 'name', 'policy')}]"
+        self.records: list[tuple[int, int, np.ndarray]] = []
+        for attr in ("needs_kl", "needs_state"):
+            if getattr(inner, attr, False):
+                setattr(self, attr, True)
+
+    def select(self, stats, ctx):
+        self.records.append((int(getattr(ctx, "block", 0)), int(getattr(ctx, "block_step", 0)),
+                             np.asarray(stats["conf"], dtype=np.float64).copy()))
+        return self.inner.select(stats, ctx)
+
+
+def profile_osdt(model, x_init, tau: float = 0.9, mode: str = "block", mu: str = "q1",
+                 **decode_kw) -> dict:
+    """OSDT Phase 1: one static-threshold generation, then ``Calibrate``.
+
+    ``tau`` is the static cutoff the profiling run decodes with (Fast-dLLM's 0.9 in the
+    paper).  Profile on a *fitting* prompt: calibrating on a held-out one would tune the
+    schedule on the data the policy is later scored against.
+    """
+    from .loop import decode
+
+    prof = OSDTProfiler(Threshold(tau=tau))
+    decode(model, x_init, prof, **decode_kw)
+    return osdt_schedule(prof.records, mode=mode, mu=mu)
 
 
 @dataclass

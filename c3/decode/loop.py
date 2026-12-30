@@ -125,13 +125,22 @@ def decode(model, x_init, policy, block_length: int | None = None, max_steps: in
                 every = stats if eligible.sum() == masked.sum() else position_stats(
                     lg, masked[None, :], mask_id, topk=1, chunk=256)
                 state = state_field_features(every["ell"], int(masked.sum()), region_size)
-            if needs_kl or sample:
+            if sample:
                 z = lg[0, torch.as_tensor(positions, device=lg.device)].float()
                 if 0 <= mask_id < z.shape[-1]:
                     z[:, mask_id] = float("-inf")
             if needs_kl:
-                logp = torch.log_softmax(z, dim=-1)
-                for j, pos in enumerate(positions.tolist()):
+                # Every masked position, not just the active block's: the reference keeps
+                # p_prev and kl_history for the whole sequence, so a block's positions
+                # arrive with history already accumulated and need one warm-up step
+                # rather than two.  Costs memory (one log-prob row per masked position),
+                # no extra forward pass.
+                kl_pos = np.flatnonzero(masked)
+                zk = lg[0, torch.as_tensor(kl_pos, device=lg.device)].float()
+                if 0 <= mask_id < zk.shape[-1]:
+                    zk[:, mask_id] = float("-inf")
+                logp = torch.log_softmax(zk, dim=-1)
+                for j, pos in enumerate(kl_pos.tolist()):
                     if pos in prev_logp:
                         old = prev_logp[pos]
                         # KL(p_now || p_prev), full vocabulary (KLASS Eq. 6).  This is the

@@ -66,8 +66,8 @@ def test_entropy_bounded_prefix_rule():
 def test_klass_needs_a_stable_history_and_confidence():
     stats = {"ell": np.array([2.0, 1.0, 0.0]), "conf": np.array([0.95, 0.92, 0.5])}
     pos = np.array([10, 11, 12])
-    ctx = StepContext(step=3, positions=pos, kl_history={10: [1e-4, 1e-4], 11: [0.5, 1e-4],
-                                                         12: [1e-5, 1e-5]})
+    ctx = StepContext(step=3, positions=pos, block_step=3,
+                      kl_history={10: [1e-4, 1e-4], 11: [0.5, 1e-4], 12: [1e-5, 1e-5]})
     order, n = KLASS(tau=0.9, eps_kl=1e-3, history=2).select(stats, ctx)
     assert n == 1 and order[0] == 0            # 11 moved too much, 12 is not confident
     order, n = KLASS(tau=0.99, eps_kl=1e-3).select(stats, ctx)
