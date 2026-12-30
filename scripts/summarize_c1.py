@@ -78,7 +78,7 @@ def main() -> int:
         res = json.loads((Path(d) / "results.json").read_text())
         for arm, r in res["by_mask_kind"].items():
             # merge_c1_corrected.py drops E2 and ECE from the exploratory arms it did not rerun.
-            if "field_contrast" not in r and (a.primary_arms is None or arm in a.primary_arms):
+            if not r.get("field_contrast") and (a.primary_arms is None or arm in a.primary_arms):
                 raise SystemExit(f"[summarize] {label} {arm}: a Holm-family arm has no E2 contrast")
             rows.append({
                 "model": label, "arm": arm, "n_docs": r["n_docs"],

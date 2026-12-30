@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
-"""Bias and interval coverage of the E2 contrast on simulated traces with known truth.
+"""Bias and interval coverage of the E2 and winner's-curse contrasts on simulated traces with known truth.
 
     python scripts/e2_coverage.py --n-jobs 16 --out artifacts/t0/e2_coverage_v1.json
 
 Each run simulates ``--n-docs`` documents (``c3.sim.positions``), fits the calibrators on half of
-them and estimates field(32) - field(1) on the other half, in two ways:
+them and estimates field(32) - field(1), and the same contrast of the whole winner's curse
+(field term + residual selection, deviation 23), on the other half, in two ways:
 
   frozen      isotonic pi(l), calibrators held fixed in the bootstrap (prereg-v1)
   corrected   spline-logistic pi(l), calibrators refitted in every resample (deviation 20)
 
 and, to separate the two changes, ``isotonic`` with the two-stage interval.  The truth is 0 in the
 ``calibrated`` and ``uniform`` worlds.  In ``context`` it is the mean over the runs of the contrast
-computed from the exact pi(l) and pi(l, s).  Every simulated state has 128 masked positions, so
+computed from the exact pi(l) and pi(l, s).  Residual selection is zero in all three worlds
+(Proposition 2), so both contrasts have the same truth.  Every simulated state has 128 masked positions, so
 this says nothing about the third change of deviation 20, the states the calibrators are fitted on.
 Writes the JSON and, beside it, one LaTeX macro per number the paper quotes.
 """
@@ -43,6 +45,7 @@ from c3.stats import doc_boot_counts, percentile_ci  # noqa: E402
 KW = dict(method="exact", pool_sizes=POOL_SIZES, min_state_size=max(POOL_SIZES))
 HI, LO = max(POOL_SIZES), min(POOL_SIZES)
 FORMS = ("isotonic", "spline")
+CELLS = FORMS + tuple(f"{f}_curse" for f in FORMS)
 
 
 def one_run(job: tuple[str, int], n_docs: int, n_boot: int) -> dict:
@@ -59,8 +62,12 @@ def one_run(job: tuple[str, int], n_docs: int, n_boot: int) -> dict:
         dec = decompose(None, pos, own, ctx, codes, counts, pos_mask=report, **KW)
         value, fixed = dec.field.contrast(HI, LO)
         ts = two_stage(dec, None, pos, *models, codes, counts, fit_docs, report, **KW)
+        (_, f), (_, r) = ts.field.contrast(HI, LO), ts.residual.contrast(HI, LO)
+        rest, rest_fixed = dec.residual.contrast(HI, LO)
         row[form] = {"value": float(value), "fixed": list(percentile_ci(fixed)),
-                     "two_stage": list(percentile_ci(ts.field.contrast(HI, LO)[1]))}
+                     "two_stage": list(percentile_ci(f))}
+        row[f"{form}_curse"] = {"value": float(value + rest), "fixed": list(percentile_ci(fixed + rest_fixed)),
+                                "two_stage": list(percentile_ci(f + r))}
     exact = decompose(None, pos, *true_calibrators(df, scenario), codes, counts[:2], **KW)
     row["exact"] = float(exact.field.contrast(HI, LO)[0])
     return row
@@ -70,7 +77,7 @@ def summarise(rows: list[dict], scenario: str) -> dict:
     rows = [r for r in rows if r["scenario"] == scenario]
     truth = float(np.mean([r["exact"] for r in rows])) if scenario == "context" else 0.0
     out = {"truth": truth, "runs": len(rows)}
-    for form in FORMS:
+    for form in CELLS:
         v = np.array([r[form]["value"] for r in rows])
         cell = {"mean": float(v.mean()), "bias": float(v.mean() - truth),
                 "bias_se": float(v.std(ddof=1) / np.sqrt(v.size)), "sd": float(v.std(ddof=1)),
@@ -94,6 +101,8 @@ def macros(res: dict) -> str:
         for name, form, kind in (("Frozen", "isotonic", "fixed"), ("Corrected", "spline", "two_stage")):
             add(f"Bias{name}{sc.title()}", f"{r[form]['bias']:.4f}")
             add(f"Coverage{name}{sc.title()}", f"{100 * r[form][f'coverage_{kind}']:.0f}")
+        add(f"BiasCurse{sc.title()}", f"{r['spline_curse']['bias']:.4f}")
+        add(f"CoverageCurse{sc.title()}", f"{100 * r['spline_curse']['coverage_two_stage']:.0f}")
     return "\n".join(lines) + "\n"
 
 
@@ -124,9 +133,9 @@ def main(argv=None) -> int:
     out.write_text(json.dumps(res, indent=1) + "\n", encoding="utf-8")
     out.with_suffix(".tex").write_text(macros(res), encoding="utf-8")
     for sc, r in res["scenarios"].items():
-        for form in FORMS:
+        for form in CELLS:
             c = r[form]
-            print(f"[e2-cov] {sc:10s} {form:8s} truth {r['truth']:+.4f} bias {c['bias']:+.4f} +- {c['bias_se']:.4f} "
+            print(f"[e2-cov] {sc:10s} {form:14s} truth {r['truth']:+.4f} bias {c['bias']:+.4f} +- {c['bias_se']:.4f} "
                   f"sd {c['sd']:.4f} cover fixed {c['coverage_fixed']:.2f} two-stage {c['coverage_two_stage']:.2f}")
     return 0
 
