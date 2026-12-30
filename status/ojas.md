@@ -1,6 +1,6 @@
 ---
 member: ojas
-updated: 2026-10-31T22:26:39Z
-branch: main
+updated: 2026-12-30T21:21:35Z
+branch: ojas/c2-kl-proxy
 ---
-ojas: PR #84 = final Murfy report+deck into main (git matches submission); awaiting ayush review
+c2-probe: full-vocab KL proxy (D_par) on ojas/c2-kl-proxy; reviews of #86-#88 not started
