@@ -10,7 +10,7 @@
 % macro is undefined, so the paper builds before the results land.
 %
 % Worked examples use LLaDA-8B-Base, uniform states (the script's default main arm and the
-% arm of fig:c1-delta); swap to another arm by changing the label in the names.
+% arm of the examples); swap to another arm by changing the label in the names.
 % Macro name pattern (per-arm files, scripts/analyze_traces.py):
 %   COne<Label>{Gap<m>,Field<m>,Own<m>,Contrast,ECE,BetaZNoFE,BetaZFE}<Tag>[Lo|Hi]
 %   <Tag> = Uni | DecTopkConfKFour | UniMatchedTopkConfKFour ...;  <m> = One ... ThirtyTwo
@@ -27,7 +27,7 @@
 %   Difference}[Lo|Hi];  TEightLladaBasePrecisionPrecision{EOne,ETwo}<Tag>...      t8
 %
 % Labels defined here: sec:c1, sec:c1-main, sec:c1-beta, sec:c1-e3, sec:c1-t8,
-% sec:c1-robust, tab:c1-main; in appendix_c1.tex: sec:c1-app, sec:c1-app-native, tab:c1-t8.
+% sec:c1-robust, tab:c1-main, fig:c1-split; the rest are in appendix_c1.tex.
 % The gamma, E3, robustness, residual-selection and beta_z tables are in appendix_c1.tex.
 % Used from Secs. 2-3: sec:setup, eq:gap, prop:select, prop:split,
 % eq:gapsplit, sec:instrument, tab:runs, sec:traces, sec:estimands, eq:eqtwo, eq:eqthree,
@@ -123,7 +123,7 @@ out and which makes it read low in simulation (\S\ref{sec:validation}). In $k{=}
 \CresCI{COneCurseDreamInstructMbppDecTopkConfKFour} on MBPP (exploratory), and \Cres{COneCurseTailInstructMin} to \Cres{COneCurseTailInstructMax} with more knots
 in the upper tail (Table~\ref{tab:c1-curse}).
 Own miscalibration is the rest: \Cres{COneOwnShareInstructMin}\% to \Cres{COneOwnShareInstructMax}\% of E1.
-In the base and 110M models it is \Cres{COneOwnShareBaseMin}\% or more of the growth
+In these states of the base and 110M models it is \Cres{COneOwnShareBaseMin}\% or more of the growth
 (\Cres{COneOwnShareTailBaseMin}\% with the added knots), and the curse lies between $\Cres{COneCurseBaseMin}$ and
 $\Cres{COneCurseBaseMax}$. They may still have one: in simulation this estimate misses a true curse of
 \ETwoSimTruthContext{} by $\ETwoSimBiasCurseContext$.

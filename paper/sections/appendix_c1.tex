@@ -3,7 +3,7 @@
 % ayush's cut plan (20261028T142626Z-ayush-d69e): E3 and control definitions (from Sec. 3),
 % the control and precision results and the committed-token gap (from Sec. 4) are here; the
 % gamma, E3, residual-selection and beta_z tables came back when the page limit went.  \Cfit and \Cpending are defined in 04_c1.tex.
-% Labels: sec:c1-app, sec:c1-app-native, tab:c1-t8.
+% Labels: sec:c1-app, sec:c1-app-native, sec:c1-app-robust, sec:c1-app-factorial, and the tables and figures below.
 % =====================================================================================
 
 \renewcommand{\dbltopfraction}{0.95}\renewcommand{\textfraction}{0.05}\setcounter{dbltopnumber}{3}% the appendix table fits above the text of one page
@@ -49,7 +49,7 @@ On the 4-bit run's report half (\VivaLladaBaseFourBitDocs{} documents, calibrato
 half), NF4 in place of fp16 changes LLaDA-8B-Base's E1 by
 \CresCI{TEightLladaBasePrecisionPrecisionEOneUniDifference} (uniform) and
 \CresCI{TEightLladaBasePrecisionPrecisionEOneDecTopkConfKFourDifference} (decoder states):
-both intervals hold 0, but the latter is as large as fp16 E1 on these documents
+both intervals hold 0, but the latter is far larger than fp16 E1 on these documents
 (\Cres{TEightLladaBasePrecisionPrecisionEOneDecTopkConfKFourWithout}), so a precision effect
 is not ruled out. Decoder-state E2 (pre-registered estimator) changes by
 \CresCI{TEightLladaBasePrecisionPrecisionETwoDecTopkConfKFourDifference}, of the size of the
@@ -76,7 +76,7 @@ values.
 \emph{Time split:} on unseen Wikipedia articles (a quarter of the documents) the small negative
 uniform-state E1 of the base models is not reproduced (LLaDA-8B-Base:
 \CresCI{COneLladaBaseTimeSplitContrastUni}): seen text, the change of domain, or too small to
-detect here; the 110M model's grows ($\Cres{COneMdlmTimeSplitContrastUni}$); it saw neither set, so
+detect here. That of the 110M model, positive on the main documents ($\Cres{COneMdlmContrastUni}$), grows ($\Cres{COneMdlmTimeSplitContrastUni}$); it saw neither set, so
 domain, not contamination, moves it. Decoder-state E1 stays positive, its interval excluding 0, for all three.
 \emph{Knots:} E2 keeps its sign and declared flag with 5 and 13 knots in \Cres{COneKnotsAgree} of
 \Cres{COneKnotsCells} cells.
@@ -95,7 +95,7 @@ parts is less reliable than their sum. E2 keeps the main fit: with the added kno
 \emph{Independent estimator:}
 % artifacts/c1/independent_estimator (HF 21130a52, report half): E2 = field_contrast_est at m = 32.
 an exact all-subsets estimator with its own calibrator (after \citealt{dorigo2026greedy})
-reproduces E1 in all four base cells and puts E2 within \Cres{COneIndependentMaxDiff} of ours; in Dream-7B-Base decoder states its interval, with the
+reproduces E1 in all four base cells and puts E2 within \Cres{COneIndependentMaxDiff} of ours; in decoder states of both base models its interval, with the
 calibrator held fixed, excludes 0 and ours does not.
 
 \paragraph{Model and text, crossed.}
@@ -231,7 +231,7 @@ this. The crossing covers one model family and carries no claims.
   \centering
   \IfFileExists{tables/c1/c1_shared.tex}{\Cfit{\input{tables/c1/c1_shared.tex}}}{\Cpending{C1 shared table}}
   \caption{Residual selection $\E_m[\hat\pi(\ell,s)-a]$ at $m=1$ and $m=\VivaPoolMax{}$, and the intra-class correlation of the residuals $a-\hat\pi(\ell,s)$ within states:
-    at most \Cres{COneICCBaseMax} in base and 110M models, \Cres{COneICCInstructMin} to \Cres{COneICCInstructMax} in instruct models. Exploratory.}
+    on the main documents at most \Cres{COneICCBaseMax} in base and 110M models (more on the time split, TS), \Cres{COneICCInstructMin} to \Cres{COneICCInstructMax} in instruct models. Exploratory.}
   \label{tab:c1-shared}
 \end{table*}
 

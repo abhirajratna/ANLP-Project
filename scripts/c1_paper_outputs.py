@@ -1528,7 +1528,7 @@ def pick_main(R: Results, wanted: str | None) -> str:
 def repo_path(p: Path) -> str:
     """Relative to the repository where possible: the manifest is committed."""
     p = Path(p)
-    return p.relative_to(ROOT).as_posix() if p.is_absolute() and p.is_relative_to(ROOT) else str(p)
+    return p.relative_to(ROOT).as_posix() if p.is_absolute() and p.is_relative_to(ROOT) else p.as_posix()
 
 
 def main(argv=None) -> int:
