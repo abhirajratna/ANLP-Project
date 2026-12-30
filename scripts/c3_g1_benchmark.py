@@ -275,6 +275,13 @@ def main() -> int:
                     "It does not reproduce block decoding -- earlier blocks are not "
                     "fully committed in a trace -- so it bounds the effect rather than "
                     "removing it. Block-decoded traces are the real fix and are G3 work.",
+            "read_the_deltas_not_the_levels": "Absolute accuracy is NOT comparable "
+                    "between the two fits and a drop is not a regression. Top-1 commit "
+                    "accuracy is the accuracy of the single best-ranked position of a "
+                    "state; restricting to one block shrinks the candidate pool from the "
+                    "whole span to at most block_length positions, so the maximum is "
+                    "taken over fewer candidates and falls for every ranker alike -- ell "
+                    "included. Only c3b minus ell, measured within one fit, compares.",
         },
         "findings": findings(tasks, no_struct, active),
         "caveats": [
