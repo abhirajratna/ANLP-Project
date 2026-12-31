@@ -1,6 +1,6 @@
 ---
 member: ojas
-updated: 2026-12-31T12:18:55Z
+updated: 2026-12-31T12:23:50Z
 branch: ojas/c2-dpar-wording
 ---
-c2-probe: #96 passed and merged; #100 and #101 reviewed NEEDS_FIX; #98 passed, merge awaits ojas's approval
+c2-probe: #100 PASS; #101 waits on parth's fixes; #98 waits on ojas's approval to merge
