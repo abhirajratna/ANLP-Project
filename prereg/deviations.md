@@ -462,6 +462,9 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     training split and takes MBPP's fits. The fit-half (`split == 0`) results of G1 remain
     development results. The policies were still designed on `split == 0`, so the `split == 1`
     slice is reported beside every full-test number, as before.
+    *GSM8K subset.* The calibrators and conformal budgets use a fixed random draw of 1,500
+    GSM8K train problems (seed 20261231, `artifacts/c3/g3_fit_docs_gsm8k-train.json`), over
+    twice the 660 of the G1 fits. MBPP uses all 459.
     *Conformal budgets.* The guarantee needs calibration and test problems to be exchangeable.
     Train against test is an assumption, and it may fail: the instruct models may have been
     tuned on GSM8K train, which would make the budget too loose on test. The guarantee is

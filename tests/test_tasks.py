@@ -144,3 +144,16 @@ def test_the_committed_train_manifests_hold_no_report_half_and_no_test_problem()
         dup = {int(k) for k in meta["excluded_repeated_in_test"]}
         assert set(split.values()) == {0} and len(dup) == n_dup
         assert {int(k) for k in split} == set(range(TASKS[task].n)) - dup
+
+
+def test_the_fixed_gsm8k_train_subset_is_the_draw_it_names():
+    import json
+    from pathlib import Path
+
+    import numpy as np
+
+    d = json.loads((Path(__file__).resolve().parents[1]
+                    / "artifacts/c3/g3_fit_docs_gsm8k-train.json").read_text())
+    draw = np.random.default_rng(d["seed"]).choice(d["of"], size=d["n"], replace=False)
+    assert d["of"] == TASKS[d["task"]].n and d["doc_ids"] == sorted(int(i) for i in draw)
+    assert len(set(d["doc_ids"])) == d["n"] == 1500
