@@ -124,3 +124,28 @@ def test_d_par_has_a_macro_per_mask_rate_below_one(tmp_path):
                 assert value(mac[name]) == pytest.approx(e["D_par"]["mean"], abs=5e-4), name
                 for side, b in (("Lo", 0), ("Hi", 1)):
                     assert value(mac[name + side]) == pytest.approx(e["D_par"]["ci95"][b], abs=5e-4)
+
+
+TASKS = {"Gsm": "t10_llada-8b-instruct_fp16_c2-gsm8k", "Mbpp": "t10_llada-8b-instruct_fp16_c2-mbpp"}
+
+
+def test_instruct_task_macros_are_their_artifact_values(tmp_path):
+    import pandas as pd
+
+    mac = dict(run(tmp_path / "macros_t10.tex"))
+    for word, stem in TASKS.items():
+        rt = json.loads((C2 / f"{stem}.json").read_text())["real_text"]
+        pre = f"CTwoTTenInstruct{word}"
+        assert value(mac[pre + "NDocs"]) == rt["n_docs"]
+        for e in rt["per_k_rates_below_1"]:
+            if e["k"] == 8:
+                assert value(mac[pre + "DparKEight"]) == pytest.approx(e["D_par"]["mean"], abs=5e-5)
+                assert value(mac[pre + "DparKEightLo"]) == pytest.approx(e["D_par"]["ci95"][0], abs=5e-5)
+                assert value(mac[pre + "DisKEight"]) == pytest.approx(e["disagreement"]["mean"], abs=5e-5)
+        for e in rt["per_k_rate"]:
+            if e["k"] == 8 and e["rate"] in (0.9, 1.0):
+                name = pre + "DparKEightRate" + RATE[e["rate"]]
+                assert value(mac[name]) == pytest.approx(e["D_par"]["mean"], abs=5e-3), name
+        df = pd.read_parquet(C2 / f"{stem}.text.parquet")
+        low = df[(df.target_rate - 0.1).abs() < 1e-9].drop_duplicates("doc_id").mask_rate.mean()
+        assert value(mac[pre + "RealisedRatePtOne"]) == pytest.approx(low, abs=5e-3)
