@@ -43,7 +43,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import numpy as np
 
-from fit_c3b_calibrator import active_block_mask, require_active_block, trace_design
+from fit_c3b_calibrator import (active_block_mask, refuse_overwrite, require_active_block,
+                                trace_design)
 from c3 import DEFAULT_KNOTS
 from c3.assemble import read_trace_table, trace_meta
 from c3.calibrators import DECODE_FEATURES, ContextLogistic, pool_weights
@@ -165,6 +166,7 @@ def main() -> int:
     ap.add_argument("--block-length", type=int, default=32)
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
+    refuse_overwrite(a.out)
 
     split = load_split(a.manifest, trace_meta(a.traces).get("dataset"))
     fit_docs = sorted(d for d, h in split.items() if h == 0)

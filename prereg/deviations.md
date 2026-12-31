@@ -481,7 +481,9 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     the trigger; the trigger needs high losses there, which make the budget smaller. If no budget
     can be recalibrated, that alpha has no budget and no guarantee. The check needs every
     `split == 0` document in every arm, except those the collection recorded as too long or
-    non-finite. HumanEval takes the budget this rule gives MBPP, without a guarantee.
+    non-finite, and at most 1% of them per arm (added 31 Dec 2026, before any trace was read by
+    the check): above that it refuses, because the missing documents could decide the outcome.
+    The token limit must be the one of the train traces. HumanEval takes the budget this rule gives MBPP, without a guarantee.
     A table row may cite an alpha only with the beta and the scope of guarantee in the output of
     that script; a recalibrated beta cites it on the `split == 1` slice, not on the full test set.
 
@@ -556,6 +558,10 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     - **Matched-speed rows carry no conformal guarantee.** Deviation 26 sets beta to match a speed.
       Only rows run at a budget calibrated for an alpha fixed in advance may cite one, and every
       alpha asked for is reported, also those without a guarantee.
+    - **The October report runs cannot be repeated from the current code.** `scripts/run_t12.py` now
+      refuses a C3a or C3b calibrator from traces without blocks outside the fit half. The October
+      sweep used such C3a calibrators, so `slurm/t12_report_ada.sh` and `scripts/jarvis_t12.sh` stop
+      there. To repeat them, use the commit in each run's provenance stamp.
     - **Feature ranges.** The first step of a 256-token decode has `log_n_masked` = 5.545, above the
       5.533 that MBPP's fit saw (GSM8K's reaches it). C3b runs unclamped, as its budgets are
       calibrated; values outside the range are logged.

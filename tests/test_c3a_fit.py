@@ -40,6 +40,8 @@ def test_fit_reads_only_the_fit_half_and_freezes_a_loadable_calibrator(tmp_path)
     assert rec["n_fit_docs"] == len(fit_docs) and rec["n_fit_positions"] == len(dec)
     assert rec["features_requested"] == list(DECODE_FEATURES)
     assert rec["split"]["fit_half"] == 0 and "git_commit" in rec["provenance"]
+    before, again = out.read_bytes(), subprocess.run(p.args, cwd=ROOT, capture_output=True, text=True)
+    assert again.returncode and "append-only" in again.stderr and out.read_bytes() == before
     chk = rec["dev_check"]
     assert chk["n_dev_fit_docs"] + chk["n_dev_eval_docs"] == len(fit_docs)
     assert rec["n_fit_states"] > 0 and 0.0 <= rec["monotone_share"] <= 1.0
