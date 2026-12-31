@@ -1,6 +1,6 @@
 ---
 member: ojas
-updated: 2026-12-31T14:35:33Z
-branch: ojas/c2-instruct-dpar
+updated: 2026-12-31T14:44:42Z
+branch: ojas/c2-instruct-paper
 ---
-c2-probe: Instruct D_par done and in #103; #106 passed, #107 NEEDS_FIX; #98/#103 wait on ojas
+c2-probe: Instruct numbers written up (appendix PR); #98, #103 and it wait on ojas to merge
