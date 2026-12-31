@@ -10,9 +10,9 @@
 % We audit two 8B-scale families and one 110M MDLM on FineWeb-Edu, GSM8K and MBPP, with model
 % type and text type confounded; the 7--8B models' C1 traces are in fp16, as the GPUs we traced on lack bfloat16. C2's
 % exact terms cover one synthetic distribution and one 110M fine-tune, which reads the $\rho$ marker only in
-% part, so (B) moves with $\rho$ and $k$ too; on real text it has only a top-token proxy for (A), and a
-% divergence between parallel and sequential distributions was not computed.
-We evaluate two 7--8B families (fp16 traces) and one 110M MDLM across FineWeb-Edu, GSM8K and MBPP. Model and text type are confounded except in one $2{\times}2$ with LLaDA-8B on two texts, where ``text'' is corpus, prompt and answer length together; Dream was not crossed. C2 covers one synthetic distribution and one 110M fine-tune, which reads the $\rho$ marker only in part, so (B) moves with $\rho$ and $k$ too; on real text it has only a top-token proxy for (A), and a divergence between parallel and sequential distributions was not computed.
+% part, so (B) moves with $\rho$ and $k$ too; on real text it has only proxies for (A), of the model's own
+% predictions (Sec. 5, D_par).
+We evaluate two 7--8B families (fp16 traces) and one 110M MDLM across FineWeb-Edu, GSM8K and MBPP. Model and text type are confounded except in one $2{\times}2$ with LLaDA-8B on two texts, where ``text'' is corpus, prompt and answer length together; Dream was not crossed. C2 covers one synthetic distribution and one 110M fine-tune, which reads the $\rho$ marker only in part, so (B) moves with $\rho$ and $k$ too; on real text it has only proxies for (A) (top-token disagreement and a parallel--sequential divergence), which reflect the model's predictions, not the text's dependence.
 
 \paragraph{Design and estimators.}
 Since C1 is teacher-forced, its states are those of an always-right decoder,
