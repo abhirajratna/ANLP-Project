@@ -316,6 +316,7 @@ class C3a:
     log: list | None = field(default=None, repr=False)
     name: str = "c3a"
     needs_state: bool = True
+    last_pi: object = field(default=None, init=False, repr=False)  # of the last step, for the record
 
     def state_features(self, ctx) -> tuple[dict, list]:
         """(the features the calibrator is given, the names outside its fit range)."""
@@ -340,6 +341,7 @@ class C3a:
 
     def select(self, stats, ctx):
         c, outside = self.calibrated(stats, ctx)
+        self.last_pi = c
         n = max(1, int(np.sum(c >= 1.0 - self.alpha)))
         if self.log is not None:
             self.log.append({"step": int(ctx.step), **ctx.state, "n_eligible": int(c.size),
@@ -402,6 +404,7 @@ class C3b:
     clamp: bool = False     # unclamped is what the conformal budget was calibrated with
     log: list | None = field(default=None, repr=False)
     name: str = "c3b"
+    last_pi: object = field(default=None, init=False, repr=False)  # of the last step, for the record
 
     def __post_init__(self) -> None:
         if not self.beta > 0:
@@ -471,6 +474,7 @@ class C3b:
 
     def select(self, stats, ctx):
         p, outside = self.calibrated(stats, ctx)
+        self.last_pi = p
         order, n, spent = budget_prefix(p, self.beta)
         if self.log is not None:
             self.log.append({"step": int(ctx.step), "block": int(getattr(ctx, "block", 0)),

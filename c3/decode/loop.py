@@ -49,6 +49,7 @@ class StepRecord:
     entropy: np.ndarray
     margin: np.ndarray
     p_true: np.ndarray       # NaN without a reference
+    pi: np.ndarray | None = None    # the calibrated policies' probability; None for the others
 
 
 @dataclass
@@ -197,12 +198,14 @@ def decode(model, x_init, policy, block_length: int | None = None, max_steps: in
         for pos in commit.tolist():
             prev_logp.pop(pos, None)
         if record:
+            pi = getattr(policy, "last_pi", None)
             res.steps.append(StepRecord(
                 step=step, block=b, n_masked=int(masked.sum()), n_eligible=int(positions.size),
                 positions=commit, tokens=np.asarray(tokens, dtype=np.int64),
                 conf=np.asarray(stats["conf"])[chosen], ell=np.asarray(stats["ell"])[chosen],
                 entropy=np.asarray(stats["entropy"])[chosen],
                 margin=np.asarray(stats["margin"])[chosen],
-                p_true=np.asarray(stats["p_true"])[chosen]))
+                p_true=np.asarray(stats["p_true"])[chosen],
+                pi=None if pi is None else np.asarray(pi)[chosen]))
     res.tokens = x
     return res
