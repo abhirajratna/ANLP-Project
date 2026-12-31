@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2026-12-31T15:42:02Z
+updated: 2026-12-31T15:48:55Z
 branch: parth/g1-ruling-note
 ---
-#111 and the step 2 script (parth/c3b-dev-choice @ 1f07b0a) need review; train traces queued on Ada, VPN down
+#111 merged; #112 @ e28dcee (step 2 script, exact-speed correction) needs a re-check; train traces queued on Ada, VPN down
