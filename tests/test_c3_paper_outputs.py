@@ -1846,5 +1846,14 @@ def test_score_t12_and_the_paper_outputs_agree_on_the_key():
         "score_t12_mod", Path(__file__).resolve().parents[1] / "scripts" / "score_t12.py")
     st = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(st)
-    for m in (_multi(), meta_of("gsm8k", 0, nshards=1)):
+    for m in (_multi(), meta_of("gsm8k", 0, nshards=1), _multi(osdt_schedule_sha256="s1")):
         assert st.run_identity(m) == P._run_identity(m)
+
+
+def test_two_runs_differing_only_in_the_osdt_schedule_are_not_one_run():
+    m = meta_of("gsm8k", 0, nshards=1)
+    before = P.run_key(m)
+    a, b = ({**m, "osdt_schedule_sha256": s} for s in ("s1", "s2"))
+    assert len({before, P.run_key(a), P.run_key(b)}) == 3
+    # a run without a schedule keeps the key it had before the field existed
+    assert P.run_key({**m, "osdt_schedule_sha256": None}) == before

@@ -16,6 +16,10 @@
         --calibrator <c3a calibrator from scripts/fit_c3a_calibrator.py>.json \\
         --calibrator <c3b calibrator from scripts/fit_c3b_calibrator.py>.json
 
+    # OSDT: Phase 1 once per task, on one fit-half problem, then the sweep reads the file
+    python scripts/run_t12.py ... --half fit --profile-osdt runs/t12/osdt-gsm8k.json
+    python scripts/run_t12.py ... --configs grid.json --osdt-schedule runs/t12/osdt-gsm8k.json
+
 Each problem is decoded by ``c3.decode.generate.generate``: the prompt, 256 masks, blocks
 of 32, greedy.  The grid is ``{"configs": [{"policy": "topk_conf", "k": 2}, ...]}`` with
 the policies of ``c3.decode.policies.POLICIES``; C3a and C3b each need ``--calibrator``
@@ -62,7 +66,7 @@ from c3.provenance import collect as provenance, sha256_file
 IDENTITY = ("model", "model_revision", "precision", "task", "task_jsonl_sha256",
             "manifest_sha256", "half", "gen_length", "block_length", "decoding", "prompt",
             "configs_sha256", "calibrator_sha256", "calibrator_sha256_by_kind", "c3a_clamp",
-            "pc_sampler_variant", "shard", "num_shards")
+            "osdt_schedule_sha256", "pc_sampler_variant", "shard", "num_shards")
 
 # The calibrator ``kind`` each policy of CALIBRATED takes, and the script that fits it.
 CALIBRATOR_KIND = {"c3a": "context_logistic", "c3b": "position_logistic"}
@@ -133,8 +137,59 @@ def calibrator_meta(paths, calibrators: dict) -> dict:
             "calibrator_sha256_by_kind": by_kind}
 
 
+# What a schedule must share with the run that uses it: thresholds profiled under another
+# model, precision, task, prompt or block layout are not this run's OSDT.
+OSDT_MATCH = ("model", "model_revision", "precision", "task", "gen_length", "block_length",
+              "prompt")
+
+
+def fit_half_only(doc_id: int, manifest) -> None:
+    split = {int(k): int(v) for k, v in json.loads(Path(manifest).read_text()).items()}
+    if split.get(int(doc_id)) != 0:
+        raise SystemExit(f"OSDT was profiled on problem {doc_id}, which {manifest} does not put "
+                         f"in the fit half; the thresholds would be tuned on scored data")
+
+
+def load_osdt_schedule(path, run: dict, manifest=None) -> dict:
+    """The Phase 1 file ``--profile-osdt`` wrote, with block indices as ints again.
+
+    Refused unless it matches ``run`` on every ``OSDT_MATCH`` field and, given the split
+    ``manifest``, was profiled on a fit-half problem.
+    """
+    d = json.loads(Path(path).read_text())
+    if d.get("kind") != "osdt_schedule":
+        raise SystemExit(f"{path}: not an OSDT schedule (kind {d.get('kind')!r})")
+    diff = {k: (d.get(k), run.get(k)) for k in OSDT_MATCH if d.get(k) != run.get(k)}
+    if diff:
+        raise SystemExit(f"{path}: profiled under different conditions (schedule, run): {diff}")
+    if manifest:
+        fit_half_only(d["doc_id"], manifest)
+    # JSON turns the block keys into strings; OSDT looks blocks up by int and would fall
+    # back to the static tau at every block without complaint.
+    return {**d, "schedule": {int(b): v for b, v in d["schedule"].items()}}
+
+
+def profile_osdt_file(model, record: dict, prompt_ids, run: dict, out, tau: float = 0.9,
+                      mode: str = "block", mu: str = "q1") -> dict:
+    """OSDT Phase 1 on one problem, written to ``out`` for ``--osdt-schedule``."""
+    import numpy as np
+
+    from c3.decode.policies import profile_osdt
+
+    x = np.concatenate([np.asarray(prompt_ids, np.int64),
+                        np.full(run["gen_length"], int(model.mask_token_id), np.int64)])
+    sched = profile_osdt(model, x, tau=tau, mode=mode, mu=mu, block_length=run["block_length"])
+    d = {"kind": "osdt_schedule", **{k: run.get(k) for k in OSDT_MATCH},
+         "doc_id": int(record["doc_id"]), "tau": tau, "mode": mode, "mu": mu,
+         "schedule": {str(b): v for b, v in sched.items()}, "provenance": run.get("provenance")}
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(d, indent=2, default=str))
+    return d
+
+
 def build_policy(cfg: dict, calibrators: dict | None = None, log_freq=None,
-                 clamp: bool = False):
+                 clamp: bool = False, osdt: dict | None = None):
     name = cfg["policy"]
     kw = {k: v for k, v in cfg.items() if k != "policy"}
     if name in CALIBRATED:
@@ -146,6 +201,11 @@ def build_policy(cfg: dict, calibrators: dict | None = None, log_freq=None,
                              f"(fit with {FIT_SCRIPT[kind]})")
         kw["calibrator"] = calibrators[kind]
         kw["clamp"] = clamp
+    if name == "osdt":
+        if osdt is None:
+            raise SystemExit("osdt needs --osdt-schedule (write one with --profile-osdt)")
+        # A block the profile never reached falls back to the tau it was profiled with.
+        kw = {"tau": osdt["tau"], **kw, "schedule": osdt["schedule"]}
     if name == "pc_sampler" and log_freq is not None:
         kw["log_freq"] = log_freq
     return POLICIES[name](**kw)
@@ -231,8 +291,11 @@ def open_run(meta_path: Path, meta: dict, allow_mixed_commits: bool) -> dict:
 
 def run_sweep(model, tok, records, prompts, configs, out: Path, stem: str, meta: dict,
               calibrators: dict | None = None, log_freq=None, clamp: bool = False, until=None,
-              allow_mixed_commits: bool = False) -> Path:
+              allow_mixed_commits: bool = False, osdt: dict | None = None) -> Path:
     """Decode every (problem, configuration) not yet recorded; problems are the outer loop."""
+    # Before the run is opened: a grid that cannot be built must not leave a meta behind.
+    policies = [(config_key(c), c, build_policy(c, calibrators, log_freq, clamp, osdt))
+                for c in configs]
     out.mkdir(parents=True, exist_ok=True)
     meta = open_run(out / f"{stem}.meta.json", meta, allow_mixed_commits)
     stamp = {"run_id": meta["run_id"], "precision": meta["precision"],
@@ -240,7 +303,6 @@ def run_sweep(model, tok, records, prompts, configs, out: Path, stem: str, meta:
     rec_path = out / f"{stem}.jsonl"
     repair_tail(rec_path)
     done = done_pairs(rec_path)
-    policies = [(config_key(c), c, build_policy(c, calibrators, log_freq, clamp)) for c in configs]
     stops = stop_ids(tok)
     print(f"[t12] {meta['task']} {meta['half']}: {len(records)} problems, {len(configs)} "
           f"configurations, {len(done)} records already done (run {meta['run_id']})", flush=True)
@@ -305,7 +367,12 @@ def main() -> int:
     ap.add_argument("--fewshot", type=int, default=5, help="examples for --prompt lmeval")
     ap.add_argument("--fewshot-jsonl", default=None,
                     help="the few-shot pool (GSM8K train split; default: the pinned hub revision)")
-    ap.add_argument("--configs", required=True, help="policy grid JSON")
+    ap.add_argument("--configs", default=None, help="policy grid JSON (required for a sweep)")
+    ap.add_argument("--osdt-schedule", default=None,
+                    help="OSDT's thresholds, from --profile-osdt; required if the grid has osdt")
+    ap.add_argument("--profile-osdt", default=None, metavar="OUT",
+                    help="run OSDT's Phase 1 on the first selected problem (--half fit), write "
+                         "its thresholds to OUT and stop")
     ap.add_argument("--calibrator", action="append", default=None,
                     help="frozen C3a / C3b calibrator (artifacts/c3/...); repeat for one per kind")
     ap.add_argument("--clamp", action="store_true",
@@ -322,6 +389,10 @@ def main() -> int:
     a = ap.parse_args()
     if a.half != "all" and not a.manifest:
         raise SystemExit("--half fit/report needs --manifest")
+    if (a.configs is None) == (a.profile_osdt is None):
+        raise SystemExit("give exactly one of --configs (a sweep) or --profile-osdt")
+    if a.profile_osdt and a.half != "fit":
+        raise SystemExit("--profile-osdt needs --half fit: it sets the policy's thresholds")
     if a.prompt == "lmeval" and a.task not in LMEVAL:
         raise SystemExit(f"--prompt lmeval is defined for {sorted(LMEVAL)} only")
 
@@ -331,7 +402,7 @@ def main() -> int:
     det = set_deterministic(0)
     tasks = load_task(a.task, a.task_jsonl)
     records = select_records(tasks, a.manifest, a.half, a.limit, a.shard, a.num_shards)
-    configs = load_configs(a.configs)
+    configs = load_configs(a.configs) if a.configs else []
     log_freq = None
     calibrators = load_calibrators(a.calibrator)
     t_load = time.perf_counter()
@@ -366,14 +437,26 @@ def main() -> int:
             "doc_ids": [int(r["doc_id"]) for r in records],
             "gen_length": a.gen_length, "block_length": a.block_length, "decoding": "greedy",
             "prompt": prompt_id, "stop_ids": sorted(stop_ids(tok)),
-            "configs": configs, "configs_path": a.configs, "configs_sha256": sha256_file(a.configs),
+            "configs": configs, "configs_path": a.configs,
+            "configs_sha256": sha256_file(a.configs) if a.configs else None,
             **calibrator_meta(a.calibrator, calibrators),
             "c3a_clamp": bool(a.clamp),
             "pc_sampler_variant": "full" if log_freq is not None else "position-only",
             "deterministic": det, "provenance": provenance(with_gpu=True)}
+    if a.profile_osdt:
+        d = profile_osdt_file(model, records[0], prompts[int(records[0]["doc_id"])], meta,
+                              a.profile_osdt)
+        print(f"[t12] OSDT schedule from problem {d['doc_id']}: {d['schedule']} -> "
+              f"{a.profile_osdt}", flush=True)
+        return 0
+    osdt = None
+    if a.osdt_schedule:
+        osdt = load_osdt_schedule(a.osdt_schedule, meta, a.manifest)
+        meta.update(osdt_schedule=a.osdt_schedule,
+                    osdt_schedule_sha256=sha256_file(a.osdt_schedule))
     run_sweep(model, tok, records, prompts, configs, Path(a.out_dir),
               f"t12.shard{a.shard}of{a.num_shards}", meta, calibrators, log_freq, a.clamp,
-              until, a.allow_mixed_commits)
+              until, a.allow_mixed_commits, osdt)
     return 0
 
 

@@ -26,7 +26,8 @@
 #
 # Knobs: C3_TASK (gsm8k|mbpp), C3_HALF (fit|report|all), C3_TAG (output name), C3_CONFIGS
 # (grid JSON, relative to the repo), C3_LIMIT, C3_PROMPT (chat|lmeval), C3_FEWSHOT (5),
-# C3_CALIBRATOR (frozen C3a calibrator), C3_NUM_SHARDS, C3_EXTRA_ARGS.  Records go
+# C3_CALIBRATOR (frozen calibrators, one per kind, separated by ';' because --export splits
+# on ','), C3_OSDT_SCHEDULE (from run_t12.py --profile-osdt), C3_NUM_SHARDS, C3_EXTRA_ARGS.  Records go
 # straight to /home2/$USER/c3-runs/t12/$C3_TAG (small, fsync'd per problem), so a
 # requeued task resumes where it stopped.  The report half is the sweep's, not a
 # pre-registered endpoint (plan to the final: "T12 is not a pre-registered endpoint").
@@ -75,7 +76,11 @@ ARGS=(--model "$MODEL" --precision fp16 --device cuda --device-map auto --max-me
       --unigram-docs "$PERSIST/corpus/reserve_docs.jsonl"
       --shard "$SHARD" --num-shards "$NUM_SHARDS" --label "ada-$TAG" --out-dir "$OUT")
 [ -n "${C3_LIMIT:-}" ] && ARGS+=(--limit "$C3_LIMIT")
-[ -n "${C3_CALIBRATOR:-}" ] && ARGS+=(--calibrator "$C3_CALIBRATOR")
+if [ -n "${C3_CALIBRATOR:-}" ]; then
+    IFS=';' read -ra CALS <<< "$C3_CALIBRATOR"
+    for c in "${CALS[@]}"; do ARGS+=(--calibrator "$c"); done
+fi
+[ -n "${C3_OSDT_SCHEDULE:-}" ] && ARGS+=(--osdt-schedule "$C3_OSDT_SCHEDULE")
 # shellcheck disable=SC2086
 "$C3_PY" scripts/run_t12.py "${ARGS[@]}" "${MODEL_PATH_ARG[@]}" ${C3_EXTRA_ARGS:-} &
 RC=0

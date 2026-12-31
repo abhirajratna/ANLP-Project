@@ -82,6 +82,9 @@ def run_identity(meta: dict) -> dict:
     ident = {f: meta.get(f) for f in RUN_FIELDS}
     if ident.get("calibrator_sha256") is None and meta.get("calibrator_sha256_by_kind"):
         ident["calibrator_sha256_by_kind"] = meta["calibrator_sha256_by_kind"]
+    # Present only when the run had a schedule, so no earlier run key moves.
+    if meta.get("osdt_schedule_sha256"):
+        ident["osdt_schedule_sha256"] = meta["osdt_schedule_sha256"]
     return ident
 
 

@@ -410,3 +410,71 @@ def test_resume_compares_the_digests_by_kind_and_accepts_an_older_meta(tmp_path)
     with pytest.raises(SystemExit, match="calibrator_sha256"):
         run_t12.open_run(path, _meta(calibrator_sha256="w",
                                      calibrator_sha256_by_kind={"context_logistic": "w"}), False)
+
+
+# --------------------------------------------------------------------------- #
+# OSDT: Phase 1 to a file, the file into the sweep
+# --------------------------------------------------------------------------- #
+
+def _osdt_run(**over):
+    run = {"model": "toy", "model_revision": None, "precision": "fp32", "task": "gsm8k",
+           "gen_length": 16, "block_length": 8, "prompt": {"format": "chat", "fewshot": 0}}
+    return {**run, **over}
+
+
+def _profiled(tmp_path, doc_id=0):
+    from c3.traces.models import ToyDiffusionLM
+
+    rec = _recs(3)[doc_id]
+    path = tmp_path / "osdt.json"
+    written = run_t12.profile_osdt_file(ToyDiffusionLM(noise_dispersion=0.3), rec,
+                                        task_prompt("gsm8k", rec, ChatTok()), _osdt_run(), path)
+    return path, written
+
+
+def test_a_profiled_schedule_survives_the_file_with_integer_blocks(tmp_path):
+    """JSON makes the block keys strings.  Left so, OSDT.schedule.get(0) misses at every
+    block and the policy is the static tau again, with no error."""
+    pytest.importorskip("torch")
+    path, written = _profiled(tmp_path)
+    got = run_t12.load_osdt_schedule(path, _osdt_run())
+    assert sorted(got["schedule"]) == [0, 1]                       # 16 tokens, blocks of 8
+    assert {str(k): v for k, v in got["schedule"].items()} == written["schedule"]
+    policy = run_t12.build_policy({"policy": "osdt", "kappa": 1.0, "eps": 0.0}, osdt=got)
+
+    class Ctx:
+        block, block_step = 1, 0
+    assert policy.tau_eff(Ctx) == pytest.approx(got["schedule"][1])
+
+
+@pytest.mark.parametrize("field,value", [("precision", "fp16"), ("task", "mbpp"),
+                                         ("block_length", 32), ("model", "other")])
+def test_a_schedule_from_another_setting_is_refused(tmp_path, field, value):
+    pytest.importorskip("torch")
+    path, _ = _profiled(tmp_path)
+    with pytest.raises(SystemExit, match=field):
+        run_t12.load_osdt_schedule(path, _osdt_run(**{field: value}))
+
+
+def test_a_schedule_profiled_on_a_report_problem_is_refused(tmp_path):
+    pytest.importorskip("torch")
+    path, _ = _profiled(tmp_path, doc_id=1)
+    manifest = tmp_path / "split.json"
+    manifest.write_text(json.dumps({"0": 0, "1": 1, "2": 0}))
+    with pytest.raises(SystemExit, match="fit half"):
+        run_t12.load_osdt_schedule(path, _osdt_run(), manifest)
+    manifest.write_text(json.dumps({"0": 1, "1": 0, "2": 1}))
+    assert run_t12.load_osdt_schedule(path, _osdt_run(), manifest)["doc_id"] == 1
+
+
+def test_osdt_runs_through_the_sweep_and_is_refused_without_a_schedule(tmp_path):
+    pytest.importorskip("torch")
+    from c3.traces.models import ToyDiffusionLM
+
+    cfg = [{"policy": "osdt", "kappa": 0.75, "eps": 0.2}]
+    with pytest.raises(SystemExit, match="--osdt-schedule"):
+        _sweep(tmp_path, ToyDiffusionLM(), cfg)
+    assert not (tmp_path / "out").exists(), "a refused grid must not open a run"
+    sched = run_t12.load_osdt_schedule(_profiled(tmp_path)[0], _osdt_run())
+    recs = _read(_sweep(tmp_path, ToyDiffusionLM(noise_dispersion=0.3), cfg, osdt=sched))
+    assert [r["error"] for r in recs] == [None] * 3 and all(r["n_committed"] == 16 for r in recs)
