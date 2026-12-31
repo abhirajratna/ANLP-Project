@@ -451,3 +451,14 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       Report halves of the instruct arms: 156% [124, 212] LLaDA GSM8K, 94% [87, 101] LLaDA MBPP, 90% [83, 98] Dream
       GSM8K, 101% [95, 108] Dream MBPP; fit halves 126%, 94%, 88%, 99%. The statements on the instruct models are for
       the arms' chat prompts: with the few-shot prompt LLaDA-8B-Instruct's curse on GSM8K is not detected.
+
+28. **Section 6: final fits use the official train splits (31 Dec 2026, before any G3 run).**
+    Deviation 26 reports the full test sets. Fitting on `split == 0` would then fit on part of
+    the reported data, so the calibrators, conformal budgets, OSDT schedules and speed knobs
+    of the final sweep are fitted on GSM8K train (7,473 problems) and MBPP train + validation
+    (459 of 464). Five MBPP problems are left out because the test split repeats their text;
+    `artifacts/split_manifest_mbpp-train.meta.json` lists them. The rule ignores case,
+    punctuation and the word "python"; problems that are only similar remain. HumanEval has no
+    training split and takes MBPP's fits. The fit-half (`split == 0`) results of G1 remain
+    development results. The policies were still designed on `split == 0`, so the `split == 1`
+    slice is reported beside every full-test number, as before.
