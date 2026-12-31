@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2026-12-31T15:29:09Z
+updated: 2026-12-31T15:42:02Z
 branch: parth/g1-ruling-note
 ---
-#107/#109/#110 merged; pilots clean; train collection queued on Ada (158390-158395); #111 (OSDT rule) needs review
+#111 and the step 2 script (parth/c3b-dev-choice @ 1f07b0a) need review; train traces queued on Ada, VPN down
