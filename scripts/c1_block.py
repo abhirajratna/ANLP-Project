@@ -12,9 +12,10 @@ traces (``collect_traces.py --block-length``) this takes the same states twice:
 * ``span``: pools from all masked positions of the same states, C1's definition;
 
 and gives E1 = Delta(HI) - Delta(1), Delta(m) = E_m[conf - agree] (positive = overconfident), for each,
-their difference (paired: same documents, states and resamples), and E1 in the first block and in the
-later ones.  HI = 16 on states with at least 16 eligible positions (primary); HI = 32 on states with a
-full block, which are block starts only (secondary).  Pool expectations are exact, not sampled.
+their difference (paired: same documents, states and resamples), E1 in the first block and in the later
+ones, and E1 by how full the block still is.  HI = 16 on states with at least 16 eligible positions
+(primary); HI = 32 on full blocks, k = 4 only, since teacher-forced block starts are the same states for
+every k.  Pool expectations are exact, not sampled.  ``decision`` applies the rule of deviation 29.
 
 ``--half fit`` reads the fit half alone.  ``--half report`` also gives the whole winner's curse in the
 block (E1 minus own miscalibration), pi_hat(l) fitted on the fit half's eligible rows, with the interval
@@ -44,15 +45,42 @@ from c3.provenance import collect as provenance, sha256_file  # noqa: E402
 from c3.stats import doc_boot_counts, percentile_ci  # noqa: E402
 from c3.traces.collect import BLOCK_COLUMNS  # noqa: E402
 
-PRIMARY = 16
-HIS = (PRIMARY, 32)
+PRIMARY, BLOCK = 16, 32
+FILL = ((16, 19), (20, 23), (24, 27), (28, 31), (32, 32))     # eligible positions left; whole blocks at k = 4: 16, 20, ...
 MIN_DOCS = 20                 # contributing documents a contrast needs, as in c1_mask_rate.py
+EXPECT = {"model": "llada-8b-instruct", "dataset": "gsm8k", "precision": "fp16", "task_format": "chat",
+          "limit": None, "doc_ids_file": None}
 
 
 def summary(value: float, draws: np.ndarray) -> dict:
     if not np.isfinite(draws).all():
         raise SystemExit("some resamples have no value: too few documents")
     return {"value": float(value), "ci": list(percentile_ci(draws)), "n_draws": int(draws.size)}
+
+
+def verdict(ci) -> str:
+    return "above 0" if ci[0] > 0 else "below 0" if ci[1] < 0 else "holds 0"
+
+
+def decide(r: dict) -> dict:
+    """The rule of deviation 29 on one ``analyse`` result with HI = 16."""
+    def of(cell):
+        return verdict(cell["block"]["E1"]["ci"]) if "block" in cell else "not measured"
+    v = {"pooled": of(r["all"]), "full_block": of(r["by_fill"]["32-32"]), "later_blocks": of(r["later_blocks"])}
+    word = {"above 0": "grows", "below 0": "falls"}.get(v["pooled"])
+    if word is None:
+        v["E1"] = "no change with the field detected inside a block"
+    elif v["full_block"] != v["pooled"]:
+        v["E1"] = "depends on how full the block is"
+    else:
+        v["E1"] = f"overconfidence {word} with the field inside a block"
+    if word and v["later_blocks"] != v["pooled"]:
+        v["E1"] += ", in the first block only" if v["later_blocks"] != "not measured" else "; later blocks not measured"
+    if "curse_block" in r:
+        c = {f: verdict(x["ci"]) for f, x in r["curse_block"].items()}
+        v["curse_by_knots"] = c
+        v["curse"] = c["spline"] if len(set(c.values())) == 1 else "not determined: the knot sets disagree"
+    return v
 
 
 def analyse(df, hi: int, fit_docs, target_docs, n_boot: int, cal_boot: int = 0, seed: int = 0) -> dict:
@@ -67,16 +95,20 @@ def analyse(df, hi: int, fit_docs, target_docs, n_boot: int, cal_boot: int = 0, 
     counts = doc_boot_counts(codes.size, n_boot, seed=seed, label="c1-block")
     ex = dict(method="exact", pool_sizes=tuple(m for m in POOL_SIZES if m <= hi), min_state_size=hi)
     target = {k: np.isin(p.doc_id, target_docs) for k, p in pos.items()}
-    out, draws = {}, {}
-    for where in ("all", "first_block", "later_blocks"):
-        got = {}
+    left = {"block": el["n_eligible"].to_numpy(), "span": df["n_eligible"].to_numpy()}
+    cells = {"all": None, "first_block": {k: ~x for k, x in later.items()}, "later_blocks": later}
+    if hi == PRIMARY:
+        cells |= {f"{a}-{b}": {k: (x >= a) & (x <= b) for k, x in left.items()} for a, b in FILL}
+    out, by_fill = {}, {}
+    for where, sel in cells.items():
+        got, draws = {}, {}
+        (by_fill if where[0].isdigit() else out)[where] = got
         for field, p in pos.items():
-            keep = target[field]
-            if where != "all":
-                keep = keep & (later[field] == (where == "later_blocks"))
+            keep = target[field] if sel is None else target[field] & sel[field]
             docs, states = np.unique(p.doc_id[keep]).size, np.unique(p.state_id[keep]).size
-            if docs < MIN_DOCS:
-                raise SystemExit(f"hi = {hi}, {where}: only {docs} documents")
+            if docs < MIN_DOCS:             # recorded, not fatal: the report half is run once
+                got["missing"] = f"only {docs} documents"
+                break
             use = np.isin(codes, np.unique(p.doc_id[keep]))      # resample contributing documents only
             c = doc_boot_counts(int(use.sum()), n_boot, seed=seed, label="c1-block")
             d = delta_m(None, p, codes[use], c, pos_mask=keep, **ex)
@@ -85,9 +117,11 @@ def analyse(df, hi: int, fit_docs, target_docs, n_boot: int, cal_boot: int = 0, 
                           "delta": {str(int(m)): summary(d.point[j], d.draws[:, j])
                                     for j, m in enumerate(d.levels)}}
             draws[field] = v
-        got["block_minus_span"] = summary(draws["block"][0] - draws["span"][0],
-                                          draws["block"][1] - draws["span"][1])
-        out[where] = got
+        else:
+            got["block_minus_span"] = summary(draws["block"][0] - draws["span"][0],
+                                              draws["block"][1] - draws["span"][1])
+    if by_fill:
+        out["by_fill"] = by_fill
     if cal_boot:
         p, rep = pos["block"], target["block"]
         out["curse_block"] = {}
@@ -99,6 +133,8 @@ def analyse(df, hi: int, fit_docs, target_docs, n_boot: int, cal_boot: int = 0, 
                            fit_min_state_size=hi, **ex)
             f, r = ts.field.contrast(hi, 1), ts.residual.contrast(hi, 1)
             out["curse_block"][form] = summary(f[0] + r[0], f[1] + r[1])
+    if hi == PRIMARY:
+        out["decision"] = decide(out)
     return out
 
 
@@ -115,6 +151,9 @@ def main(argv=None) -> int:
     if Path(a.out).exists():
         raise SystemExit(f"{a.out} exists: artefacts are append-only, choose a new name")
     meta = trace_meta(a.traces)
+    diff = {k: meta.get(k) for k, v in EXPECT.items() if meta.get(k) != v}
+    if diff:
+        raise SystemExit(f"{a.traces}: {diff}, the rule is for {EXPECT}")
     split = load_split(a.manifest, meta.get("dataset"))
     block = (meta.get("config") or {}).get("block_length")
     if block != 32:
@@ -129,10 +168,13 @@ def main(argv=None) -> int:
         df = load_traces(a.traces, columns=list(SCALAR_COLUMNS) + list(BLOCK_COLUMNS),
                          filters=[[*arm_filter(f"decoder:topk_conf:k{k}"), ("doc_id", "in", read)]])
         res["arms"][f"k{k}"] = r = {
-            f"hi{hi}": analyse(df, hi, fit, target, a.n_boot, a.cal_boot if a.half == "report" else 0) for hi in HIS}
-        for hi, x in r.items():
-            print(f"[c1-block] {a.half} k={k} {hi}:", {f: [round(x["all"][f]["E1"]["value"], 4),
-                  [round(c, 4) for c in x["all"][f]["E1"]["ci"]]] for f in ("block", "span")}, flush=True)
+            f"hi{hi}": analyse(df, hi, fit, target, a.n_boot, a.cal_boot if a.half == "report" else 0)
+            for hi in ((PRIMARY, BLOCK) if k == 4 else (PRIMARY,))}
+        r["missing_docs"] = sorted(set(target) - set(df["doc_id"].unique().tolist()))
+        for hi in (h for h in r if h.startswith("hi")):
+            x = r[hi]["all"]
+            print(f"[c1-block] {a.half} k={k} {hi}:", x.get("missing") or {f: [round(x[f]["E1"]["value"], 4),
+                  [round(c, 4) for c in x[f]["E1"]["ci"]]] for f in ("block", "span")}, r[hi].get("decision", ""), flush=True)
     res.update(config={"n_boot": a.n_boot, "cal_boot": a.cal_boot, "k": a.k, "min_docs": MIN_DOCS},
                inputs={"traces": Path(a.traces).name, "traces_sha256": sha256_file(a.traces),
                        "model": meta.get("model"), "manifest_sha256": sha256_file(a.manifest)},

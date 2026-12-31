@@ -476,27 +476,39 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     The risk is the loss the budget was calibrated with, on teacher-forced block-decoded
     traces. HumanEval has no such split, so MBPP's budget carries no guarantee there.
 
-29. **C1 inside the decoder's block (new, exploratory; 31 Dec 2026).** Written before any block-decoded
-    trace was collected. C1 draws its pools from every masked position of a state. A block decoder (section 6,
-    blocks of 32) ranks only the masked positions of the first unfinished block, so the field its winner beats is
-    smaller, and C1's traces do not visit its states.
+29. **C1 inside the decoder's block (new, exploratory; 31 Dec 2026).** Written, and revised after parth's and
+    ojas's reviews, before any block-decoded trace was collected. C1 draws its pools from every masked position
+    of a state. A block decoder (section 6, blocks of 32) ranks only the masked positions of the first unfinished
+    block, so the field its winner beats is smaller, and C1's traces do not visit its states.
     - *Data.* LLaDA-8B-Instruct, fp16, GSM8K test with the chat prompt, teacher-forced, decoded in blocks of 32
       with k = 2, 4 and 8 (`scripts/collect_traces.py --block-length 32`), both halves. The documents are not new:
       C1 has read their report half in other states.
     - *Quantity.* On states with at least 16 eligible positions: E1 = Delta(16) - Delta(1), Delta = conf - agree, with
       pools from the eligible positions (`block`), with pools from all masked positions of the same states (`span`),
       and their paired difference. 16 replaces C1's 32 because only a block's first state has 32 eligible positions.
-      `scripts/c1_block.py`; exact pool expectations, 10,000 document resamples, 95% intervals.
-    - *Rule.* k = 4 on the report half decides. If the interval of the block E1 is above 0, the paper says that
-      overconfidence grows with the field inside a block too; if it holds 0, that this growth is not detected inside a
-      block; if it is below 0, that it reverses. The result goes into Section 4 or the limitations in each case, with
-      the span E1 and the difference beside it. The whole winner's curse in the block (pi_hat(l) from the fit half's
-      eligible rows, interval with the refit) is read by the same rule, and only if both sets of knots agree.
-    - *Not deciding.* k = 2 and 8, the contrast at 32, and the split into first block and later blocks are reported
-      in the appendix. Deviation 27 found most of this arm's E1 above a mask rate of 0.9, so we expect it mainly in
-      the first block.
+      `scripts/c1_block.py`; exact pool expectations, 95% intervals from 10,000 document resamples.
+    - *Rule for E1.* k = 4 on the report half decides. The pooled block E1 is above 0, below 0, or its interval holds
+      0; in the last case the paper says that no change with the field is detected inside a block. The pooled value
+      mixes full blocks with half-empty ones, whose most confident positions are gone. So the paper says that
+      overconfidence grows (or falls) with the field inside a block only if E1 in full blocks (32 eligible) has the
+      same sign with an interval that excludes 0. Otherwise it says that the effect depends on how full the block is,
+      and gives E1 by fill (16-19, 20-23, 24-27, 28-31, 32). If the interval of the later blocks holds 0 or has the
+      other sign, the sentence says "in the first block only". The result goes into Section 4 or the limitations in
+      each case, with the span E1 beside it.
+    - *Rule for the difference.* If the interval of block minus span excludes 0, the paper says that the smaller field
+      shows less (or more) growth on the same states; otherwise it makes no comparison.
+    - *Rule for the whole winner's curse in the block.* E1 minus own miscalibration, with pi_hat(l) fitted on the
+      eligible rows of the fit half's states with at least 16 of them; intervals from 1,000 resamples with the refit.
+      It is above 0, below 0 or holds 0 only if the two knot sets, `spline` (9 knots) and `spline_tail` (deviation 24),
+      give the same of these three. If they differ, the paper says that the curse is not determined and prints both.
+      If E1 is above 0 and the curse is not, the paper says that the growth is own miscalibration as far as we can
+      tell. `decide()` in the script applies these rules.
+    - *Not deciding.* k = 2 and 8 and the contrast at 32 are reported in the appendix. The contrast at 32 is given
+      once: teacher-forced block starts are the same states for every k. No Holm family. Deviation 27 found most of
+      this arm's E1 above a mask rate of 0.9, so we expect it mainly in the first block.
     - *Order.* The fit half is analysed first. After that the code may change only to fix an error, which is then listed
-      here. The report half is run once. No decoding rule uses it; section 6 may use the fit half only.
+      here. The report half is run once. No decoding rule uses it; section 6 may use the fit half only. A group with
+      fewer than 20 documents is recorded as missing.
     - *Limits.* One model and one task. A teacher-forced span ends with the reference answer, while a decode has 256
       slots, so the states lack the blocks after the answer.
 

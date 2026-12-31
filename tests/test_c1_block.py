@@ -70,14 +70,59 @@ def test_the_target_half_alone_sets_the_numbers():
     assert x == y
 
 
-def test_a_trace_without_blocks_or_of_another_task_is_refused(tmp_path):
+def fake(pooled, full, later, curse=None):
+    def cell(ci):
+        return {"missing": "x"} if ci is None else {"block": {"E1": {"ci": ci}}}
+    r = {"all": cell(pooled), "later_blocks": cell(later), "by_fill": {"32-32": cell(full)}}
+    return r | ({"curse_block": {f: {"ci": c} for f, c in zip(("spline", "spline_tail"), curse)}} if curse else {})
+
+
+UP, ZERO, DOWN = (.1, .2), (-.1, .1), (-.2, -.1)
+
+
+@pytest.mark.parametrize("args,says", [
+    ((UP, UP, UP), "overconfidence grows with the field inside a block"),
+    ((UP, UP, ZERO), "overconfidence grows with the field inside a block, in the first block only"),
+    ((UP, UP, DOWN), "overconfidence grows with the field inside a block, in the first block only"),
+    ((UP, UP, None), "overconfidence grows with the field inside a block; later blocks not measured"),
+    ((UP, ZERO, UP), "depends on how full the block is"),
+    ((DOWN, UP, DOWN), "depends on how full the block is"),
+    ((DOWN, DOWN, DOWN), "overconfidence falls with the field inside a block"),
+    ((ZERO, UP, UP), "no change with the field detected inside a block")])
+def test_the_rule(args, says):
+    assert B.decide(fake(*args))["E1"] == says
+
+
+def test_the_curse_needs_both_knot_sets():
+    assert B.decide(fake(UP, UP, UP, (UP, UP)))["curse"] == "above 0"
+    assert B.decide(fake(UP, UP, UP, (UP, ZERO)))["curse"].startswith("not determined")
+
+
+def test_e1_by_fill_covers_the_states_and_a_thin_cell_is_recorded_not_fatal():
+    df = frame(inside=.3)
+    r = B.analyse(df, 16, FIT, FIT, 200)
+    got = r["by_fill"]
+    assert [k for k, v in got.items() if "missing" in v] == ["16-19"]          # the frame stops at 20
+    assert sum(v["block"]["n_states"] for v in got.values() if "block" in v) == r["all"]["block"]["n_states"]
+    thin = B.analyse(df[(df.active_block == 0) | (df.doc_id < 20)], 16, FIT, FIT, 200)
+    assert thin["later_blocks"] == {"missing": "only 10 documents"} and "block" in thin["all"]
+    assert thin["decision"]["later_blocks"] == "not measured"
+
+
+def test_a_trace_without_blocks_or_of_another_task_is_refused(tmp_path, monkeypatch):
     t, m = tmp_path / "t.dataset.json", tmp_path / "s.json"
     m.write_text("{}")
     m.with_suffix(".meta.json").write_text(json.dumps({"task": "gsm8k"}))
     args = ["--traces", str(t), "--manifest", str(m), "--half", "fit", "--out", str(tmp_path / "o.json")]
-    t.write_text(json.dumps({"dataset": "gsm8k", "config": {}, "parts": []}))
+    ok = {**B.EXPECT, "config": {"block_length": 32}, "parts": []}
+    for bad in ({"precision": "4bit"}, {"task_format": "fewshot"}, {"limit": 20}, {"model": "llada-8b-base"}):
+        t.write_text(json.dumps({**ok, **bad}))
+        with pytest.raises(SystemExit, match="the rule is for"):
+            B.main(args)
+    t.write_text(json.dumps({**ok, "config": {}}))
     with pytest.raises(SystemExit, match="blocks of 32"):
         B.main(args)
-    t.write_text(json.dumps({"dataset": "gsm8k-train", "config": {"block_length": 32}, "parts": []}))
+    monkeypatch.setitem(B.EXPECT, "dataset", "gsm8k-train")
+    t.write_text(json.dumps({**ok, "dataset": "gsm8k-train"}))
     with pytest.raises(SystemExit, match="collide"):
         B.main(args)
