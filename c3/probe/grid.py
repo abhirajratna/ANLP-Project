@@ -84,19 +84,22 @@ def score(model, batch: list[Prepared], obs: list[np.ndarray]) -> list[dict]:
         ids[b, p.pos[m]] = model.mask_token_id
     x = torch.as_tensor(ids, dtype=torch.long, device=model.input_device)
     with torch.no_grad():
-        lg = model.logits(x).float()
-        if 0 <= int(model.mask_token_id) < lg.shape[-1]:
-            lg[..., int(model.mask_token_id)] = float("-inf")
-        logp = torch.log_softmax(lg, dim=-1)
+        full = model.logits(x)
+        # Only the masked positions go to float32: with in-context examples the whole sequence of a
+        # batch does not fit on the card.
+        at = [(b, int(i), int(p.pos[i])) for b, (p, o) in enumerate(zip(batch, obs))
+              for i in np.flatnonzero(o == MASKED)]
+        rows = full[torch.as_tensor([b for b, _, _ in at], device=full.device),
+                    torch.as_tensor([t for _, _, t in at], device=full.device)].float()
+        del full
+        if 0 <= int(model.mask_token_id) < rows.shape[-1]:
+            rows[:, int(model.mask_token_id)] = float("-inf")
+        logp = torch.log_softmax(rows, dim=-1)
         top = logp.max(dim=-1).values.exp()
-    out = []
-    for b, (p, o) in enumerate(zip(batch, obs)):
-        res = {}
-        for i in np.flatnonzero(o == MASKED):
-            row = logp[b, int(p.pos[i])]
-            res[int(i)] = (row[torch.as_tensor(p.cand[i], device=row.device)].double().cpu().numpy(),
-                           float(top[b, int(p.pos[i])]))
-        out.append(res)
+    out = [{} for _ in batch]
+    for n, (b, i, _) in enumerate(at):
+        cand = torch.as_tensor(batch[b].cand[i], device=logp.device)
+        out[b][i] = (logp[n, cand].double().cpu().numpy(), float(top[n]))
     return out
 
 

@@ -2,9 +2,11 @@
 import re
 
 import numpy as np
+import pytest
 
-from c3.probe.grid import prepare
+from c3.probe.grid import prepare, score
 from c3.probe.instances import eval_instances, serialize, shot_instances
+from c3.probe.truth import MASKED
 from tests.test_probe import toy_spec
 
 PIECE = re.compile(r"[A-Za-z0-9_.]+|\n|.")
@@ -55,3 +57,32 @@ def test_prepare_puts_examples_before_the_instance_and_masks_only_the_instance()
         n = len(tok(prefix)["input_ids"])
         assert q.ids.tolist() == tok(prefix)["input_ids"] + p.ids.tolist()
         assert q.pos.tolist() == (p.pos + n).tolist()
+
+
+def test_score_takes_the_softmax_of_the_masked_positions_only(monkeypatch):
+    """With examples a sequence is ~850 tokens: the whole-sequence softmax does not fit in 11 GB."""
+    torch = pytest.importorskip("torch")
+    spec, tok, instances = setup()
+    batch = prepare(spec, instances[:1], tok, "words", shots=2)
+    n_fields = batch[0].pos.size
+
+    class Fixed:
+        mask_token_id, input_device = 0, "cpu"
+
+        def logits(self, t):
+            g = torch.Generator().manual_seed(0)
+            return torch.randn(t.shape[0], t.shape[1], len(tok.vocab), generator=g)
+
+    full = torch.log_softmax(Fixed().logits(torch.zeros((1, batch[0].ids.size))).index_fill(
+        2, torch.tensor([0]), float("-inf")), dim=-1)
+    seen, real = [], torch.log_softmax
+    monkeypatch.setattr(torch, "log_softmax", lambda x, **kw: (seen.append(x.shape), real(x, **kw))[1])
+    obs = np.full(n_fields, MASKED, dtype=np.int64)
+    obs[0] = 0
+    (res,) = score(Fixed(), batch, [obs])
+    assert sum(int(np.prod(s[:-1])) for s in seen) == n_fields - 1
+    assert sorted(res) == list(range(1, n_fields))
+    for i, (logq, top) in res.items():
+        row = full[0, int(batch[0].pos[i])]
+        assert np.allclose(logq, row[torch.as_tensor(batch[0].cand[i])].numpy(), atol=1e-6)
+        assert top == pytest.approx(float(row.max().exp()), abs=1e-6)

@@ -14,6 +14,9 @@
 #
 #     sbatch --export=ALL,C3_PROBE_SHOTS=8 slurm/probe_8b.sbatch
 #
+# Batch 4 for every number of shots: 8 examples make ~850-1,450 tokens a sequence, and fp16
+# results move a little with the batch size, so the arms share one.
+#
 # Results go to artifacts/probe/results/ in the repo checkout (commit them).
 set -euo pipefail
 REPO_DIR="${C3_REPO:-/home2/$USER/c3}"
@@ -34,5 +37,5 @@ OUT="artifacts/probe/results/grid_$TAG.json"
 [ -e "$OUT" ] && { echo "[probe] FATAL: $OUT exists; results are append-only"; exit 1; }
 echo "[probe] $TAG: $MODEL fp16, $SHOTS shots on $(hostname -s), commit $C3_GIT_COMMIT"
 "$C3_PY" scripts/run_probe.py --model "$MODEL" --precision fp16 --device-map auto \
-    --max-memory 0=10GiB,1=10GiB --shots "$SHOTS" --tag "$TAG" ${C3_PROBE_ARGS:-}
+    --max-memory 0=10GiB,1=10GiB --shots "$SHOTS" --batch-size 4 --tag "$TAG" ${C3_PROBE_ARGS:-}
 echo "[probe] done: $OUT -- commit it"
