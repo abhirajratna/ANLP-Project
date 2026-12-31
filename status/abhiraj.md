@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2026-12-31T10:17:08Z
-branch: abhiraj/c1-paper-corrected
+updated: 2026-12-31T10:48:14Z
+branch: abhiraj/c1-review-nits
 ---
-#90 @ cb94901 retargeted to main, waits for ojas; G2 packet refreshed (65d1906), awaits Antigravity
+C1: #90 merged; follow-up PR #94 open for review; G2 packet waits for Antigravity sign-off (abhiraj/g2-integration 65d1906)
