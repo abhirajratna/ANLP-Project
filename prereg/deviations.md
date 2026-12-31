@@ -246,3 +246,28 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     and output: ANLP-project/c3-traces-8b, diagnostics/fediag-2026-10-26/. The library default stays cold, so other callers (`run_controls`,
     `run_stage0`, `c3/sim`) are unchanged. Convergence of point fits and draws is now
     recorded (`point_converged`, `point_restarted`, `n_nonconverged_draws`).
+
+### Added 30 Dec 2026, for the conference version
+
+20. **C1: ECE/ICC mask bug, and a corrected E2 estimator.** Both change numbers in the
+    31 Oct report. E1 (`Delta(m)` and its contrast) is bitwise unchanged.
+    - **Bug.** `c3/endpoints/e1.py:winner_gap` edited the caller's `pos_mask` in place, so with
+      `--pools mc` (the frozen command) `scripts/analyze_traces.py` computed ECE, smooth ECE,
+      the residual ICC and the native gap only on states with at least 32 masked positions,
+      while the report says all masked positions. Fixed; `tests/test_e2_boot.py` guards it.
+    - **E2, three changes**, each opt-in in `scripts/analyze_traces.py`. The defaults stay those
+      of `prereg-v1`. (i) `--calibrator-population eval`: calibrators are fitted on the states
+      the averages keep (|M| >= 32), which makes the field term zero at m=1 as Proposition 1
+      says. (ii) `--own-form spline`: pi(l) has the context model's own form; isotonic against
+      logistic puts the difference between the forms into the field term. (iii) `--cal-boot`:
+      intervals refit both calibrators on each resampled fit half.
+    - **How they were chosen.** (ii) and (iii) from simulations with known truth: field-term
+      intervals covered it in 0% (frozen), 2-8% ((iii) alone) and 96-98% ((ii)+(iii)) of 100
+      runs of 600 documents. (i) follows from the definition of the m=1 population. The report
+      half had already been read for the 31 Oct report, so the corrected E2 is a post hoc
+      correction, not a pre-registered test.
+    - **Seen before this entry was written:** an exploratory rerun of the four instruct arms
+      (2,000 resamples). E2 kept its sign in all 8 cells; for LLaDA-8B-Instruct on MBPP, k=4
+      decoder states, it fell from 0.036 to 0.008 with an interval that includes 0.
+    - **Reporting.** The corrected E2 is the main result, with the frozen E2 beside it in the
+      appendix for every arm.

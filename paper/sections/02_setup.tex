@@ -9,7 +9,7 @@
 % Citation keys: paper/sec23.bib (new) plus nie2025llada, benhamu2025entropy (refs.bib).
 %
 % Labels defined here: sec:setup, eq:decomp (the KL split Sec. 5 relies on), eq:gap,
-% prop:select, prop:split, eq:gapsplit.  Used from elsewhere: sec:instrument (Sec. 3),
+% prop:split (now first), eq:gapsplit, prop:select.  Used from elsewhere: sec:instrument (Sec. 3),
 % sec:app-proofs (appendix_proofs.tex), sec:c2 (Sec. 5).
 % =====================================================================================
 
@@ -57,40 +57,37 @@ position; larger $m$ stands for a larger field, as at early steps and in long ou
 vary $m$ with the state held fixed.
 
 \paragraph{The winner's curse.}
-If the winner's curse acts on decoding, $\Delta(m)$ grows with $m$. Let $\pi(\ell)=\Pr(a=1\mid\ell)$ be the calibration curve over all masked positions (the
-$m=1$ population) and $\pi(\ell,s)=\Pr(a=1\mid\ell,s)$ its context-aware version.
-
-\begin{proposition}[Winning adds nothing]
-\label{prop:select}
-Fix $s$. Suppose that, given $s$, each pair $(\ell_i,a_i)$ is independent of the other
-positions' scores $(\ell_j)_{j\neq i}$, and that the pool and the tie-breaks are drawn
-independently of all $(\ell_j,a_j)_{j\in M}$. Then the winner $i$ of $P$ satisfies
-\[
-  \Pr\bigl(a_i{=}1 \bigm| \ell_i,\, s,\, i=\arg\max\nolimits_{j\in P}\ell_j\bigr)=\pi(\ell_i,s).
-\]
-\end{proposition}
-
-Winning depends only on the other scores, which say nothing about $a_i$, so selection does not
-bias a correct posterior \citep{dawid1994selection,efron2011tweedie}; it acts
-only through context:
+Write $\E_1$ for the $m=1$ average, over a uniformly random masked position of each state, and let
+$\phi=\phi(s)$ be any summary of the state. Let $\pi(\ell)=\E_1[a\mid\ell]$ be that population's
+calibration curve and $\pi(\ell,\phi)=\E_1[a\mid\ell,\phi]$ its context-aware version.
 
 \begin{proposition}[Exact split of the gap]
 \label{prop:split}
-Under the conditions of Proposition~\ref{prop:select},
+For every $m$, with no independence assumption,
 \begin{equation}
   \begin{split}
-  \Delta(m) = {} & \underbrace{\E_m[\sigma(\ell)-\pi(\ell)]}_{\text{own miscalibration}} \\
-            & + \underbrace{\E_m[\pi(\ell)-\pi(\ell,s)]}_{\text{field term}} ,
+  \Delta(m) = {} & \underbrace{\E_m[\sigma(\ell)-\pi(\ell)]}_{\text{own miscalibration}}
+              + \underbrace{\E_m[\pi(\ell)-\pi(\ell,\phi)]}_{\text{field term}} \\
+            & + \underbrace{\E_m[\pi(\ell,\phi)-a]}_{\text{residual selection}} ,
   \end{split}
   \label{eq:gapsplit}
 \end{equation}
-and the field term is exactly zero at $m=1$.
+and the last two terms are exactly zero at $m=1$.
 \end{proposition}
 
-Proofs are in Appendix~\ref{sec:app-proofs}. Own miscalibration, reweighted towards where
-winners sit, can make $\Delta(m)$ grow with $m$ with no winner's curse; the \emph{field term},
-nonzero only if accuracy at fixed confidence depends on context (it requires a nonzero
-grouping loss; \citealp{kull2015decomp,perezlebel2023grouping}), is the winner's curse in a
-testable form. If positions of a state share errors, Proposition~\ref{prop:select} fails and
-\eqref{eq:gapsplit} gains a third term, $\E_m[\pi(\ell,s)-a]$ (\S\ref{sec:instrument}); it also gains one if
-$\pi(\ell,s)$ pools a state's positions, as our calibrators do, and they differ in accuracy at equal $\ell$ (Appendix~\ref{sec:app-proofs}).
+Own miscalibration, reweighted towards where winners sit, can make $\Delta(m)$ grow with no
+winner's curse. The last two terms are the curse: how much less often a winner is right than a
+random masked position at equal confidence, a sum that does not depend on $\phi$. The \emph{field term} is
+the part $\phi$ explains, nonzero only if accuracy at fixed confidence depends on context (a nonzero
+grouping loss; \citealp{kull2015decomp,perezlebel2023grouping}).
+
+\begin{proposition}[When winning adds nothing]
+\label{prop:select}
+Suppose that, for a random masked position $i$ of a random state, $a_i$ is independent of the other
+masked scores, as an unordered collection $\{\ell_j\}_{j\in M\setminus\{i\}}$, given $(\ell_i,\phi)$. Then residual selection is zero for every $m$.
+\end{proposition}
+
+Selection does not bias a correct posterior \citep{dawid1994selection,efron2011tweedie}. Residual
+selection thus means that the other scores say something about a winner's correctness that its own
+score and $\phi$ do not, for instance through state features that $\phi$ omits
+(proofs: Appendix~\ref{sec:app-proofs}).

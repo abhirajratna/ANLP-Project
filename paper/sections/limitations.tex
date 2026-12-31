@@ -17,8 +17,8 @@ We evaluate two 7--8B families (fp16 traces) and one 110M MDLM across FineWeb-Ed
 \paragraph{Design and estimators.}
 Since C1 is teacher-forced, its states are those of an always-right decoder,
 and a valid rewording counts as an error.
-The two-term split of the gap assumes positions' errors are independent given the state; they are not,
-and where the third term this adds is large (\S\ref{sec:c1-main}), E2 alone does not measure what selection does to the gap.
+The split of the gap is exact, but where its third term, residual selection, is large (\S\ref{sec:c1-main}), E2 alone does not
+measure what selection does to the gap, and we cannot say which of that term's sources (\S\ref{sec:setup}) produces it.
 The field term is only as context-aware as the state features of $\hat\pi(\ell,s)$: up
 to four, three in uniform states, where the step is constant. Its size also depends on how they
 enter: without products of $\ell$ and the features, the instruct models' E2 shrinks

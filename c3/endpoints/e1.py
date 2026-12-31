@@ -48,6 +48,34 @@ def winner_values(pools: AnalysisFrame, per_position: np.ndarray,
     return np.asarray(per_position)[w.src_row], w
 
 
+def winner_rows(pools: AnalysisFrame | None, pos: PositionFrame, pos_mask: np.ndarray | None = None,
+                exact_m1: bool = True, method: str = "mc", pool_sizes=POOL_SIZES,
+                min_state_size: int = 1) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The winners every E1/E2 average runs over: ``(row of pos, m, weight)``.
+
+    See :func:`winner_gap` for ``exact_m1`` and :func:`winner_gap_exact` for
+    ``method="exact"``.
+    """
+    sel = np.ones(len(pos), dtype=bool) if pos_mask is None else np.asarray(pos_mask, bool)
+    if method == "exact":
+        idx = np.flatnonzero(sel)
+        row, m, w = long_weights(pos.state_id[idx], pos.ell[idx], pool_sizes, min_state_size)
+        return idx[row], m, w
+    rows, w = winner_values(pools, np.arange(len(pos)), pos_mask)
+    m = w.m.astype(np.int64)
+    weights = np.ones(rows.size)
+    if exact_m1:
+        keep = m != 1
+        # Only states that contributed pools contribute to m=1, so every m
+        # averages over the same states.
+        one = np.flatnonzero(sel & np.isin(pos.state_id, np.unique(pools.state_id)))
+        s_idx, _ = pos.select(one).state_index
+        rows = np.concatenate([rows[keep], one])
+        m = np.concatenate([m[keep], np.ones(one.size, dtype=np.int64)])
+        weights = np.concatenate([weights[keep], 1.0 / np.bincount(s_idx)[s_idx]])
+    return rows, m, weights
+
+
 def winner_gap(pools: AnalysisFrame, pos: PositionFrame, q: np.ndarray, target: np.ndarray,
                codes: np.ndarray, counts: np.ndarray, pos_mask: np.ndarray | None = None,
                exact_m1: bool = True, alpha: float = 0.05) -> GroupedMean:
@@ -61,27 +89,8 @@ def winner_gap(pools: AnalysisFrame, pos: PositionFrame, q: np.ndarray, target: 
     this is its exact expectation.
     """
     diff = np.asarray(q, dtype=np.float64) - np.asarray(target, dtype=np.float64)
-    vals, w = winner_values(pools, diff, pos_mask)
-    m = w.m.astype(np.int64)
-    weights = np.ones(vals.size)
-    doc_ids = w.doc_id
-
-    if exact_m1:
-        keep = m != 1
-        vals, m, weights, doc_ids = vals[keep], m[keep], weights[keep], doc_ids[keep]
-        sel = np.ones(len(pos), dtype=bool) if pos_mask is None else np.asarray(pos_mask, bool)
-        # Only states that contributed pools contribute to m=1, so every m
-        # averages over the same states.
-        states_in_pools = np.unique(pools.state_id)
-        sel &= np.isin(pos.state_id, states_in_pools)
-        s_idx, _ = pos.select(sel).state_index
-        n_in_state = np.bincount(s_idx)[s_idx].astype(np.float64)
-        vals = np.concatenate([vals, diff[sel]])
-        m = np.concatenate([m, np.ones(int(sel.sum()), dtype=np.int64)])
-        weights = np.concatenate([weights, 1.0 / n_in_state])
-        doc_ids = np.concatenate([doc_ids, pos.doc_id[sel]])
-
-    return grouped_doc_mean(vals, _doc_idx(doc_ids, codes), codes.size, m, counts,
+    rows, m, weights = winner_rows(pools, pos, pos_mask, exact_m1)
+    return grouped_doc_mean(diff[rows], _doc_idx(pos.doc_id[rows], codes), codes.size, m, counts,
                             alpha=alpha, weights=weights)
 
 
@@ -97,10 +106,8 @@ def winner_gap_exact(pos: PositionFrame, q: np.ndarray, target: np.ndarray, code
     documents equally overall.
     """
     diff = np.asarray(q, dtype=np.float64) - np.asarray(target, dtype=np.float64)
-    sel = np.ones(len(pos), bool) if pos_mask is None else np.asarray(pos_mask, bool)
-    idx = np.flatnonzero(sel)
-    row, m, w = long_weights(pos.state_id[idx], pos.ell[idx], pool_sizes, min_state_size)
-    rows = idx[row]
+    rows, m, w = winner_rows(None, pos, pos_mask, method="exact", pool_sizes=pool_sizes,
+                             min_state_size=min_state_size)
     return grouped_doc_mean(diff[rows], _doc_idx(pos.doc_id[rows], codes), codes.size, m,
                             counts, alpha=alpha, weights=w)
 
