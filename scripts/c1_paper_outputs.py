@@ -458,9 +458,9 @@ def gamma_table(R: Results) -> str:
 
 
 def shared_table(R: Results) -> str:
-    """The specification check of Proposition 1: the third term E_m[pi(l,s) - a] of the gap split
+    """The specification check of prop:select: the third term E_m[pi(l,s) - a] of the gap split
     (``decomposition[].residual``) at m = 1 and m = 32, and the ICC(1) of a - pi(l,s) within
-    states (``icc_residuals``).  Both are zero under independent positions."""
+    states (``icc_residuals``), which is descriptive: it neither implies nor excludes the third term."""
     def cells(label, mask):
         r = R.kind(label, mask)
         if r is None:
@@ -473,7 +473,7 @@ def shared_table(R: Results) -> str:
     head = ["Arm", "Masks"] + [f"$m{{=}}{m}$" for m in SHARED_MS] + ["ICC"]
     body = _arm_rows(R, labels_for_main(R), cells, 3)
     return _table("llccc", head, body, "results/c1/<Label>/results.json (decomposition, icc_residuals)") + (
-        "% m = 1, 32: E_m[pi(l,s) - a], the shared-error term (zero under Prop. 1).  ICC: intra-class\n"
+        "% m = 1, 32: E_m[pi(l,s) - a], residual selection (zero under prop:select).  ICC: intra-class\n"
         "% correlation of the residuals a - pi(l,s) within states, 95% document-bootstrap CI.\n")
 
 
@@ -722,8 +722,8 @@ def shared_error_macros(R: Results, m: Macros) -> None:
     within-state ICC of the residuals (``icc_residuals``): COne<Label>Residual<m><Tag>[Lo|Hi],
     COne<Label>ICC<Tag>[Lo|Hi]."""
     p = "COne"
-    m.comment("shared-error term E_m[pi(l,s) - a] and the within-state ICC of residuals a - pi(l,s) "
-              "(zero under Prop. 1)")
+    m.comment("residual selection E_m[pi(l,s) - a] (zero under prop:select) and the within-state ICC of "
+              "residuals a - pi(l,s)")
     for label in R.labels:
         for mask in PRIMARY_MASKS:
             r = R.kind(label, mask)

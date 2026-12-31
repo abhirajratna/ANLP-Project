@@ -139,6 +139,8 @@ def main(argv=None) -> int:
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
     pub, rerun, out = Path(a.published), Path(a.rerun), Path(a.out)
+    if out.exists() and any(out.iterdir()):
+        raise SystemExit(f"{out} is not empty; name another directory")
     read = lambda p: json.loads((p / "results.json").read_text())  # noqa: E731
     curse = lambda lab: read(Path(a.curse) / lab) if a.curse else None  # noqa: E731
     labels = sorted(d.name for d in (pub / "c1").iterdir()

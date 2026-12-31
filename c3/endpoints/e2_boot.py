@@ -4,7 +4,7 @@
 report documents, so its intervals are conditional on the fit half.  Here each
 resample b reweights the documents of *both* halves (the fit-half and report-half
 columns of the run's one resample matrix), refits both calibrators on the
-reweighted fit half, and evaluates every Prop. 2 term on the reweighted report
+reweighted fit half, and evaluates every term of the split (prop:split) on the reweighted report
 half with the refitted calibrators.
 
 A literal refit costs one isotonic and one IRLS fit over millions of rows per
