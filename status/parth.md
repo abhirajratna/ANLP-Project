@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2026-12-31T13:43:40Z
+updated: 2026-12-31T13:52:09Z
 branch: parth/g3-train-splits
 ---
-Item C done, in review: committed confidences logged + sequence calibration (5bf3428); #104 CI green, wants one review. Next: adjacency penalty (B). Ada VPN down
+#104 and #105 merged; no PR of mine open. Next: abhiraj's three points on #105, then the adjacency penalty (B). OSDT, pilot and train traces wait for Ada VPN
