@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2026-12-31T15:46:25Z
-branch: abhiraj/c1-block-results
+updated: 2026-12-31T16:18:36Z
+branch: HEAD
 ---
-PASS #111; #112 needs a speed adjustment in the rule (my 5% was too wide). GSM8K block traces: 1050/1319 at 15:44Z, end ~16:31Z; then validation, C1 fit half, report half once
+PASS #108 @ cc6538e, #112 @ 0398fa0 (one import to fix); #113 needs its CI fixed. GSM8K block traces: 1225/1319 at 16:18Z; merge, replay and the C1 fit half are chained behind it, the report half I start by hand after checking them
