@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2026-12-31T10:48:14Z
-branch: abhiraj/c1-review-nits
+updated: 2026-12-31T11:19:26Z
+branch: HEAD
 ---
-C1: #90 merged; follow-up PR #94 open for review; G2 packet waits for Antigravity sign-off (abhiraj/g2-integration 65d1906)
+C1: #94 merged, G2 approved; #95 PASS; #96 needs one fix (manifest not tied to its dataset); auditing #91; next: block-decoded C1 check, rule first (deviation 29)
