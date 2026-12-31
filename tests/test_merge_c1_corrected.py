@@ -37,6 +37,8 @@ def roots(tmp_path_factory):
 
 def test_merge_takes_each_number_from_the_right_run(roots, tmp_path):
     M.main(["--published", str(roots / "pub"), "--rerun", str(roots / "re"), "--out", str(tmp_path)])
+    with pytest.raises(SystemExit, match="not empty"):
+        M.main(["--published", str(roots / "pub"), "--rerun", str(roots / "re"), "--out", str(tmp_path)])
     res = json.loads((tmp_path / "c1/A/results.json").read_text())
     corr = json.loads((roots / "re/corrected/A/results.json").read_text())["by_mask_kind"]["uniform"]
     r = res["by_mask_kind"]["uniform"]
@@ -46,7 +48,7 @@ def test_merge_takes_each_number_from_the_right_run(roots, tmp_path):
     assert r["field_contrast"]["declared"] in (True, False)
     assert r["field_contrast_frozen"]["value"] != r["field_contrast"]["value"]
     c = r["contrasts_two_stage"]
-    assert sum(c[k]["value"] for k in c) == pytest.approx(r["contrast"]["value"])
+    assert sum(c[k]["value"] for k in ("delta_own", "field", "residual")) == pytest.approx(r["contrast"]["value"])
 
 
 def test_unrerun_arms_lose_the_stale_numbers(roots, tmp_path):
@@ -75,3 +77,20 @@ def test_a_rerun_that_does_not_reproduce_the_published_run_is_refused(roots, tmp
             M.main(args)
     else:
         M.main(args)
+
+
+def test_curse_comes_from_a_run_that_agrees(roots, tmp_path):
+    later = tmp_path / "later/A"
+    shutil.copytree(roots / "re/corrected/A", later)
+    corr = roots / "re/corrected/A/results.json"
+    had = json.loads(corr.read_text())
+    without = copy.deepcopy(had)
+    curse = without["by_mask_kind"]["uniform"]["contrasts_two_stage"].pop("curse")
+    without["by_mask_kind"] = {k: without["by_mask_kind"]["uniform"] for k in M.PRIMARY}
+    had["by_mask_kind"] = {k: had["by_mask_kind"]["uniform"] for k in M.PRIMARY}
+    out = M.add_curse(copy.deepcopy(without), had, "A")
+    assert out["by_mask_kind"]["uniform"]["contrasts_two_stage"]["curse"] == curse
+    assert M.add_curse(without, None, "A") is without
+    had["by_mask_kind"]["uniform"]["contrasts_two_stage"]["residual"]["value"] += 1e-4
+    with pytest.raises(SystemExit, match="residual differs"):
+        M.add_curse(without, had, "A")

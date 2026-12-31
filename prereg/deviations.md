@@ -322,3 +322,103 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     between -0.05 and +0.04 below it. The band edges were chosen before that look, except 0.9,
     which was added for it. Intervals only, no claims. A decoding rule may use the fit halves
     only.
+
+23. **C1: the whole winner's curse (new, exploratory).** By Proposition 1 the field term plus
+    residual selection is the winner's curse, and the sum does not depend on the features the
+    context calibrator uses. Its m = 32 minus m = 1 contrast (E1 minus the Own contrast) is
+    reported with a two-stage interval for every primary cell, uniform and k=4 decoder states.
+    The point estimates could be read off Table 2 before this entry was written; the intervals
+    could not. Intervals only, no claims, no Holm family. Needed because the split between the
+    two parts moved with the estimator (deviation 20), while their sum can move only through
+    the own-confidence calibrator.
+
+24. **C1: the whole winner's curse with more knots in the upper tail (new, exploratory
+    sensitivity check).** Written before any of its results on real traces was computed. The
+    spline pi_hat(l) of deviation 20 is linear in log-odds above its last knot, the 95th
+    percentile of the scores, and most winners of large pools lie above it. In the simulated
+    `context` world that alone makes the whole curse read low by 0.007 against a true 0.008. The
+    runs with 5 and 13 knots end at the same percentile and cannot show it.
+    - **Change.** Knots at the 98th, 99th and 99.8th percentiles are added to pi_hat(l)
+      (`--own-form spline_tail`). Everything else is as in deviations 20 and 23. The knots were
+      chosen on the simulation.
+    - **Reported.** The Own and whole-curse contrasts (m = 32 minus m = 1) with two-stage
+      intervals, for the seven arms of Table 2, uniform and k=4 decoder states, beside the
+      values of deviation 23, whatever they show. Not reported: its E2 and residual-selection
+      terms. The two calibrators no longer share a form, and in the simulation E2's error grew.
+      E1, E2 and their Holm families do not change.
+    - **Decision rule.** The paper says that a base model's growth in decoder states is mostly
+      ordinary miscalibration only if Own is more than half of E1 with both sets of knots, and
+      that an instruct arm has a winner's curse only if both intervals lie above 0.
+    - **Result (30 Dec 2026, `artifacts/c1/corrected_tail`).** Both parts of the rule hold in k=4
+      decoder states. Own is 186%, 76% and 130% of E1 for LLaDA-8B-Base, Dream-7B-Base and the
+      110M model with 9 knots, and 183%, 74% and 120% with the added ones. All four instruct
+      intervals of the whole curse lie above 0 with both. No contrast of the whole curse moves by
+      more than 0.005. In simulation the added knots remove the bias (-0.0067 to +0.0002,
+      `artifacts/t0/e2_coverage_tail_v1.json`), but they were chosen on that simulator.
+
+25. **C1: the whole winner's curse in the 2x2 (new, exploratory).** Written after the result of
+    deviation 21 (`artifacts/c1/c1_factorial_llada_fp16_v1.json`) was read. In k=4 decoder states
+    of LLaDA-8B-Instruct on FineWeb-Edu, Own (+0.092) exceeds E1 (+0.040), so the whole
+    curse is about -0.052; with the few-shot prompt on GSM8K it is about +0.007. The paper reports a positive
+    curse for the four instruct arms, all of them on tasks with a chat prompt. Its scope therefore
+    depends on these cells, and deviation 21 gave no interval for the sum of the two parts.
+    - **Change.** `scripts/c1_factorial.py` also returns the whole curse (field term plus residual
+      selection, from the same two-stage draws), and runs a second time with the tail knots of
+      deviation 24 (`--own-form spline_tail`, Own and whole curse only). The rest is unchanged; the
+      9-knot run must reproduce every number of the first.
+    - **Reported.** Own and whole curse of every cell and effect, both masks, both sets of knots,
+      whatever they show. Intervals only, no claims.
+    - **Decision rule.** The paper calls the curse positive (negative) in a cell only if both
+      intervals lie above (below) 0. Whatever the outcome, it does not call the curse a property of
+      instruct models if any instruct cell fails to show it.
+    - **Result (31 Dec 2026, `artifacts/c1/c1_factorial_llada_fp16_{v2,tail_v1}.json`).** The 9-knot
+      run reproduces every number of the first. No whole-curse value moves by more than 0.0015 with
+      the added knots, and both sets of knots agree on every cell's reading. In k=4 decoder states
+      of LLaDA-8B-Instruct the curse is negative on FineWeb-Edu (-0.052 and -0.051), not detected on
+      GSM8K with the few-shot prompt (+0.007, both intervals hold 0) and positive with the chat
+      prompt (+0.023). LLaDA-8B-Base: slightly negative on FineWeb-Edu (-0.006), not detected on
+      GSM8K. The paper therefore does not call the curse a property of instruct models. The chat minus
+      few-shot difference holds 0, so the prompt is not shown to be the cause.
+    - **Spline-free check (written after the result above, before it was run).** The negative curse on
+      FineWeb-Edu is unexpected, and both fits are splines. `scripts/c1_binned_curse.py` replaces
+      pi_hat(l) by accuracy in 60-quantile confidence bins of the fit half (edges from all positions and
+      from the winners), and compares the raw accuracy of winners of 32 and of all positions by
+      confidence band. If its interval in that cell does not lie below 0, the sentence leaves the paper.
+    - **Result (31 Dec 2026, `artifacts/c1/c1_binned_curse_llada_fp16_v1.json`).** The sentence stays:
+      -0.051 [-0.055, -0.047] in that cell. The other four cells agree with the spline (-0.006, +0.005,
+      +0.007, +0.023, the same intervals on either side of 0). At confidence 0.5 to 0.7 the winners
+      of 32 are right 48% of the time and all masked positions 32%, and winners are right more often in
+      each of the seven bands from 0.3 to 0.999. (The edges give 117 to 119 bins, not 60: two
+      sets of 60-quantiles, merged.)
+
+27. **C1: mask rate, reported and used in the 2x2 (new, exploratory).** Written before the run of the
+    second point. (26 is parth's, on section 6.)
+    - **Deviation 22 was computed but left out of the paper.** Its results
+      (`artifacts/c1/mask_rate`) bear on the headline: in k=4 decoder states of the four instruct
+      arms E1 is +0.18 to +0.38 where more than 90% of the answer is masked and -0.05 to +0.04
+      below that; in the base and 110M models it is not concentrated there. The abstract, the
+      introduction and section 4 now say so, with a table of every arm.
+    - **The 2x2's matched rates had one band from 0.75 to 1** (deviation 21), which joins these two
+      regimes. Raised by parth in review of PR #87. `scripts/c1_factorial.py --fine-bands` adds the edge at 0.9 and also
+      gives E1 and every effect inside each band. The edge comes from the look of deviation 22. In (0.35, 0.55] only GSM8K's longer
+      answers contribute (191 of 249 documents).
+    - **Decision rule.** The appendix keeps a statement on the text effect or the interaction in
+      decoder states only if its sign, and that its interval excludes 0, are the same with three
+      and with four bands. Otherwise it says that they depend on the bands. The values inside the bands are reported either way.
+    - **Result** (Ada job 157492, `artifacts/c1/c1_factorial_llada_fp16_finebands_v1.json`; every E1 over
+      all rates equals that of the three-band run exactly). k=4 decoder states, three bands then four:
+      - text in Base +0.018 [0.009, 0.028], +0.019 [0.009, 0.028]: kept;
+      - text in Instruct -0.025 [-0.037, -0.014], -0.010 [-0.021, 0.002]: **withdrawn, it depends on the
+        bands**. It runs from -0.073 in (0.35, 0.55] to +0.067 above 0.9;
+      - interaction -0.044 [-0.058, -0.030], -0.029 [-0.042, -0.015]: kept by the rule, but it is +0.041
+        [0.011, 0.071] above 0.9, and the appendix says so;
+      - tuning on GSM8K and the text main effect change sign and hold 0 with both; they were not stated.
+      In uniform states only tuning on FineWeb-Edu changes (-0.012 [-0.015, -0.010], 0.000 [-0.004, 0.004]).
+    - **The first-steps statement holds on the tasks only.** On FineWeb-Edu LLaDA-8B-Instruct's E1 is
+      +0.030, +0.035, +0.032 and +0.074 from the lowest band to the highest. The abstract, the introduction and
+      section 4 are worded accordingly.
+    - **Added after an internal audit of the above:** what the band above 0.9 adds to the E1 of all states
+      (`scripts/c1_mask_rate_share.py`, `artifacts/c1/mask_rate_share`; the bands' contributions sum to E1).
+      Report halves of the instruct arms: 156% [124, 212] LLaDA GSM8K, 94% [87, 101] LLaDA MBPP, 90% [83, 98] Dream
+      GSM8K, 101% [95, 108] Dream MBPP; fit halves 126%, 94%, 88%, 99%. The statements on the instruct models are for
+      the arms' chat prompts: with the few-shot prompt LLaDA-8B-Instruct's curse on GSM8K is not detected.

@@ -12,20 +12,24 @@
 % exact terms cover one synthetic distribution and one 110M fine-tune, which reads the $\rho$ marker only in
 % part, so (B) moves with $\rho$ and $k$ too; on real text it has only a top-token proxy for (A), and a
 % divergence between parallel and sequential distributions was not computed.
-We evaluate two 7--8B families (fp16 traces) and one 110M MDLM across FineWeb-Edu, GSM8K and MBPP, with model and text type confounded. C2 covers one synthetic distribution and one 110M fine-tune, which reads the $\rho$ marker only in part, so (B) moves with $\rho$ and $k$ too; on real text it has only a top-token proxy for (A), and a divergence between parallel and sequential distributions was not computed.
+We evaluate two 7--8B families (fp16 traces) and one 110M MDLM across FineWeb-Edu, GSM8K and MBPP. Model and text type are confounded except in one $2{\times}2$ with LLaDA-8B on two texts, where ``text'' is corpus, prompt and answer length together; Dream was not crossed. C2 covers one synthetic distribution and one 110M fine-tune, which reads the $\rho$ marker only in part, so (B) moves with $\rho$ and $k$ too; on real text it has only a top-token proxy for (A), and a divergence between parallel and sequential distributions was not computed.
 
 \paragraph{Design and estimators.}
 Since C1 is teacher-forced, its states are those of an always-right decoder,
 and a valid rewording counts as an error.
+Its top-$k$ decoder ranks every masked position of the answer. Decoders that fill one block after another, as in
+\S\ref{sec:c3}, rank only the active block of 32: there a token beats fewer others, all of them near filled text, and
+we did not measure E1 or its parts in such states.
 The split of the gap is exact, but where its third term, residual selection, is large (\S\ref{sec:c1-main}), E2 alone does not
 measure what selection does to the gap, and we cannot say which of that term's sources (\S\ref{sec:setup}) produces it.
 The field term is only as context-aware as the state features of $\hat\pi(\ell,s)$: up
 to four, three in uniform states, where the step is constant. Its size also depends on how they
 enter: without products of $\ell$ and the features, the instruct models' E2 shrinks
-(\S\ref{sec:c1-robust}), and on the population the calibrators are fitted on: we did not refit
-them on only the states the averages keep (\S\ref{sec:estimands}). E2's intervals, and so its
-claims, leave out the calibrators' estimation error: a bootstrap that also refits them on resampled
-fit halves was not run (\S\ref{sec:inference}). Nor was a fit of $f$ jointly with the state effects
+(\S\ref{sec:c1-robust}). E2's estimator was corrected after the report half had been read
+(\S\ref{sec:estimands}), so its claims are not pre-registered tests, and it still reads high in simulation where
+context matters (\S\ref{sec:validation}). The whole winner's curse needs no state features, but any misfit of
+$\hat\pi(\ell)$ at the confidences of winners enters it in full, and its interval does not cover that; a curse
+of a few thousandths can go undetected. Not run: a fit of $f$ jointly with the state effects
 in Eqs.~\ref{eq:eqtwo}--\ref{eq:eqthree}, which would show how much a slope that varies by state
 moves $\beta_z$.
 

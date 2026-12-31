@@ -4,7 +4,7 @@
 report documents, so its intervals are conditional on the fit half.  Here each
 resample b reweights the documents of *both* halves (the fit-half and report-half
 columns of the run's one resample matrix), refits both calibrators on the
-reweighted fit half, and evaluates every Prop. 2 term on the reweighted report
+reweighted fit half, and evaluates every term of the split (prop:split) on the reweighted report
 half with the refitted calibrators.
 
 A literal refit costs one isotonic and one IRLS fit over millions of rows per
@@ -37,7 +37,8 @@ from dataclasses import replace
 import numpy as np
 
 from .. import DEFAULT_KNOTS, POOL_SIZES
-from ..calibrators import ContextLogistic, IsotonicOwn, _features_exact, eligible_states, pool_weights
+from ..calibrators import (TAIL_KNOTS, ContextLogistic, IsotonicOwn, _features_exact, eligible_states,
+                           pool_weights)
 from ..frame import AnalysisFrame, PositionFrame
 from ..logit import _sigmoid
 from .e1 import _doc_idx, winner_rows
@@ -220,9 +221,10 @@ def exact_refit_draws(pools, pos, codes, counts, fit_docs, pos_mask, fit_min_sta
     w0 = pool_weights(tr)
     feats, used = tr.field_features(ContextLogistic().features)
     sp = Spline.fit(tr.ell, n_knots=n_knots)
+    sp_own = Spline.fit(tr.ell, n_knots=n_knots, tail=TAIL_KNOTS) if own_form == "spline_tail" else sp
     none = np.empty((len(tr), 0))
 
-    def logistic(F, names, w):
+    def logistic(F, names, w, sp=sp):
         mod = ContextLogistic(interactions=interactions, spline=sp, used=names)
         fit = fit_fe_logit(tr.agree, mod._design(tr.ell, F), np.zeros(len(tr), np.int64), n_groups=1,
                            ridge_fe=0.0, ridge_beta=mod.ridge, weights=w * (w.size / w.sum()))
@@ -239,7 +241,7 @@ def exact_refit_draws(pools, pos, codes, counts, fit_docs, pos_mask, fit_min_sta
     for cb in counts:
         wb = w0 * cb[col]
         po = (IsotonicOwn().fit(tr.ell, tr.agree, wb).predict(sub_ell) if own_form == "isotonic"
-              else logistic(none, [], wb).predict_arrays(sub_ell))[inv]
+              else logistic(none, [], wb, sp_own).predict_arrays(sub_ell))[inv]
         ctx = logistic(feats, used, wb)
         pc = _sigmoid(ctx.intercept + ctx._design(sub_ell, sub_feats) @ ctx.beta)[inv]
         c, a = pos.conf[rows], pos.agree[rows]

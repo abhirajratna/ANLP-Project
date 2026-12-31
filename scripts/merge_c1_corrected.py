@@ -80,6 +80,19 @@ def merge_kind(pub: dict, frozen: dict, corr: dict, where: str) -> dict:
     return out
 
 
+def add_curse(corr: dict, later: dict | None, label: str) -> dict:
+    """``corr`` with the whole-curse contrast of a later run of the same analysis."""
+    if later is None:
+        return corr
+    for kind in PRIMARY:
+        old, new = (d["by_mask_kind"][kind]["contrasts_two_stage"] for d in (corr, later))
+        for name in old:
+            if not same(old[name], new[name], TOL["field_contrast"]):
+                raise SystemExit(f"{label} {kind}: {name} differs between the corrected run and the --curse run")
+        old["curse"] = new["curse"]
+    return corr
+
+
 def merge_label(pub: dict, frozen: dict, corr: dict, label: str) -> dict:
     out = {k: v for k, v in pub.items() if k != "by_mask_kind"}
     out["by_mask_kind"] = {}
@@ -121,15 +134,20 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--published", required=True)
     ap.add_argument("--rerun", required=True, help="holds frozen/<Label> and corrected/<Label>[_<variant>]")
+    ap.add_argument("--curse", help="a later corrected-only rerun (<Label>/results.json) that also has the "
+                                    "whole-curse contrast of deviation 23; its other contrasts must be the rerun's")
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
     pub, rerun, out = Path(a.published), Path(a.rerun), Path(a.out)
+    if out.exists() and any(out.iterdir()):
+        raise SystemExit(f"{out} is not empty; name another directory")
     read = lambda p: json.loads((p / "results.json").read_text())  # noqa: E731
+    curse = lambda lab: read(Path(a.curse) / lab) if a.curse else None  # noqa: E731
     labels = sorted(d.name for d in (pub / "c1").iterdir()
                     if (d / "results.json").exists() and not d.name.endswith(tuple("_" + v for v in VARIANTS)))
     for label in labels:
         res = merge_label(read(pub / "c1" / label), read(rerun / "frozen" / label),
-                          read(rerun / "corrected" / label), label)
+                          add_curse(read(rerun / "corrected" / label), curse(label), label), label)
         write(out, label, res, f"COne{label}")
         for v in VARIANTS:                          # corrected settings too; E1 and E2 only
             d = rerun / "corrected" / f"{label}_{v}"

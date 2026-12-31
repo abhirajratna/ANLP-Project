@@ -204,9 +204,11 @@ def analyze_kind(df_k, kind, codes, counts, args, fit_info):
                        report_mask, fit_min_state_size=fit_min, **ex)
         res["decomposition_two_stage"] = ts.to_records()
         res["contrasts_two_stage"] = {}
-        for name in ("delta_own", "field", "residual"):
-            v, d = getattr(ts, name).contrast(hi, lo)
-            res["contrasts_two_stage"][name] = {"name": f"{name}({hi}) - {name}({lo})", "value": v,
+        parts = {name: getattr(ts, name).contrast(hi, lo) for name in ("delta_own", "field", "residual")}
+        # Field term + residual selection: the whole winner's curse of Prop. 1, whatever phi is.
+        parts["curse"] = tuple(x + y for x, y in zip(parts["field"], parts["residual"]))
+        for name, (v, d) in parts.items():
+            res["contrasts_two_stage"][name] = {"name": f"{name}({hi}) - {name}({lo})", "value": float(v),
                                                 "ci": list(percentile_ci(d)), "p_boot": boot_pvalue(d)}
     f_per_doc = dec.field.per_doc_contrast(hi, lo)
     sigma_f = float(np.std(f_per_doc, ddof=1)) if f_per_doc.size > 1 else float("nan")
@@ -394,10 +396,11 @@ def main() -> int:
     ap.add_argument("--calibrator-population", choices=["all", "eval"], default="all",
                     help="fit-half states the calibrators see: all (pre-registered) or only the "
                          f"states Delta(m) averages over, |M| >= {max(POOL_SIZES)} (eval)")
-    ap.add_argument("--own-form", choices=["isotonic", "spline"], default="isotonic",
+    ap.add_argument("--own-form", choices=["isotonic", "spline", "spline_tail"], default="isotonic",
                     help="form of pi_hat(l): isotonic (pre-registered) or the context model's spline "
                          "logistic without its features, which keeps the difference between the two "
-                         "forms out of the field term")
+                         "forms out of the field term; spline_tail adds knots above the 95th percentile, "
+                         "for the own term and the whole winner's curse only (deviation 24)")
     ap.add_argument("--cal-boot", type=int, default=0, metavar="B",
                     help="also report two-stage E2 intervals from the first B resamples, refitting "
                          "both calibrators on each resampled fit half (needs --split half)")

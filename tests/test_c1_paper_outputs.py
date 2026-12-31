@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import c1_paper_outputs as P  # noqa: E402
 
 NEWCOMMAND = re.compile(r"^\\newcommand\{\\([^}]*)\}\{(.*)\}$")
-TABLES = ("c1_main", "c1_timesplit", "c1_e2_frozen", "c1_main_col", "c1_beta", "c1_gamma", "c1_shared", "c1_sensitivity", "c1_e3",
+TABLES = ("c1_main", "c1_timesplit", "c1_e2_frozen", "c1_main_col", "c1_beta", "c1_gamma", "c1_shared", "c1_sensitivity", "c1_curse", "c1_e3",
           "c1_t8",
           "c1_t8_precision")
 
@@ -268,6 +268,22 @@ def test_figures_are_written_as_pdf_and_png(results, tmp_path):
             assert (fig / f"{stem}.{ext}").stat().st_size > 5_000, stem
 
 
+def test_split_figure_needs_the_curse_of_every_main_arm(results, tmp_path):
+    out = run(results, tmp_path / "a")
+    assert not (out / "figures" / "c1" / "c1_split.pdf").exists()              # the fixture has no curse
+    for label in P.MAIN_ARMS:
+        f = results / "c1" / label / "results.json"
+        if not f.exists():
+            f.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(results / "c1" / "LladaBase" / "results.json", f)
+        d = json.loads(f.read_text())
+        d["by_mask_kind"][P.PRIMARY_MASKS[1]]["contrasts_two_stage"] = {
+            k: {"value": 0.01, "ci": [0.0, 0.02]} for k in ("delta_own", "curse")}
+        f.write_text(json.dumps(d))
+    out = run(results, tmp_path / "b")
+    assert (out / "figures" / "c1" / "c1_split.pdf").exists()
+
+
 def test_figures_degrade_with_missing_arms_and_e3(results, tmp_path):
     pytest.importorskip("matplotlib")
     shutil.rmtree(results / "e3")
@@ -305,6 +321,124 @@ def test_native_macros_per_level_with_doc_counts():
     assert "{\\COneLladaInstructGsmNativeDocsThirtyTwoDecTopkConfKFour}{651}" in body
     assert "TwoFiftySix" not in body                     # 2 documents: below NATIVE_MIN_DOCS
     assert "NativeRatio" not in body                     # a range needs every primary arm
+
+
+def test_split_ranges_follow_their_rules():
+    def cell(e2, claimed, third, lo, add=0.004, own=0.05):
+        est = lambda v, l: {"value": v, "ci": [l, v + 0.01], "declared": True}  # noqa: E731
+        return ({"field_contrast": est(e2, e2 - 0.01), "icc_residuals": {"icc": abs(third) + 0.001},
+                 "field_contrast_frozen": est(e2, e2 - 0.01), "contrast": est(0.1, 0.05),
+                 "decomposition_frozen": [{"m": 1, "delta_own": 0.01}, {"m": 32, "delta_own": 0.05}],
+                 "contrasts_two_stage": {"residual": est(third, lo), "delta_own": est(own, 0.0)}},
+                {"field_contrast": {"claimed": claimed}}, {"field_contrast": est(add, add - 0.001)})
+    dec = P.PRIMARY_MASKS[1]
+    table = {(l, k): cell(0.001, True, 0.0, -0.01) for l in P.MAIN_ARMS for k in P.PRIMARY_MASKS}
+    table["Mdlm", dec] = cell(-0.002, True, 0.0, -0.01)
+    table["LladaInstructGsm", dec] = cell(0.016, True, 0.004, -0.008, own=0.02)
+    table["DreamBase", dec] = cell(0.00242, True, 0.0, -0.01, own=0.12)
+    table["LladaInstructMbpp", dec] = cell(0.008, False, 0.077, 0.047)       # not claimed: not in the range
+    table["DreamInstructMbpp", "uniform"] = cell(0.104, True, 0.085, 0.05, add=0.037)
+
+    class R:
+        _holm = {k: v[1] for k, v in table.items()}
+        tail = {}
+        def kind(self, l, k, v=None):
+            return table[l, k][2 if v == "additive" else 0]
+    m = P.Macros()
+    P.split_range_macros(R(), m)
+    got = dict(NEWCOMMAND.match(x).groups() for x in m.lines if x.startswith("\\newcommand"))
+    assert got["COneETwoBaseAbsMax"] == "0.003" and got["COneETwoInstructClaimed"] == "7"
+    assert (got["COneETwoInstructMin"], got["COneETwoInstructMax"]) == ("0.001", "0.104")
+    assert (got["COneETwoInstructAdditiveMin"], got["COneETwoInstructAdditiveMax"]) == ("0.004", "0.037")
+    assert (got["COneThirdInstructAbove"], got["COneThirdOverETwo"], got["COneThirdInstructMax"]) == ("2", "1", "0.085")
+    assert got["COneICCInstructMax"] == "0.086" and got["COneICCBaseMax"] == "0.001"
+    # E1 = 0.1 everywhere, frozen own = 0.04, so the frozen curse is 0.06 and the corrected 0.05 or 0.08.
+    assert (got["COneOwnShareInstructMin"], got["COneOwnShareInstructMax"]) == ("20", "50")
+    assert got["COneOwnShareDreamBaseDecTopkConfKFour"] == "120"
+    assert (got["COneCurseFrozenMin"], got["COneCurseFrozenHigher"]) == ("0.060", "3")
+    assert got["COneETwoFrozenDeclared"] == "all 14"
+    assert "COneOwnShareTailBaseMin" not in got                               # no tail runs yet
+    R.tail = {k: {"delta_own": {"value": 0.04 if k[0] == "DreamBase" else 0.06},
+                  "curse": {"value": 0.05, "ci": [-0.01 if k[0] == "LladaInstructGsm" else 0.01, 0.1]}} for k in table}
+    m = P.Macros()
+    P.split_range_macros(R(), m)
+    got = dict(NEWCOMMAND.match(x).groups() for x in m.lines if x.startswith("\\newcommand"))
+    assert (got["COneOwnShareTailBaseMin"], got["COneOwnShareTailBaseMax"]) == ("40", "60")
+    assert got["COneCurseTailInstructAbove"] == "3" and got["COneCurseTailMdlmDecTopkConfKFourLo"] == "0.010"
+    del table["Mdlm", dec][0]["contrasts_two_stage"]                          # an arm without the rerun
+    m = P.Macros()
+    P.split_range_macros(R(), m)
+    assert not m.lines
+
+
+def test_text_ranges_by_hand():
+    dec = P.PRIMARY_MASKS[1]
+    est = lambda v, lo, hi: {"value": v, "ci": [lo, hi]}  # noqa: E731
+    beta = {(l, k): [est(-0.2, -0.3, -0.1), est(0.0, -0.1, 0.1)] for l in P.MAIN_ARMS for k in P.PRIMARY_MASKS}
+    beta["Mdlm", dec] = [est(0.02, 0.01, 0.03), est(0.0, -0.1, 0.1)]           # positive: not the field pattern
+    beta["DreamBase", dec][1] = est(-0.02, -0.03, -0.01)                       # negative, but FE excludes 0
+    beta["LladaBase", dec][0] = est(-0.01, -0.02, 0.01)                        # does not exclude 0
+
+    class R:
+        e3 = {l: {"comparisons": {f"decoder:topk_conf:k{k}_vs_matched": {
+            "type_effect": est(0.05 if l in P.INSTRUCT else 0.001 * k, -1 if (l, k) == ("Mdlm", 2) else 0.0001, 1),
+            "type_test": {"p": 0.0011 if k == 8 else 1e-4}} for k in P.E3_KS}} for l in P.MAIN_ARMS}
+        t8 = {l: {"rows": [{"arm": k, "control": c, "effect": e, "without": est(0.1, 0.05, 0.2),
+                            "with": est(-0.1 if (l, c, k) == ("Mdlm", "position", dec) else 0.1, 0.05, 0.2),
+                            "difference": est(-0.031 if k == dec else 0.0041, 0, 0)}
+                           for k in P.PRIMARY_MASKS for c, e, _ in P.T8_CONTROLS]} for l in P.MAIN_ARMS}
+
+        def kind(self, l, k, v=None):
+            b = beta[l, k]
+            return {"regression": {"eq2_nofe": {"beta_z": b[0]}, "eq2_fe": {"beta_z": b[1]}}}
+    m = P.Macros()
+    P.text_range_macros(R(), m)
+    got = {k.removeprefix("COne"): v for k, v in (NEWCOMMAND.match(x).groups() for x in m.lines if x[0] == "\\")}
+    assert (got["EThreeBaseMin"], got["EThreeBaseMax"], got["EThreeInstructMax"]) == ("0.002", "0.008", "0.05")
+    assert (got["EThreePMax"], got["EThreeCells"], got["EThreeAbove"]) == ("0.002", "21", "20")
+    assert [got[f"Beta{x}"] for x in ("Cells", "Excludes", "Negative", "FieldPattern")] == ["14", "13", "12", "11"]
+    assert (got["ControlDecMax"], got["ControlUniBaseMax"]) == ("0.031", "0.005")
+    assert (got["ControlDecKept"], got["ControlDecCells"]) == ("20", "21")
+    assert "NativeBaseMin" not in got                                            # no native rows here
+
+
+def test_tail_knot_runs_are_checked_and_shown_beside_the_main_ones(results, tmp_path):
+    d = tmp_path / "tail" / "LladaBase_tail"
+    d.mkdir(parents=True)
+    res = json.loads((results / "c1" / "LladaBase" / "results.json").read_text())
+    res["config"]["own_form"] = "spline_tail"
+    for k in P.PRIMARY_MASKS:
+        res["by_mask_kind"][k]["contrasts_two_stage"] = {
+            "delta_own": {"value": 0.0123, "ci": [0.01, 0.02]}, "curse": {"value": 0.0456, "ci": [0.04, 0.05]}}
+    (d / "results.json").write_text(json.dumps(res))
+    out = run(results, tmp_path, "--no-figures", "--tail", str(d.parent))
+    first = rows(table(out, "c1_curse"))[0]
+    assert "0.012" in first[5] and "0.046" in first[6] and first[3] == P.DASH
+    for path, value, msg in ((("config", "own_form"), "spline", "not a tail-knot run"),
+                             (("by_mask_kind", "uniform", "contrast", "value"), 9.0, "E1 differs")):
+        bad = json.loads(json.dumps(res))
+        node = bad
+        for key in path[:-1]:
+            node = node[key]
+        node[path[-1]] = value
+        (d / "results.json").write_text(json.dumps(bad))
+        with pytest.raises(SystemExit, match=msg):
+            run(results, tmp_path, "--no-figures", "--tail", str(d.parent))
+
+
+def test_independent_estimator_distance(tmp_path):
+    f = tmp_path / "s.csv"
+    row = "{},{},{},{},{},{}\n"
+    f.write_text(row.format("dataset", "kind", "m", "field_contrast_est", "field_contrast_lo", "field_contrast_hi")
+                 + "".join(row.format(d, k, mm, e, e - 0.001, e + 0.001) for d in P.INDEPENDENT_RUNS
+                           for k in P.PRIMARY_MASKS for mm, e in ((1, 0.5), (32, 0.002))))
+    R = type("R", (), {"sources": {}, "kind": lambda self, l, k, v=None:
+                       {"field_contrast": {"value": -0.001 if l == "LladaBase" else 0.001}}})()
+    m = P.Macros()
+    P.independent_macros(R, m, f)
+    assert "\\newcommand{\\COneIndependentMaxDiff}{0.0030}" in m.lines
+    assert "\\newcommand{\\COneIndependentDreamBaseUni}{0.002}" in m.lines
+    assert P.INDEPENDENT.exists() and list(R.sources.values()) == [f]
 
 
 def test_native_ratio_range_over_the_primary_arms():
@@ -631,3 +765,8 @@ def test_ci_macros_get_decimals_where_rounding_misleads():
     assert (got["Narrow"], got["NarrowLo"], got["NarrowHi"]) == ("0.0009", "0.0005", "0.0014")
     assert (got["NearZero"], got["NearZeroLo"], got["NearZeroHi"]) == ("-0.0012", "-0.0021", "-0.0003")
     assert (got["Plain"], got["PlainLo"], got["PlainHi"]) == ("0.025", "0.011", "0.040")
+
+
+def test_the_manifest_names_repo_files_without_the_machine():
+    assert P.repo_path(P.INDEPENDENT) == "artifacts/c1/independent_estimator/summary_e2.csv"
+    assert P.repo_path(Path("/elsewhere/x.json")) == "/elsewhere/x.json"

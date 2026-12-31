@@ -2,9 +2,8 @@
 % Appendix to Sec. 4 (C1).  Owner: abhiraj.  FALLBACK by ojas (ojas/paper-c1), with 04_c1.tex.
 % ayush's cut plan (20261028T142626Z-ayush-d69e): E3 and control definitions (from Sec. 3),
 % the control and precision results and the committed-token gap (from Sec. 4) are here; the
-% gamma table went to the code archive.  scripts/c1_paper_outputs.py still writes c1_gamma,
-% c1_e3, c1_sensitivity, c1_shared and c1_beta.  \Cfit and \Cpending are defined in 04_c1.tex.
-% Labels: sec:c1-app, sec:c1-app-native, tab:c1-t8.
+% gamma, E3, residual-selection and beta_z tables came back when the page limit went.  \Cfit and \Cpending are defined in 04_c1.tex.
+% Labels: sec:c1-app, sec:c1-app-native, sec:c1-app-robust, sec:c1-app-factorial, and the tables and figures below.
 % =====================================================================================
 
 \renewcommand{\dbltopfraction}{0.95}\renewcommand{\textfraction}{0.05}\setcounter{dbltopnumber}{3}% the appendix table fits above the text of one page
@@ -19,7 +18,7 @@ Averages are taken within a document, every state weighing the same, then across
 documents without pools drop out. A state's \VivaNPools{} winners at each
 $m$ weigh equally, and its positions $1/|M_s|$ at $m=1$. Calibrators weight positions by
 $1/(|M_s|\times\text{states of that kind in their document})$; decoder states are fitted per $k$.
-Knots sit at evenly spaced quantiles of fit-half $\ell$, 5\% to 95\%. In
+Knots sit at evenly spaced quantiles of fit-half $\ell$, 5\% to 95\%; in simulation too few of them let curvature load onto $z_{r,m}$. In
 Eqs.~\ref{eq:eqtwo}--\ref{eq:eqthree}, $m=1$ rows are the drawn singletons and $\alpha_s$ has a
 ridge of $10^{-3}$ on the unweighted log-likelihood.
 
@@ -40,19 +39,19 @@ Table~\ref{tab:c1-t8} gives each control. For LLaDA-8B-Base in uniform states th
 is below $0.0001$ for position,
 \CresCI{TEightLladaBaseTokenTypeEOneUniDifference} for token type and
 \CresCI{TEightLladaBaseTemperatureLogoddsEOneUniDifference} for a temperature per mask-rate bin.
-In decoder states E1 keeps its sign under every control in every arm and moves by about
-0.03 at most (temperature, LLaDA-8B-Instruct on MBPP: 0.156 to 0.125): the growth is not where
+In decoder states E1 keeps its sign, its interval off 0, in \Cres{COneControlDecKept} of \Cres{COneControlDecCells} cells and moves by at most
+\Cres{COneControlDecMax}: the growth is not where
 winners sit, what kind of token they are, or an over- or underconfidence by mask rate. In
-uniform states the small base and 110M contrasts move by up to 0.004, so their sign is not
+uniform states the small base and 110M contrasts move by up to \Cres{COneControlUniBaseMax}, so their sign is not
 robust.
 % from tables/c1/c1_t8.tex (regen of 28 Oct; recheck)
 On the 4-bit run's report half (\VivaLladaBaseFourBitDocs{} documents, calibrators from its fit
 half), NF4 in place of fp16 changes LLaDA-8B-Base's E1 by
 \CresCI{TEightLladaBasePrecisionPrecisionEOneUniDifference} (uniform) and
 \CresCI{TEightLladaBasePrecisionPrecisionEOneDecTopkConfKFourDifference} (decoder states):
-both intervals hold 0, but the latter is as large as fp16 E1 on these documents
+both intervals hold 0, but the latter is far larger than fp16 E1 on these documents
 (\Cres{TEightLladaBasePrecisionPrecisionEOneDecTopkConfKFourWithout}), so a precision effect
-is not ruled out. Decoder-state E2 changes by
+is not ruled out. Decoder-state E2 (pre-registered estimator) changes by
 \CresCI{TEightLladaBasePrecisionPrecisionETwoDecTopkConfKFourDifference}, of the size of the
 base models' E2.
 
@@ -60,22 +59,226 @@ base models' E2.
 \label{sec:c1-app-native}
 % Native gap (sec:estimands): macros COne<Label>Native<level>DecTopkConfKFour[Lo|Hi] (PR #57),
 % groups of >= 10 documents.  Native at |M_t| 32-63 / uniform-state ECE = 1.85 (DreamBase) ..
-% 4.35 (DreamInstructMbpp), CI low end above the ECE in all 7.  Re-check at the regen.
+% 3.41 (DreamInstructMbpp) with the corrected ECE, CI low end above the ECE in all 7.
 For tokens the $k{=}4$ decoder commits with 32--63 positions masked, $c-a$ is
 \CresCI{COneLladaInstructGsmNativeThirtyTwoDecTopkConfKFour} for LLaDA-8B-Instruct on GSM8K,
-against an ECE of \Cres{COneLladaInstructGsmECEUni} over random masks; it is 0.013 to 0.018 for
-the base and 110M models and 0.079 to 0.176 for the instruct models. The mask count mixes field size
+against an ECE of \Cres{COneLladaInstructGsmECEUni} over random masks; it is \Cres{COneNativeBaseMin} to \Cres{COneNativeBaseMax} for
+the base and 110M models and \Cres{COneNativeInstructMin} to \Cres{COneNativeInstructMax} for the instruct models (Figure~\ref{fig:c1-overview}). The mask count mixes field size
 with lost context, so this describes and does not test E1.
-% Hand-typed, re-check at the regen: 0.013-0.018, 0.079-0.176, 0.15-0.27.
+
+\paragraph{Robustness.}
+\label{sec:c1-app-robust}
+Five checks repeat the contrasts outside the Holm families
+(Tables~\ref{tab:c1-sens} and~\ref{tab:c1-ts}).
+\emph{Contamination:} without the \VivaLladaContamFlagged{} LLaDA and \VivaDreamContamFlagged{}
+Dream documents the screen flagged (\S\ref{sec:models}), both base models' E1 equal their main
+values.
+\emph{Time split:} on unseen Wikipedia articles (a quarter of the documents) the small negative
+uniform-state E1 of the base models is not reproduced (LLaDA-8B-Base:
+\CresCI{COneLladaBaseTimeSplitContrastUni}): seen text, the change of domain, or too small to
+detect here. That of the 110M model, positive on the main documents ($\Cres{COneMdlmContrastUni}$), grows ($\Cres{COneMdlmTimeSplitContrastUni}$); it saw neither set, so
+domain, not contamination, moves it. Decoder-state E1 stays positive, its interval excluding 0, for all three.
+\emph{Knots:} E2 keeps its sign and declared flag with 5 and 13 knots in \Cres{COneKnotsAgree} of
+\Cres{COneKnotsCells} cells.
+\emph{Calibrator form:} with the additive calibrator (\S\ref{sec:estimands}) it does in
+\Cres{COneAdditiveAgree} of \Cres{COneAdditiveCells} cells, not in LLaDA-8B-Base decoder states or LLaDA-8B-Instruct uniform states on GSM8K. The \Cres{COneETwoInstructClaimed}
+positive instruct-model E2s shrink to
+\Cres{COneETwoInstructAdditiveMin}--\Cres{COneETwoInstructAdditiveMax}, and
+\Cres{COneETwoInstructAdditiveAbove} of them keep an interval above 0: their sign does not depend on
+the form, their size does.
+\emph{Upper tail:}
+Table~\ref{tab:c1-curse} repeats Own and the whole curse with knots at the 98th, 99th and 99.8th percentiles added to $\hat\pi(\ell)$.
+We chose them on simulated traces, where the main fit reads the curse low (\S\ref{sec:validation}), before computing
+either on real ones; the runs with 5 and 13 knots also stop at the 95th percentile and cannot show this. In that
+simulation residual selection alone is off by $\ETwoSimBiasThirdContext$ on a truth of 0, so the split of the curse into its two
+parts is less reliable than their sum. E2 keeps the main fit: with the added knots the two calibrators no longer share a form.
+\emph{Bootstrap:} in the cells of Table~\ref{tab:c1-factorial}, except Base on GSM8K, we also refitted both calibrators to convergence in \Cres{COneFacTwoStageRefits} resamples. The one-step
+draws of the three parts and of the curse differ from these by at most \Cres{COneFacTwoStageMaxErr}\% of the interval's width (root mean square), and their spread is
+\Cres{COneFacTwoStageSdMin} to \Cres{COneFacTwoStageSdMax} times as large.
+\emph{Independent estimator:}
+% artifacts/c1/independent_estimator (HF 21130a52, report half): E2 = field_contrast_est at m = 32.
+an exact all-subsets estimator with its own calibrator (after \citealt{dorigo2026greedy})
+reproduces E1 in all four base cells and puts E2 within \Cres{COneIndependentMaxDiff} of ours; in decoder states of both base models its interval, with the
+calibrator held fixed, excludes 0 and ours does not.
+
+\paragraph{Model and text, crossed.}
+\label{sec:c1-app-factorial}
+% deviations 21, 25 and 27; scripts/c1_factorial.py and c1_factorial_outputs.py
+LLaDA-8B-Base and LLaDA-8B-Instruct each read the first 500 FineWeb-Edu documents and the first 500 GSM8K questions
+(\Cres{COneFacDocsFinewebReport} and \Cres{COneFacDocsGsmReport} in the report half), GSM8K after one prompt with four worked
+examples, so that both see the same tokens. The masks are the same in uniform states; decoder states follow each model's own
+confidence. ``Text'' is corpus, prompt and answer length together. GSM8K answers are shorter, so states with
+\VivaPoolMax{} masked positions have higher mask rates there; text effects are therefore read from E1 averaged with equal
+weights over three mask-rate bands, $(0.35,0.55]$, $(0.55,0.75]$ and $(0.75,1]$ (Table~\ref{tab:c1-factorial}, Figure~\ref{fig:c1-factorial}), and
+again with the last split at 0.9, above which the instruct models' E1 differs (Table~\ref{tab:c1-factorial-bands}); only the longer GSM8K answers reach the lowest band.
+In decoder states GSM8K raises Base's E1 by \CresCI{COneFacTextInBaseMatchedDec} with three bands and \CresCI{COneFacFineTextInBaseMatchedDec} with four.
+The text effect in Instruct depends on the bands, \CresCI{COneFacTextInInstructMatchedDec} with three and
+\CresCI{COneFacFineTextInInstructMatchedDec} with four, so we conclude nothing from its average: it goes from
+\CresCI{COneFacFineTextInInstructLowDec} in the lowest band to \CresCI{COneFacFineTextInInstructTopDec} above 0.9. The interaction is negative either way
+(\CresCI{COneFacInteractionMatchedDec} and \CresCI{COneFacFineInteractionMatchedDec}), but above 0.9 it is \CresCI{COneFacFineInteractionTopDec}. What tuning and
+text do to E1 thus depends on the mask rate, and neither has one effect. In uniform states tuning and GSM8K each lower E1 on average; tuning's effect on FineWeb-Edu
+alone depends on the bands. The whole winner's curse (Table~\ref{tab:c1-factorial-curse}) in decoder states of
+LLaDA-8B-Instruct is negative on FineWeb-Edu, with the added knots too (\CresCI{COneFacInstructFinewebCurseTailDec}) and with accuracy by confidence bin in place of the spline
+(\CresCI{COneFacBinnedInstructFinewebCurse}): at confidence 0.5 to 0.7, winners of \VivaPoolMax{} are right \Cres{COneFacBinnedAccWinners}\% of the time and
+all masked positions \Cres{COneFacBinnedAccAll}\%, and winners are right more often in \Cres{COneFacBinnedBandsAbove} of \Cres{COneFacBinnedBands} bands from 0.3 to 0.999. It is not detected on GSM8K
+with the few-shot prompt, and is positive with the zero-shot chat prompt of the main arm (\CresCI{COneFacInstructGsmChatCurseDec}, on these
+questions). The two prompts differ by \CresCI{COneFacChatVsFewshotPromptCurseDec}, so we cannot say that the prompt causes
+this. The crossing covers one model family and carries no claims.
+
+\begin{table}[t]
+  \centering\footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}llrr@{}}
+    \hline
+    Model & Text & Prec. & Docs \\
+    \hline
+    LLaDA-8B-Base     & FineWeb-Edu & \VivaLladaBasePrecision & \VivaLladaBaseDocs \\
+    Dream-7B-Base     & FineWeb-Edu & \VivaDreamBasePrecision & \VivaDreamBaseDocs \\
+    Our 110M MDLM     & FineWeb-Edu & \VivaMdlmPrecision      & \VivaMdlmDocs \\
+    LLaDA-8B-Instruct & GSM8K       & \VivaLladaInstructGsmPrecision  & \VivaLladaInstructGsmDocs \\
+    LLaDA-8B-Instruct & MBPP        & \VivaLladaInstructMbppPrecision & \VivaLladaInstructMbppDocs \\
+    Dream-7B-Instruct & GSM8K       & \VivaDreamInstructGsmPrecision  & \VivaDreamInstructGsmDocs \\
+    Dream-7B-Instruct & MBPP        & \VivaDreamInstructMbppPrecision & \VivaDreamInstructMbppDocs \\
+    \hline
+  \end{tabular}
+  \caption{C1 trace runs: the seven primary arms. Also run: the time-split set
+    (\VivaLladaBaseTimeSplitDocs{} documents for each base model and the 110M model, same
+    precision) and LLaDA-8B-Base in 4-bit on \VivaLladaBaseFourBitDocs{} FineWeb-Edu documents.
+    In all, \VivaCOneRowsB{}B position rows, \VivaCOneGpuH{} GPU-hours.}
+  \label{tab:runs}
+\end{table}
 
 \begin{table*}[t]
   \centering
   \IfFileExists{tables/c1/c1_t8.tex}{\Cfit{\renewcommand{\addlinespace}[1][]{}\input{tables/c1/c1_t8.tex}}}{\Cpending{C1 controls table}}
   \caption{Controls: E1 and E2 without a control and with position, token type, or a
     temperature per mask-rate bin (it rescales confidence only: no E2). E2 here
-    uses logistic calibrators for both $\hat\pi(\ell)$ and $\hat\pi(\ell,s)$, so with and without
-    differ only by the control; its ``without'' value differs from the isotonic E2 of
-    Table~\ref{tab:c1-main}. $^\ddagger$the paired with-minus-without difference has a 95\%
+    comes from the pre-registered control analysis: calibrators fitted on every state and held fixed
+    in the bootstrap, so its ``without'' value and interval differ from the E2 of Table~\ref{tab:c1-main}. $^\ddagger$the paired with-minus-without difference has a 95\%
     interval excluding 0. Exploratory.}
   \label{tab:c1-t8}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \IfFileExists{tables/c1/c1_e2_frozen.tex}{\Cfit{\input{tables/c1/c1_e2_frozen.tex}}}{\Cpending{C1 correction table}}
+  \caption{The correction of \S\ref{sec:estimands}, every arm: E2 and ECE as pre-registered (frozen) and corrected.
+    Frozen E2 intervals hold the calibrators fixed; corrected ones refit them. The frozen ECE left out states
+    with fewer than \VivaPoolMax{} masked positions by mistake; the corrected one covers all masked positions.
+    TS: time-split documents. $^\dagger$declared.}
+  \label{tab:c1-frozen}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \IfFileExists{tables/c1/c1_sensitivity.tex}{\Cfit{\input{tables/c1/c1_sensitivity.tex}}}{\Cpending{C1 sensitivity table}}
+  \caption{E1 and E2 with 5, 9 and 13 knots and without the documents the contamination screen flagged,
+    and E2 with the additive calibrator (E2 add.). Exploratory.}
+  \label{tab:c1-sens}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \IfFileExists{tables/c1/c1_curse.tex}{\Cfit{\input{tables/c1/c1_curse.tex}}}{\Cpending{C1 curse table}}
+  \caption{Own miscalibration and the whole winner's curse (E2 plus Third) as contrasts $m=\VivaPoolMax{}$ minus $m=1$, with
+    the \VivaKnots{} knots of the main text and with three more above the 95th percentile. Own${}+{}$Curse${}={}$E1.
+    Intervals refit the calibrators. Exploratory.}
+  \label{tab:c1-curse}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \IfFileExists{tables/c1/c1_mask_rate.tex}{\Cfit{\input{tables/c1/c1_mask_rate.tex}}}{\Cpending{C1 mask-rate table}}
+  \caption{E1 over all states and within bands of the mask rate, the share of the passage or answer still masked, on the report half.
+    In decoder states of the instruct models the fit half agrees: \Cres{COneRateInstructTopFitMin} to \Cres{COneRateInstructTopFitMax}
+    above 0.9 (\Cres{COneRateInstructTopShareFitMin}\% to \Cres{COneRateInstructTopShareFitMax}\% of E1) and $\Cres{COneRateInstructBelowFitMin}$ to \Cres{COneRateInstructBelowFitMax} below. A share exceeds 100\% where E1 is negative at lower rates. The edge at 0.9 was added after a first
+    look at the instruct arms' report halves. Unlike on the main documents, LLaDA-8B-Base's E1 on the time split is negative above 0.9. TS: time-split documents. Exploratory.}
+  \label{tab:c1-mask-rate}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \IfFileExists{tables/c1/c1_factorial.tex}{\Cfit{\input{tables/c1/c1_factorial.tex}}}{\Cpending{C1 crossed table}}
+  \caption{LLaDA-8B, checkpoint and text crossed: the contrasts of Table~\ref{tab:c1-main} in each cell, and the effects as differences
+    between cells (main effects: averages; interaction: tuning on GSM8K minus tuning on FineWeb-Edu). GSM8K uses the few-shot prompt unless
+    marked chat. Both at once: Instruct, GSM8K, chat minus Base, FineWeb-Edu. Exploratory.}
+  \label{tab:c1-factorial}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \IfFileExists{tables/c1/c1_factorial_bands.tex}{\Cfit{\input{tables/c1/c1_factorial_bands.tex}}}{\Cpending{C1 crossed table by band}}
+  \caption{E1 in the cells and effects of Table~\ref{tab:c1-factorial} at matched mask rates, averaged over three bands (the last $(0.75,1]$) and over four,
+    and within each of the four. Exploratory.}
+  \label{tab:c1-factorial-bands}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \IfFileExists{tables/c1/c1_factorial_curse.tex}{\Cfit{\input{tables/c1/c1_factorial_curse.tex}}}{\Cpending{C1 crossed curse table}}
+  \caption{Own miscalibration and the whole winner's curse in the cells and effects of Table~\ref{tab:c1-factorial}, with the knots of the main
+    text and with those of Table~\ref{tab:c1-curse} added. Exploratory.}
+  \label{tab:c1-factorial-curse}
+\end{table*}
+
+\begin{figure*}[t]
+  \centering
+  \IfFileExists{figures/c1/c1_factorial.pdf}{\includegraphics[width=\textwidth]{figures/c1/c1_factorial}}{\Cpending{C1 crossed figure}}
+  \caption{LLaDA-8B, checkpoint and text crossed. Left: $\Delta(m)$ with 95\% intervals. Right: E1 and its three parts. Exploratory.}
+  \label{fig:c1-factorial}
+\end{figure*}
+
+\begin{table*}[t]
+  \centering
+  \IfFileExists{tables/c1/c1_timesplit.tex}{\Cfit{\input{tables/c1/c1_timesplit.tex}}}{\Cpending{C1 time-split table}}
+  \caption{The columns of Table~\ref{tab:c1-main} on the time-split documents, where $\beta_z$ was not fitted. Exploratory.}
+  \label{tab:c1-ts}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \Cfit{\input{../artifacts/t0/table.tex}}
+  \caption{The four simulated worlds of \S\ref{sec:validation}, one data set of 200 documents each, with the pre-registered
+    estimators. Second lines: the pattern we expected before running, and the one observed; $^\dagger$they differ.
+    Errors shared across positions: in some states the scores of a subset of positions shift up together, their correctness unchanged.
+    The field term of the first two worlds, truly 0, reads high: that is the bias \S\ref{sec:estimands} corrects.}
+  \label{tab:t0}
+\end{table*}
+
+\begin{figure*}[t]
+  \centering
+  \IfFileExists{figures/c1/c1_overview.pdf}{\includegraphics[width=\textwidth]{figures/c1/c1_overview}}{\Cpending{C1 overview figure}}
+  \caption{$\Delta(m)$ in uniform and $k{=}4$ decoder states of the seven arms, with 95\% intervals, beside each arm's
+    ECE over random masks (dotted). Last panel: that ECE against $c-a$ on the tokens the decoder commits, by the number of
+    positions still masked. Scales differ.}
+  \label{fig:c1-overview}
+\end{figure*}
+
+\begin{table*}[t]
+  \centering
+  \IfFileExists{tables/c1/c1_shared.tex}{\Cfit{\input{tables/c1/c1_shared.tex}}}{\Cpending{C1 shared table}}
+  \caption{Residual selection $\E_m[\hat\pi(\ell,s)-a]$ at $m=1$ and $m=\VivaPoolMax{}$, and the intra-class correlation of the residuals $a-\hat\pi(\ell,s)$ within states:
+    on the main documents at most \Cres{COneICCBaseMax} in base and 110M models (more on the time split, TS), \Cres{COneICCInstructMin} to \Cres{COneICCInstructMax} in instruct models. Exploratory.}
+  \label{tab:c1-shared}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \IfFileExists{tables/c1/c1_beta.tex}{\Cfit{\input{tables/c1/c1_beta.tex}}}{\Cpending{C1 beta table}}
+  \caption{$\beta_z$ of Eq.~\ref{eq:eqtwo} without and with state fixed effects, with 95\% intervals. Exploratory.}
+  \label{tab:c1-beta}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \IfFileExists{tables/c1/c1_gamma.tex}{\Cfit{\input{tables/c1/c1_gamma.tex}}}{\Cpending{C1 gamma table}}
+  \caption{$\gamma_2,\gamma_3,\gamma_4$ of Eq.~\ref{eq:eqthree} with state fixed effects. $^*$rejected by Holm within the row. Exploratory.}
+  \label{tab:c1-gamma}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \IfFileExists{tables/c1/c1_e3.tex}{\Cfit{\input{tables/c1/c1_e3.tex}}}{\Cpending{C1 e3 table}}
+  \caption{E3: how much less often decoder-state tokens are right than tokens of uniform states at equal confidence and mask rate, against matched uniform states and against the uniform grid; $p$: sup-$t$ test. Exploratory.}
+  \label{tab:c1-e3}
 \end{table*}

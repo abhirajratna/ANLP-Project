@@ -10,7 +10,7 @@
 % run_controls.py, c3/{endpoints,calibrators,regression,stats}.py, and the frozen commands
 % prereg/analysis_commands.sh + prereg/deviations.md (branch ojas/prereg-eqboot, PR #19).
 %
-% Labels defined here: sec:instrument, sec:models, tab:runs, sec:traces, sec:estimands,
+% Labels defined here: sec:instrument, sec:models, sec:traces, sec:estimands,
 % eq:eqtwo, eq:eqthree, sec:inference, sec:validation.
 % =====================================================================================
 
@@ -46,30 +46,7 @@ stream excludes the calibration and reserve documents and matches no time-split 
 % Every set is split 50/50 by document with one fixed seed (FineWeb: \VivaNFit{}/\VivaNReport{}
 %before the length filter). Calibrators, the spline $f$ of Eqs.~\ref{eq:eqtwo}--\ref{eq:eqthree}, knots and temperatures are fitted on the fit half; every C1 number comes from the report half.
 %500 separate reserve documents served the pilot and the non-determinism floor.
-We evaluate models on sampled FineWeb-Edu documents, the GSM8K \citep{cobbe2021gsm8k} and MBPP \citep{austin2021mbpp} test sets, and a post-release Wikipedia set for robustness, with a 50/50 fit-and-report split; overly long documents are left out, and every C1 number comes from the report half. A document is contaminated if a 7--8B Base model, given its first \VivaLladaContamPrefix{} tokens, reproduces a run of $\ge\VivaContamThreshold$ of the next 50 (\VivaLladaContamFlagged/\VivaLladaContamDocs{} LLaDA, \VivaDreamContamFlagged/\VivaDreamContamDocs{} Dream); FineWeb endpoints are also reported without them.
-
-\begin{table}[t]
-  \centering\footnotesize
-  \setlength{\tabcolsep}{4pt}
-  \begin{tabular}{@{}llrr@{}}
-    \hline
-    Model & Text & Prec. & Docs \\
-    \hline
-    LLaDA-8B-Base     & FineWeb-Edu & \VivaLladaBasePrecision & \VivaLladaBaseDocs \\
-    Dream-7B-Base     & FineWeb-Edu & \VivaDreamBasePrecision & \VivaDreamBaseDocs \\
-    Our 110M MDLM     & FineWeb-Edu & \VivaMdlmPrecision      & \VivaMdlmDocs \\
-    LLaDA-8B-Instruct & GSM8K       & \VivaLladaInstructGsmPrecision  & \VivaLladaInstructGsmDocs \\
-    LLaDA-8B-Instruct & MBPP        & \VivaLladaInstructMbppPrecision & \VivaLladaInstructMbppDocs \\
-    Dream-7B-Instruct & GSM8K       & \VivaDreamInstructGsmPrecision  & \VivaDreamInstructGsmDocs \\
-    Dream-7B-Instruct & MBPP        & \VivaDreamInstructMbppPrecision & \VivaDreamInstructMbppDocs \\
-    \hline
-  \end{tabular}
-  \caption{C1 trace runs: the seven primary arms. Also run: the time-split set
-    (\VivaLladaBaseTimeSplitDocs{} documents for each base model and the 110M model, same
-    precision) and LLaDA-8B-Base in 4-bit on \VivaLladaBaseFourBitDocs{} FineWeb-Edu documents.
-    In all, \VivaCOneRowsB{}B position rows, \VivaCOneGpuH{} GPU-hours.}
-  \label{tab:runs}
-\end{table}
+Base and 110M models read sampled FineWeb-Edu documents and instruct models the GSM8K \citep{cobbe2021gsm8k} and MBPP \citep{austin2021mbpp} test sets: seven arms (Table~\ref{tab:runs}). A post-release Wikipedia set tests robustness. All are used with a 50/50 fit-and-report split; overly long documents are left out, and every C1 number comes from the report half. A document is contaminated if a 7--8B Base model, given its first \VivaLladaContamPrefix{} tokens, reproduces a run of $\ge\VivaContamThreshold$ of the next 50 (\VivaLladaContamFlagged/\VivaLladaContamDocs{} LLaDA, \VivaDreamContamFlagged/\VivaDreamContamDocs{} Dream); FineWeb endpoints are also reported without them.
 
 \subsection{Traces}
 \label{sec:traces}
@@ -95,14 +72,16 @@ positions of those states. Answers under \VivaPoolMax{} tokens give none: 8/659 
 \label{sec:estimands}
 
 \paragraph{Calibrators.}
-Both are fitted on the fit half, per kind of state. $\hat\pi(\ell)$ is isotonic in $\ell$. $\hat\pi(\ell,s)$ is
+Both are fitted on the fit half, per kind of state, on the states the averages use (at least
+\VivaPoolMax{} masked positions), so the field term is near 0 at $m=1$. $\hat\pi(\ell,s)$ is
 logistic in a restricted cubic spline of $\ell$ plus the state's field features (median $\ell$
 of its masked positions, mask rate, $\log|M|$, decoding step, not in uniform states), which are
 our $\phi(s)$ in \eqref{eq:gapsplit}, and their products with $\ell$, so the slope varies too; an additive form, without these products, is a sensitivity check.
-Documents and their states weigh equally (pool weights, Appendix~\ref{sec:c1-app}). The
-calibrators are fitted on every state but the averages use only states with at
-least \VivaPoolMax{} masked positions, so the estimated field term need not be zero at $m=1$:
-E2, a contrast, removes only an offset constant in $\ell$.
+$\hat\pi(\ell)$ is the same model without the features, so the two differ by context only.
+Documents and their states weigh equally (pool weights, Appendix~\ref{sec:c1-app}).
+This is a post hoc correction: the pre-registered $\hat\pi(\ell)$ was isotonic, both were fitted on
+every state, and the bootstrap held them fixed. That estimator reads high in simulation
+(\S\ref{sec:validation}), and we replaced it after its report-half results, and a first corrected run of the instruct arms, had been seen; Table~\ref{tab:c1-frozen} gives both.
 
 \paragraph{E1, E2 and the native gap.}
 E1 is $\Delta(m)$ \eqref{eq:gap}, with primary contrast $\Delta(\VivaPoolMax)-\Delta(1)$,
@@ -128,7 +107,7 @@ cubic spline with \VivaKnots{} knots, fitted on the fit half and
 carried over as a fixed offset. Each is fitted without and with state fixed effects $\alpha_s$
 (ridge-penalised, so separated states stay finite),
 which absorb the field term because it lives between states: $\beta_z<0$ without them and
-${\approx}0$ with them points to a field effect, $\beta_z\neq0$ with them to shared errors;
+${\approx}0$ with them points to a field effect, $\beta_z\neq0$ with them to shared shifts;
 the reading is approximate, as a calibration slope that varies by state can also load onto
 $z_{r,m}$ (\S\ref{sec:validation}), so $\beta_z$ is a diagnostic. E3 (decoder against uniform
 states at equal confidence and mask rate) and the controls are defined in Appendix~\ref{sec:c1-app}.
@@ -140,8 +119,9 @@ states at equal confidence and mask rate) and the controls are defined in Append
 The document is the unit. Intervals are 95\% percentile intervals over \VivaNBoot{} document
 resamples, one matrix per run shared across pool sizes, estimands and arms, so contrasts
 come from differenced draws. Eqs.~\ref{eq:eqtwo}--\ref{eq:eqthree} are refit per resample and use 1,000 (knot runs: 200).
-Calibrators are not refitted: E2 intervals carry only the report half's spread in $(\ell,s)$, not
-the calibrators' estimation error, so they understate E2's uncertainty.
+Intervals of the three parts of the gap use 1,000 resamples of both halves and refit both
+calibrators in each (one Newton step), so they carry the calibrators' estimation error; those of the
+controls (Table~\ref{tab:c1-t8}) hold the calibrators fixed.
 
 \paragraph{Declaring effects, multiple testing.}
 An effect is declared only if its interval excludes 0 \emph{and} its magnitude exceeds twice
@@ -155,15 +135,22 @@ states (14 tests each), and $\gamma_2,\gamma_3,\gamma_4$ within each arm and kin
 \label{sec:validation}
 
 \paragraph{Known truth.}
-We ran the pipeline on simulated traces (code archive) in four worlds: calibrated everywhere;
+We ran the pipeline on simulated traces in four worlds (Table~\ref{tab:t0}): calibrated everywhere;
 miscalibrated alike in every context; miscalibrated by context (the winner's curse of
-Proposition~\ref{prop:split}); and errors shared within a state (violating
+Proposition~\ref{prop:split}); and scores shifted together in a state (violating
 Proposition~\ref{prop:select}). The E1 contrast was zero only in the first, and $\beta_z$ without
-fixed effects strongly negative only in the third. Three findings shape \S\ref{sec:c1}:
-the field-term estimator reads high (at $m=\VivaPoolMax$, \TZeroFieldCalibrated{} and
-\TZeroFieldUniform{} where the truth is zero; above it otherwise); fixed effects do
-not fully clean $\beta_z$ there; and shared errors give a \emph{negative} field
-term with a \emph{positive} $\beta_z$ without fixed effects. Too few knots let curvature load onto $z_{r,m}$; we use \VivaKnots{}.
+fixed effects strongly negative only in the third. Three findings shape \S\ref{sec:c1}. First, over \ETwoSimRuns{} simulated data sets of \ETwoSimDocs{}
+documents, E2 is unbiased where the truth is zero (its interval covers 0 in
+\ETwoSimCoverageCorrectedCalibrated{}\% and \ETwoSimCoverageCorrectedUniform{}\%), but reads high by
+$\ETwoSimBiasCorrectedContext$ on a truth of \ETwoSimTruthContext{} where context matters
+(\ETwoSimCoverageCorrectedContext{}\% coverage). E2 plus Third is unbiased in the first two worlds and off by
+$\ETwoSimBiasCurseContext$ in that one (\ETwoSimCoverageCurseContext{}\%): it reads low, because $\hat\pi(\ell)$ is linear in log-odds above its last knot, the 95th percentile, where
+most winners of large pools lie. Three more knots up there cut the bias to
+$\ETwoSimBiasCurseTailContext$ (\ETwoSimCoverageCurseTailContext{}\%); we use them as a check (Appendix~\ref{sec:c1-app-robust}). The pre-registered estimator of E2 covered the truth in
+\ETwoSimCoverageFrozenCalibrated{}\%, \ETwoSimCoverageFrozenUniform{}\% and
+\ETwoSimCoverageFrozenContext{}\%. Second, fixed effects do not fully clean $\beta_z$ in the third
+world. Third, shared shifts give a \emph{negative} field
+term with a \emph{positive} $\beta_z$ without fixed effects.
 
 % \subsection{Inference}
 % \label{sec:inference}

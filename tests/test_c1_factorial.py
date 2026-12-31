@@ -11,6 +11,7 @@ import c1_factorial as F  # noqa: E402
 
 from c3.sim.positions import simulate_positions  # noqa: E402
 
+F.MIN_DOCS = 10                  # the frames here have 15 documents a half
 HALF = {t: {d: d % 2 for d in range(30)} for t in ("fineweb", "gsm8k")}
 TEXT = {c: t for c, (_, t) in F.CELLS.items()}
 # conf -> conf (1 + s) moves E1 by s G, with G = E_32[conf] - E_1[conf] the same in every cell,
@@ -152,3 +153,37 @@ def test_cells_are_the_runs_they_say():
     for bad in ({"variant": "instruct"}, {"task_format": None}, {"dataset": "fineweb"}, {"precision": "4bit"}):
         with pytest.raises(SystemExit):
             F.check_meta("base_gsm8k", {**ok, **bad})
+
+
+def test_the_whole_curse_is_what_own_leaves_of_e1(frame):
+    u = frame[frame["arm"] == "uniform"].reset_index(drop=True)
+    codes, counts = np.arange(30), F.doc_boot_counts(30, 60, seed=0, label="t")
+    main = F.cell(u, codes, counts, codes[::2], codes[1::2], 60)[0]
+    tail = F.cell(u, codes, counts, codes[::2], codes[1::2], 60, own_form="spline_tail")[0]
+    for c in (main, tail):
+        assert c["curse"][0] == pytest.approx(c["E1"][0] - c["delta_own"][0])
+        np.testing.assert_allclose(c["curse"][1], c["E1"][1][:60] - c["delta_own"][1])
+    assert main["E1"][0] == tail["E1"][0] and main["delta_own"][0] != tail["delta_own"][0]
+    # two calibrators of different forms: no field term, no residual
+    assert not {"field", "residual"} & set(tail) and {"field", "residual"} <= set(main)
+
+
+def test_fine_bands_give_e1_and_effects_inside_each_band(frame, monkeypatch):
+    assert F.FINE_BANDS[-2:] == ((.75, .9), (.9, 1.0))
+    monkeypatch.setattr(F, "FINE_BANDS", F.FINE_BANDS[:3])         # the frame has three rates
+    r = F.analyse({c: shifted(frame, s) for c, s in SHIFT.items()}, TEXT, HALF, 60, 60, fine=True)["by_mask_kind"]["uniform"]
+    names = [f"E1_rate_{lo}_{hi}" for lo, hi in F.FINE_BANDS[:3]]
+    for c, info in r["contributing"].items():
+        assert [r["cells"][c][n]["value"] for n in names] == [b["E1"] for b in info["bands"][:3]]
+        assert [b["mean_rate"] for b in info["bands"][:3]] == pytest.approx([.45, .65, .9])
+        assert "field" not in r["cells"][c]
+    e = r["effects"]["tuning_on_gsm8k"][names[0]]["value"]
+    assert e == pytest.approx(r["cells"]["instruct_gsm8k"][names[0]]["value"] - r["cells"]["base_gsm8k"][names[0]]["value"])
+
+
+def test_a_thin_band_is_refused(frame, monkeypatch):
+    monkeypatch.setattr(F, "MIN_DOCS", 16)
+    with pytest.raises(SystemExit, match="only 15 documents"):
+        F.analyse({"base_gsm8k": frame}, {"base_gsm8k": "gsm8k"}, HALF, 20, 20)
+    with pytest.raises(SystemExit, match="some resamples"):
+        F.summary(0.0, np.array([0.1, np.nan]))

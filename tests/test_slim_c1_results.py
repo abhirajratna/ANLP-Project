@@ -22,6 +22,8 @@ def test_local_keeps_everything_but_the_calibrators(tmp_path):
         "label": "A", "by_mask_kind": {"uniform": {"ece": {"ece": 0.1}}}}
     m = json.loads((tmp_path / "o/slim_manifest.json").read_text())
     assert m["files"][0]["file"] == "c1/A/results.json" and m["provenance"]
+    with pytest.raises(SystemExit, match="already holds"):          # artefacts are append-only
+        S.main(["--local", str(tmp_path / "in"), "--out", str(tmp_path / "o")])
 
 
 @pytest.mark.parametrize("good", [True, False])

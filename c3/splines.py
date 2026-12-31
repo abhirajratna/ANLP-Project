@@ -82,8 +82,14 @@ class Spline:
         self.knots = np.asarray(knots, dtype=np.float64)
 
     @classmethod
-    def fit(cls, x: np.ndarray, n_knots: int = 5) -> "Spline":
-        return cls(default_knots(x, n_knots=n_knots))
+    def fit(cls, x: np.ndarray, n_knots: int = 5, tail: tuple = ()) -> "Spline":
+        """``tail`` adds knots at these quantiles above the default ones, which stop at the
+        95th percentile; ties (saturated scores) are merged."""
+        knots = default_knots(x, n_knots=n_knots)
+        if tail:
+            x = np.asarray(x, dtype=np.float64)
+            knots = np.unique(np.r_[knots, np.quantile(x[np.isfinite(x)], tail)])
+        return cls(knots)
 
     def transform(self, x: np.ndarray) -> np.ndarray:
         return rcs_basis(x, self.knots)

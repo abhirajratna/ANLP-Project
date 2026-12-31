@@ -34,3 +34,16 @@ def test_small_run_null_world(tmp_path):
     assert lo < r["runs"][0]["spline_curse"]["value"] < hi
     with pytest.raises(SystemExit, match="append-only"):
         C.main(args)
+
+
+def test_tail_knots_run(tmp_path):
+    out = tmp_path / "tail.json"
+    C.main(["--scenarios", "context", "--forms", "spline", "spline_tail", "--n-docs", "60", "--n-runs", "2",
+            "--n-boot", "40", "--out", str(out)])
+    r = json.loads(out.read_text())["scenarios"]["context"]
+    # the curse is E2 + Third, so its bias is the sum of theirs
+    assert r["spline_curse"]["bias"] == pytest.approx(r["spline"]["bias"] + r["spline_third"]["bias"])
+    tex = out.with_suffix(".tex").read_text()
+    assert "\\ETwoSimBiasThirdContext" in tex and "ETwoSimBiasCorrected" not in tex and "ETwoSimRuns" not in tex
+    with pytest.raises(SystemExit):
+        C.main(["--forms", "spline_tail", "--out", str(tmp_path / "x.json")])

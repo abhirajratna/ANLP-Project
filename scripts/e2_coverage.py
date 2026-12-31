@@ -10,7 +10,9 @@ them and estimates field(32) - field(1), and the same contrast of the whole winn
   frozen      isotonic pi(l), calibrators held fixed in the bootstrap (prereg-v1)
   corrected   spline-logistic pi(l), calibrators refitted in every resample (deviation 20)
 
-and, to separate the two changes, ``isotonic`` with the two-stage interval.  The truth is 0 in the
+and, to separate the two changes, ``isotonic`` with the two-stage interval.  With
+``--forms spline spline_tail`` it compares the corrected estimator with the one that has more knots
+in the upper tail (deviation 24) and also reports residual selection alone.  The truth is 0 in the
 ``calibrated`` and ``uniform`` worlds.  In ``context`` it is the mean over the runs of the contrast
 computed from the exact pi(l) and pi(l, s).  Residual selection is zero in all three worlds
 (Proposition 2), so both contrasts have the same truth.  Every simulated state has 128 masked positions, so
@@ -48,7 +50,7 @@ FORMS = ("isotonic", "spline")
 CELLS = FORMS + tuple(f"{f}_curse" for f in FORMS)
 
 
-def one_run(job: tuple[str, int], n_docs: int, n_boot: int) -> dict:
+def one_run(job: tuple[str, int], n_docs: int, n_boot: int, forms: tuple = FORMS) -> dict:
     scenario, seed = job
     df = simulate_positions(scenario, n_docs=n_docs, seed=1000 + seed)
     pos = PositionFrame.from_frame(df)
@@ -57,7 +59,7 @@ def one_run(job: tuple[str, int], n_docs: int, n_boot: int) -> dict:
     fit_docs, report = codes[half == 0], np.isin(pos.doc_id, codes[half == 1])
     counts = doc_boot_counts(codes.size, n_boot, seed=seed)
     row = {"scenario": scenario, "seed": seed}
-    for form in FORMS:
+    for form in forms:
         own, ctx, _, models = fit_on_half(pos, fit_docs, return_models=True, own_form=form)
         dec = decompose(None, pos, own, ctx, codes, counts, pos_mask=report, **KW)
         value, fixed = dec.field.contrast(HI, LO)
@@ -68,6 +70,8 @@ def one_run(job: tuple[str, int], n_docs: int, n_boot: int) -> dict:
                      "two_stage": list(percentile_ci(f))}
         row[f"{form}_curse"] = {"value": float(value + rest), "fixed": list(percentile_ci(fixed + rest_fixed)),
                                 "two_stage": list(percentile_ci(f + r))}
+        row[f"{form}_third"] = {"value": float(rest), "fixed": list(percentile_ci(rest_fixed)),
+                                "two_stage": list(percentile_ci(r))}
     exact = decompose(None, pos, *true_calibrators(df, scenario), codes, counts[:2], **KW)
     row["exact"] = float(exact.field.contrast(HI, LO)[0])
     return row
@@ -77,9 +81,11 @@ def summarise(rows: list[dict], scenario: str) -> dict:
     rows = [r for r in rows if r["scenario"] == scenario]
     truth = float(np.mean([r["exact"] for r in rows])) if scenario == "context" else 0.0
     out = {"truth": truth, "runs": len(rows)}
-    for form in CELLS:
+    e2_truth = truth
+    for form in [c for c in rows[0] if c not in ("scenario", "seed", "exact")]:
+        truth = 0.0 if form.endswith("_third") else e2_truth      # no residual selection in any world
         v = np.array([r[form]["value"] for r in rows])
-        cell = {"mean": float(v.mean()), "bias": float(v.mean() - truth),
+        cell = {"truth": truth, "mean": float(v.mean()), "bias": float(v.mean() - truth),
                 "bias_se": float(v.std(ddof=1) / np.sqrt(v.size)), "sd": float(v.std(ddof=1)),
                 "max_abs_error": float(np.abs(v - truth).max())}
         for kind in ("fixed", "two_stage"):
@@ -96,6 +102,13 @@ def macros(res: dict) -> str:
     add = lambda n, v: lines.append(f"\\newcommand{{\\ETwoSim{n}}}{{{v}}}")  # noqa: E731
     add("Runs", res["config"]["n_runs"])
     add("Docs", res["config"]["n_docs"])
+    if "spline_tail" in res["config"]["forms"]:      # beside the macros of the main run, so new names only
+        lines = lines[:2] + ["% Residual selection alone, and the whole curse with tail knots (deviation 24)."]
+        for sc, r in res["scenarios"].items():
+            add(f"BiasThird{sc.title()}", f"{r['spline_third']['bias']:.4f}")
+            add(f"BiasCurseTail{sc.title()}", f"{r['spline_tail_curse']['bias']:.4f}")
+            add(f"CoverageCurseTail{sc.title()}", f"{100 * r['spline_tail_curse']['coverage_two_stage']:.0f}")
+        return "\n".join(lines) + "\n"
     for sc, r in res["scenarios"].items():
         add(f"Truth{sc.title()}", f"{r['truth']:.3f}")
         for name, form, kind in (("Frozen", "isotonic", "fixed"), ("Corrected", "spline", "two_stage")):
@@ -109,33 +122,39 @@ def macros(res: dict) -> str:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--scenarios", nargs="+", default=list(TRUTH_SCENARIOS), choices=TRUTH_SCENARIOS)
+    ap.add_argument("--forms", nargs="+", default=list(FORMS), choices=["isotonic", "spline", "spline_tail"])
     ap.add_argument("--n-docs", type=int, default=600)
     ap.add_argument("--n-runs", type=int, default=100)
     ap.add_argument("--n-boot", type=int, default=400)
     ap.add_argument("--n-jobs", type=int, default=1)
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
+    need = {"spline", "spline_tail"} if "spline_tail" in a.forms else set(FORMS)
+    if not need <= set(a.forms):
+        ap.error(f"these forms need all of {sorted(need)}")
     out = Path(a.out)
     if out.exists():
         raise SystemExit(f"{out} exists; artifacts are append-only")
     jobs = [(sc, s) for s in range(a.n_runs) for sc in a.scenarios]
-    run = partial(one_run, n_docs=a.n_docs, n_boot=a.n_boot)
+    run = partial(one_run, n_docs=a.n_docs, n_boot=a.n_boot, forms=tuple(a.forms))
     if a.n_jobs > 1:
         with Pool(a.n_jobs) as pool:
             rows = pool.map(run, jobs, chunksize=2)
     else:
         rows = [run(j) for j in jobs]
     res = {"quantity": f"E2: field({HI}) - field({LO})",
-           "config": {"n_docs": a.n_docs, "n_runs": a.n_runs, "n_boot": a.n_boot, "level": 0.95},
+           "config": {"n_docs": a.n_docs, "n_runs": a.n_runs, "n_boot": a.n_boot, "level": 0.95,
+                      "forms": a.forms},
            "scenarios": {sc: summarise(rows, sc) for sc in a.scenarios},
            "runs": rows, "provenance": provenance()}
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(res, indent=1) + "\n", encoding="utf-8")
     out.with_suffix(".tex").write_text(macros(res), encoding="utf-8")
     for sc, r in res["scenarios"].items():
-        for form in CELLS:
-            c = r[form]
-            print(f"[e2-cov] {sc:10s} {form:14s} truth {r['truth']:+.4f} bias {c['bias']:+.4f} +- {c['bias_se']:.4f} "
+        for form, c in r.items():
+            if not isinstance(c, dict):
+                continue
+            print(f"[e2-cov] {sc:10s} {form:14s} truth {c['truth']:+.4f} bias {c['bias']:+.4f} +- {c['bias_se']:.4f} "
                   f"sd {c['sd']:.4f} cover fixed {c['coverage_fixed']:.2f} two-stage {c['coverage_two_stage']:.2f}")
     return 0
 
