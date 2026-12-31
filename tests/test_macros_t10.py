@@ -149,3 +149,23 @@ def test_instruct_task_macros_are_their_artifact_values(tmp_path):
         df = pd.read_parquet(C2 / f"{stem}.text.parquet")
         low = df[(df.target_rate - 0.1).abs() < 1e-9].drop_duplicates("doc_id").mask_rate.mean()
         assert value(mac[pre + "RealisedRatePtOne"]) == pytest.approx(low, abs=5e-3)
+
+
+def test_instruct_task_floor_macros_split_d_par_by_masked_count(tmp_path):
+    """The appendix says low-rate D_par comes from states at the floor of masked positions."""
+    pd = pytest.importorskip("pandas")
+    mac = dict(run(tmp_path / "macros_t10.tex"))
+    for word, stem in TASKS.items():
+        df = pd.read_parquet(C2 / f"{stem}.text.parquet")
+        state = (df[df["rank"] <= 8].groupby(["doc_id", "target_rate", "n_masked"]).kl.sum()
+                 .reset_index())
+        floor = state[(state.n_masked == 8) & ((state.target_rate - 0.1).abs() < 1e-9)]
+        wide = state[(state.n_masked >= 17) & (state.target_rate < 0.5 + 1e-9)]
+        pre = f"CTwoTTenInstruct{word}"
+        assert value(mac[pre + "DparKEightFloorRatePtOne"]) == pytest.approx(floor.kl.mean(), abs=5e-4)
+        assert value(mac[pre + "DparKEightWideMax"]) == pytest.approx(
+            wide.groupby("target_rate").kl.mean().max(), abs=5e-5)
+        # "more than half of the mean over rates 0.1-0.9 comes from rate 0.9"
+        rt = json.loads((C2 / f"{stem}.json").read_text())["real_text"]
+        by_rate = {e["rate"]: e["D_par"]["mean"] for e in rt["per_k_rate"] if e["k"] == 8}
+        assert by_rate[0.9] > 0.5 * sum(v for r, v in by_rate.items() if r < 1.0)

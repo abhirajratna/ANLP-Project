@@ -176,7 +176,8 @@ def task_macros(m: Macros, in_dir: Path) -> None:
             raise SystemExit(f"{name}: not a T10 output of a clean tree")
         rt = d["real_text"]
         rows = path.with_suffix("").with_suffix(".text.parquet")
-        df = pd.read_parquet(rows, columns=["doc_id", "target_rate", "mask_rate"])
+        df = pd.read_parquet(rows, columns=["doc_id", "target_rate", "mask_rate", "n_masked",
+                                           "rank", "kl"])
         low = df[(df.target_rate - 0.1).abs() < 1e-9].drop_duplicates("doc_id").mask_rate.mean()
         m.comment()
         m.comment(f"{rel(path)}  {sha256_file(path)}  (commit {d['provenance']['git_commit'][:7]}, "
@@ -190,6 +191,14 @@ def task_macros(m: Macros, in_dir: Path) -> None:
             if e["k"] == 8 and e["rate"] in (0.9, 1.0):
                 m.add(f"{word}DparKEightRate{RATE_WORD[e['rate']]}", DPAR_ALL_MASK(e["D_par"]["mean"]))
         m.add(f"{word}RealisedRatePtOne", fixed(2)(float(low)))
+        # D_par at k = 8 per state, split by how many positions the state has masked
+        state = (df[df["rank"] <= 8].groupby(["doc_id", "target_rate", "n_masked"]).kl.sum()
+                 .reset_index())
+        floor = state[(state.n_masked == 8) & ((state.target_rate - 0.1).abs() < 1e-9)]
+        wide = state[(state.n_masked >= 17) & (state.target_rate < 0.5 + 1e-9)]
+        m.add(f"{word}DparKEightFloorRatePtOne", fixed(3)(float(floor.kl.mean())))
+        m.add(f"{word}DparKEightWideMax",
+              fixed(4)(float(wide.groupby("target_rate").kl.mean().max())))
 
 
 # --- the macros -----------------------------------------------------------------------------
