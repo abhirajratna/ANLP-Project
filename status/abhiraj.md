@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2026-12-31T13:18:05Z
+updated: 2026-12-31T13:54:43Z
 branch: abhiraj/c1-block-traces
 ---
-Reviewed #102, #103 (PASS). Block-decoded C1 traces collecting on Ada: MBPP fit half ~13:35Z, GSM8K ~16:45Z; then validate, hand over to parth, fit half of the C1 check
+MBPP block traces validated and handed to parth; GSM8K at 425/1319, ends ~16:35Z; then C1 fit half (deviation 29), report half once, then section 4 findings-first in the same PR. #105 PASS
