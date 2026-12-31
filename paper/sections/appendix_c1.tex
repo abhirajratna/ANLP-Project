@@ -55,10 +55,15 @@ is not ruled out. Decoder-state E2 (pre-registered estimator) changes by
 \CresCI{TEightLladaBasePrecisionPrecisionETwoDecTopkConfKFourDifference}, of the size of the
 base models' E2.
 
-\paragraph{Residual selection and $\gamma$.}
+\paragraph{Mask counts.}
+Uniform states with the decoder's mask counts keep the base models' negative E1 (exploratory): what changes in decoder states is which positions stay masked.
+
+\paragraph{E2, residual selection and $\gamma$.}
+E2 is not claimed as positive in two instruct cells, both LLaDA-8B-Instruct: it is small and negative in uniform states on GSM8K, and imprecise in
+decoder states on MBPP, where Third dominates.
 Residual selection's interval lies above 0 in all instruct cells but decoder states on GSM8K. Winners
 there are right less often than $\hat\pi(\ell,s)$ predicts: features are missing, or it is misfit (Table~\ref{tab:c1-shared}).
-The rejected $\gamma$ tests are in the instruct models and Dream-7B-Base decoder states. Proposition~\ref{prop:select} excludes
+Holm for $\gamma$ runs within each arm and kind of state; the rejected tests are in \Cres{COneHolmGammaRows} of the 14 rows of Table~\ref{tab:c1-gamma}, those of the instruct models and of Dream-7B-Base decoder states. Proposition~\ref{prop:select} excludes
 positive $\gamma$, so scores shift together, or slopes vary by state.
 
 \paragraph{Committed tokens.}
@@ -206,7 +211,7 @@ this. The crossing covers one model family and carries no claims.
   \centering
   \IfFileExists{tables/c1/c1_block.tex}{\Cfit{\input{tables/c1/c1_block.tex}}}{\Cpending{C1 block table}}
   \caption{E1 inside the decoder's block: LLaDA-8B-Instruct, GSM8K with the chat prompt, report half, teacher-forced decoding in blocks of 32.
-    E1 $=\Delta(16)-\Delta(1)$ (in one row $\Delta(32)-\Delta(1)$) on states with at least 16 positions left in the block, with pools drawn from the block, with pools drawn from all masked
+    E1 $=\Delta(16)-\Delta(1)$ (in three rows $\Delta(32)-\Delta(1)$) on states with at least 16 positions left in the block, with pools drawn from the block, with pools drawn from all masked
     positions of the answer in the same states, and their paired difference; 95\% intervals from \VivaNBoot{} document resamples. The curse is E1 minus own miscalibration,
     pools from the block, intervals with the calibrator refitted; the text uses $k{=}4$, and at $k{=}2$ the interval lies below 0. Block starts are the same states for every $k$. Exploratory.}
   \label{tab:c1-block}

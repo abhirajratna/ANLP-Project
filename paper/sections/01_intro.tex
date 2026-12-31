@@ -46,7 +46,7 @@ Three contributions follow.
   we measure the committed-token gap and its winner's-curse part against how many candidates a token beat,
   with Holm-corrected tests of the gap's growth on held-out documents.
   In the states visited by a confidence decoder that ranks the whole answer, the gap grows with field size for every model;
-  inside a block of 32 this depends on how full the block is (one model, exploratory). In the instruct models, with chat prompts on both tasks, it does so mostly while over 90\% of the answer is masked, and a winner's curse is part of it; neither holds for LLaDA-8B-Instruct on web text (exploratory);
+  inside a block of 32 this depends on how full the block is and whether it is the first (one model, exploratory). In the instruct models, with chat prompts on both tasks, it does so mostly while over 90\% of the answer is masked, and a winner's curse is part of it; neither holds for LLaDA-8B-Instruct on web text (exploratory);
   in the base and 110M models we estimate mostly ordinary miscalibration. At
   equal confidence, tokens are right less often in those states than in random masks of the same size, in every model (exploratory).
   

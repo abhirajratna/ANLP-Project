@@ -20,6 +20,7 @@ and a valid rewording counts as an error.
 Its top-$k$ decoder ranks every masked position of the answer. Decoders that fill one block after another, as in
 \S\ref{sec:c3}, rank only the active block of 32. We measured E1 in such states for LLaDA-8B-Instruct on GSM8K only (\S\ref{sec:c1-main}), and
 those states end with the reference answer, so they lack the empty blocks that follow it in generation.
+Ranking a block instead of the whole answer changes which candidates a token beats, not only how many, so the difference between the two is not an effect of field size alone.
 The split of the gap is exact, but where its third term, residual selection, is large (\S\ref{sec:c1-main}), E2 alone does not
 measure what selection does to the gap, and we cannot say which of that term's sources (\S\ref{sec:setup}) produces it.
 The field term is only as context-aware as the state features of $\hat\pi(\ell,s)$: up
