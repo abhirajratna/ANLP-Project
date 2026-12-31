@@ -6,6 +6,7 @@
 #   bash slurm/submit_c1.sh main [a b c d]   # (a)-(d), in priority order (default all)
 #   bash slurm/submit_c1.sh timesplit        # (e), needs corpus/timesplit_docs.jsonl
 #   bash slurm/submit_c1.sh confound         # (g) the model x text 2x2: three 500-document arms
+#   bash slurm/submit_c1.sh blocks pilot    # (h) block-decoded traces, 20 documents; then: blocks full
 #   bash slurm/submit_c1.sh precision        # (f) T8: LLaDA-8B-Base 4-bit, 200 documents
 #   bash slurm/submit_c1.sh floor dream-7b-base   # the T1 floor for Dream (LLaDA's is in t2_pilot)
 #   bash slurm/submit_c1.sh merge <run> [gpus-per-task]
@@ -129,6 +130,21 @@ confound)
     trace c1x-llada-instruct-fineweb 1 gpu:2 "$FP16,C3_MODEL=llada-8b-instruct,C3_LIMIT=500,C3_EXTRA_ARGS=$EXTRA"
     trace c1x-llada-base-gsm8k-fewshot 1 gpu:2 "$FP16,C3_MODEL=llada-8b-base,$FEW"
     trace c1x-llada-instruct-gsm8k-fewshot 1 gpu:2 "$FP16,C3_MODEL=llada-8b-instruct,$FEW"
+    ;;
+blocks)
+    # (h) LLaDA-8B-Instruct decoded in blocks of 32, teacher-forced, k = 2, 4, 8, decoder states only:
+    # GSM8K test, both halves (deviation 29), and the fit half of MBPP test (budget check, deviation 28).
+    STAGE="${2:?usage: submit_c1.sh blocks <pilot|full>}"
+    T="$PERSIST/corpus/tasks"
+    need "$T/gsm8k_test.jsonl"; need "$T/mbpp_test.jsonl"
+    BLK="$EXTRA $TASK_CAP --block-length 32 --no-uniform --no-uniform-matched"
+    case "$STAGE" in
+    pilot) P=c1bpilot LIM="C3_LIMIT=20," ;;
+    full)  P=c1b LIM="" ;;
+    *)     echo "[c1] unknown stage '$STAGE'"; exit 2 ;;
+    esac
+    trace $P-llada-instruct-gsm8k 1 gpu:2 "$FP16,C3_MODEL=llada-8b-instruct,C3_TASK=gsm8k,${LIM}C3_EXTRA_ARGS=$BLK --task-jsonl $T/gsm8k_test.jsonl"
+    trace $P-llada-instruct-mbpp-fit 1 gpu:2 "$FP16,C3_MODEL=llada-8b-instruct,C3_TASK=mbpp,${LIM}C3_EXTRA_ARGS=$BLK --task-jsonl $T/mbpp_test.jsonl --doc-ids artifacts/c1/block/mbpp_fit_docs.json"
     ;;
 precision)
     # (f) T8 precision control: LLaDA-8B-Base in 4-bit on one GPU, the 200 documents of
