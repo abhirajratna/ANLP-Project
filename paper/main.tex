@@ -42,6 +42,7 @@
 % then prints a bold ? for each number (\Cres).  booktabs: the generated t12 tables.
 \usepackage{booktabs}
 \IfFileExists{../artifacts/c3/macros_c3.tex}{\input{../artifacts/c3/macros_c3.tex}}{}
+\IfFileExists{../artifacts/c3/macros_c3_text.tex}{\input{../artifacts/c3/macros_c3_text.tex}}{} % ranges: scripts/c3_text_macros.py
 \title{C$^3$: Committed Confidence Calibration\\
   Selection Bias in Confidence-Based Token Commitment in Diffusion Language Models}
 
@@ -68,11 +69,11 @@ C2 computes the dependency and estimation errors of committing several tokens at
 by using a JSON probe with a known joint distribution, showing that dependency dominates
 only for strongly coupled tokens committed several at a time, and on real text a proxy for it, the divergence between parallel and sequential distributions, is small at low mask rates and rises towards the all-mask state.
 C3 commits every position whose confidence after recalibration is at least $1-\alpha$, with no extra forward pass.
-Finally, in an exploratory matched-speed comparison on GSM8K it beats decoders that commit a fixed number of tokens per step by 5 to 8 points, but not a raw confidence threshold: recalibration gives the cutoff a meaning, not extra accuracy.
+Finally, in an exploratory matched-speed comparison on GSM8K it beats decoders that commit a fixed number of tokens per step by \Cres{CThreeTTwelveGsmFixedGainMinPts} to \Cres{CThreeTTwelveGsmFixedGainMaxPts} points, but not a raw confidence threshold: recalibration gives the cutoff a meaning, not extra accuracy.
 % abhiraj, 31 Oct (review): the C1 parenthetical is about k=4 decoder states: E2 add. 0.007..0.039,
 %   all above 0 (tables/c1/c1_sensitivity.tex); MBPP third term at m=32 0.087, 0.088 > E2 0.036,
 %   0.076 (tables/c1/c1_shared.tex).
-% Hand-typed from artifacts/c3/macros_c3.tex: CThreeTTwelveGsmMatchedDiff{Margin,TopK,PcSampler}SpeedTwo
+% From scripts/c3_text_macros.py, over CThreeTTwelveGsmMatchedDiff{Margin,TopK,PcSampler}SpeedTwo
 %   (0.053, 0.059, 0.082: 5 to 8 percentage points, intervals above 0) and ...ThresholdSpeedTwo
 %   (interval holds 0).  Fixed-count decoders: top-k, margin, PC-Sampler.
 \end{abstract}
