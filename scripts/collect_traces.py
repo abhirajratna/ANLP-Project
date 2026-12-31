@@ -76,6 +76,9 @@ def main() -> int:
                     help="teacher-forced task documents instead of raw text")
     ap.add_argument("--task-jsonl", default=None,
                     help="scripts/prepare_tasks.py output (default: the pinned hub revision)")
+    ap.add_argument("--task-format", default="chat", choices=["chat", "fewshot"],
+                    help="fewshot (gsm8k only): four fixed training examples as plain text, the "
+                         "same input for a base and an instruct checkpoint")
     ap.add_argument("--limit", type=int, default=None, help="first N documents only")
     ap.add_argument("--max-tokens", type=int, default=256)
     ap.add_argument("--max-doc-tokens", type=int, default=None,
@@ -122,6 +125,8 @@ def main() -> int:
     a.precision = a.precision or "4bit"
     if (a.docs is None) == (a.task is None) and a.model != "toy":
         ap.error("give exactly one of --docs (raw text) or --task")
+    if a.task_format != "chat" and a.task != "gsm8k":
+        ap.error("--task-format fewshot needs --task gsm8k")
     sharded = a.num_shards > 1 or a.resume
     if sharded and a.repeat > 1:
         ap.error("--repeat is for the 20-document floor run; do not combine it with sharding")
@@ -137,7 +142,7 @@ def main() -> int:
     elif a.task:
         from c3.data.tasks import format_documents, load_task
         docs = format_documents(a.task, load_task(a.task, a.task_jsonl), model.tokenizer,
-                                max_answer_tokens=a.max_tokens)
+                                max_answer_tokens=a.max_tokens, prompt_format=a.task_format)
         docs = docs[:a.limit] if a.limit else docs
     else:
         # Each model is evaluated under its own tokeniser, so token counts per
@@ -162,6 +167,7 @@ def main() -> int:
 
     extra = {"preset": a.preset, "deterministic": det, "limit": a.limit,
              "source": a.task_jsonl or a.docs or a.task,
+             "task_format": a.task_format if a.task else None,
              "max_doc_tokens": a.max_doc_tokens, "excluded_too_long": too_long}
     outputs = []
     if sharded:

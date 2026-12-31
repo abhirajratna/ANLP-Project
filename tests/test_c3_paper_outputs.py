@@ -720,6 +720,8 @@ def paper_macro_uses():
     for f in ("sections/06_c3.tex", "sections/appendix_c3.tex", "main.tex"):
         text = (PAPER / f).read_text(encoding="utf-8")
         for ci, name in USED.findall(text):
+            if f == "main.tex" and not name.startswith("CThree"):
+                continue                     # the abstract also quotes C1 (scripts/c1_paper_outputs.py)
             names |= {name} | ({name + "Lo", name + "Hi"} if ci else set())
         names |= set(BARE.findall(text))
     return names

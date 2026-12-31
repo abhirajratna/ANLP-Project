@@ -20,16 +20,21 @@ and writes, under ``--out-tables`` (default paper/tables/c1) and ``--out-figures
 (default paper/figures/c1):
 
   c1_main.tex          main table, page width (\\input in a table*): per arm and mask arm, E1 and
-                       E2 with 95% CI and the Holm decision, beta_z of Eq. 2 without (beta_z) and
+                       E2 with 95% CI, the other two parts of E1 (Own, Third; the three sum to
+                       E1), beta_z of Eq. 2 without (beta_z) and
                        with state FE (beta_z^FE), values only; the seven Holm arms
   c1_timesplit.tex     the same columns for the time-split arms (code archive)
   c1_main_col.tex      one column: E1 and E2 point estimates with the Holm / declared markers
+  c1_e2_frozen.tex     E2 and uniform/decoder ECE as pre-registered beside the corrected values
+                       (deviation 20); needs a root written by merge_c1_corrected.py
   c1_beta.tex          beta_z with 95% CIs, no FE and FE
   c1_gamma.tex         gamma_2..gamma_4 of Eq. 3 (with state FE) and the Holm p within the arm
   c1_shared.tex        the shared-error term E_m[pi(l,s) - a] at m = 1 and 32, and the within-state
                        ICC of the residuals a - pi(l,s)
   c1_sensitivity.tex   E1 / E2 under 5, 9, 13 knots, without contaminated documents, and E2 with
                        the additive context calibrator
+  c1_curse.tex         Own and the whole winner's curse (E2 + Third) with 9 knots and, from ``--tail``,
+                       with three more in the upper tail (deviations 23 and 24); the seven Holm arms
   c1_e3.tex            E3, type effect at equal confidence, matched-uniform and grid references
   c1_t8.tex            T8, E1 and E2 without / with position, token type, temperature controls
   c1_t8_precision.tex  T8 precision (fp16 vs 4-bit), when the run exists
@@ -61,6 +66,7 @@ table is a bare ``tabular`` inside a ``\\footnotesize`` group; the caption is th
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import math
 import os
@@ -162,9 +168,27 @@ class Results:
         self.precision = self._get("t8/LladaBasePrecision/ablation.json")
         self.t8_labels = [l for l in KNOWN if self.t8.get(l)]
         self.e3_labels = [l for l in KNOWN if self.e3.get(l)]
+        self.tail = {}                           # (label, mask) -> {"delta_own", "curse"}
         self._holm = {}
         for row in (self.summary or {}).get("rows", []):
             self._holm[(row["model"], row["arm"])] = row
+
+    def load_tail(self, root: Path) -> None:
+        """Own and the whole curse of the tail-knot run (deviation 24), and nothing else of it: its
+        E2 is not to be read.  E1 takes no calibrator, so it must be the main run's."""
+        for label in MAIN_ARMS:
+            p = Path(root) / f"{label}_tail" / "results.json"
+            res = _read(p) if p.exists() else None
+            if not res:
+                continue
+            if res["config"]["own_form"] != "spline_tail":
+                raise SystemExit(f"{p}: not a tail-knot run")
+            self.sources[f"tail/{label}"] = p
+            for mask in PRIMARY_MASKS:
+                new, old = res["by_mask_kind"][mask], self.kind(label, mask)
+                if old and abs(new["contrast"]["value"] - old["contrast"]["value"]) > 1e-9:
+                    raise SystemExit(f"{p} {mask}: E1 differs from the main run")
+                self.tail[label, mask] = {k: new["contrasts_two_stage"][k] for k in ("delta_own", "curse")}
 
     def _get(self, rel: str):
         p = self.root / rel
@@ -265,18 +289,6 @@ def claimed_marker(h, key: str) -> str:
     return "*" if claimed((h or {}).get(key)) else ""
 
 
-def holm_cell(h, key: str) -> str:
-    c = (h or {}).get(key)
-    if not c:
-        return DASH
-    fam = c.get("holm_family")
-    if fam == "exploratory":
-        return "expl."
-    if "holm_reject" not in c:
-        return DASH
-    return "yes" if c["holm_reject"] else "no"
-
-
 def declared_marker(c) -> str:
     return "\\dagger" if c and c.get("declared") else ""
 
@@ -335,8 +347,13 @@ def point(e, nd: int, bad: str = "") -> str:
 
 
 CLAIMED_NOTE = ("% * = claimed: declared (dagger) and rejected by Holm in its family; the family size and\n"
-                "% any missing member are in \\COneHolmFootnote (macros_c1.tex).  Holm column: the decision\n"
-                "% of the Holm step alone (yes / no; expl. = exploratory arm, outside the families).\n")
+                "% any missing member are in \\COneHolmFootnote (macros_c1.tex).\n")
+
+
+def part(r, key: str) -> str:
+    """The (32) - (1) contrast of one term of the split, value only."""
+    v = _contrast(r, key)
+    return DASH if v is None else num(v, 3)
 
 
 def main_table(R: Results, time_split: bool = False) -> str:
@@ -346,20 +363,35 @@ def main_table(R: Results, time_split: bool = False) -> str:
         r, h = R.kind(label, mask), R.holm(label, mask)
         if r is None:
             return [DASH] * 6
-        e1, e2 = r.get("contrast"), r.get("field_contrast")
+        e1, e2 = r.get("contrast"), r.get("field_contrast")     # Own + E2 + Third = E1
         b0, m0 = beta(r, "eq2_nofe")
         b1, m1 = beta(r, "eq2_fe")
         return [est_ci(e1, 3, sup(claimed_marker(h, "contrast"), declared_marker(e1))),
-                holm_cell(h, "contrast"),
+                part(r, "delta_own"),
                 est_ci(e2, 3, sup(claimed_marker(h, "field_contrast"), declared_marker(e2))),
-                holm_cell(h, "field_contrast"),
+                part(r, "residual"),
                 point(b0, 2, m0), point(b1, 2, m1)]
 
-    head = ["Arm", "Masks", "E1", "Holm", "E2", "Holm", "$\\beta_z$", "$\\beta_z^{\\mathrm{FE}}$"]
+    head = ["Arm", "Masks", "E1", "Own", "E2", "Third", "$\\beta_z$", "$\\beta_z^{\\mathrm{FE}}$"]
     labels = [l for l in labels_for_main(R) if l.endswith("TimeSplit") == time_split]
     body = _arm_rows(R, labels, cells, 6)
-    return _table("lllclcll", head, body,
+    return _table("lllrlrll", head, body,
                   "results/c1/<Label>/results.json, results/c1/summary/c1_summary.json") + CLAIMED_NOTE
+
+
+def frozen_table(R: Results) -> str:
+    """Deviation 20: the pre-registered E2 (calibrators held fixed) and ECE (states of >= 32 masked
+    positions only) beside the corrected ones."""
+    def cells(label, mask):
+        r = R.kind(label, mask) or {}
+        ece = lambda k: num((r.get(k) or {}).get("ece"), 3) if r.get(k) else DASH  # noqa: E731
+        f, c = r.get("field_contrast_frozen"), r.get("field_contrast")
+        return [est_ci(f, 3, sup(declared_marker(f))), est_ci(c, 3, sup(declared_marker(c))),
+                ece("ece_frozen"), ece("ece")] if f else [DASH] * 4
+
+    head = ["Arm", "Masks", "E2, frozen", "E2, corrected", "ECE, frozen", "ECE, corrected"]
+    body = _arm_rows(R, labels_for_main(R), cells, 4)
+    return _table("llllrr", head, body, "results/c1/<Label>/results.json (merge_c1_corrected.py)")
 
 
 def main_col_table(R: Results) -> str:
@@ -379,6 +411,12 @@ def main_col_table(R: Results) -> str:
     return _table("llll", head, body, "results/c1/<Label>/results.json and the Holm summary") + CLAIMED_NOTE
 
 
+def with_regression(R: Results) -> list[str]:
+    """The main arms, and any other arm for which Eq. 2-3 were fitted (the time-split runs skip them)."""
+    return [l for l in labels_for_main(R)
+            if l in MAIN_ARMS or any((R.kind(l, k) or {}).get("regression") for k in PRIMARY_MASKS)]
+
+
 def beta_table(R: Results) -> str:
     """Eq. 2 beta_z, no FE and FE, with 95% CIs (the main table gives the values only)."""
     def cells(label, mask):
@@ -387,7 +425,7 @@ def beta_table(R: Results) -> str:
             return [DASH, DASH]
         return [est_ci(b, 2, sup(m)) for b, m in (beta(r, "eq2_nofe"), beta(r, "eq2_fe"))]
 
-    body = _arm_rows(R, labels_for_main(R), cells, 2)
+    body = _arm_rows(R, with_regression(R), cells, 2)
     return _table("llll", ["Arm", "Masks", "$\\beta_z$, no FE", "$\\beta_z$, FE"], body,
                   "results/c1/<Label>/results.json (regression.eq2_nofe, eq2_fe)")
 
@@ -413,16 +451,16 @@ def gamma_table(R: Results) -> str:
     head = ["Arm", "Masks"]
     for k in (2, 3, 4):
         head += [f"$\\gamma_{k}$", f"$p_{{\\mathrm{{Holm}}}}(\\gamma_{k})$"]
-    body = _arm_rows(R, labels_for_main(R), cells, 6)
+    body = _arm_rows(R, with_regression(R), cells, 6)
     return _table("llrrrrrr", head, body, "results/c1/summary/c1_summary.json (rows[].gamma)") + (
         "% Eq. 3 with state fixed effects: rank 2, 3, 4 of the retained top ranks against rank 1.  * = Holm-\n"
         "% rejected within the row (three tests).  An arm without a summary row is ---.\n")
 
 
 def shared_table(R: Results) -> str:
-    """The specification check of Proposition 1: the third term E_m[pi(l,s) - a] of the gap split
+    """The specification check of prop:select: the third term E_m[pi(l,s) - a] of the gap split
     (``decomposition[].residual``) at m = 1 and m = 32, and the ICC(1) of a - pi(l,s) within
-    states (``icc_residuals``).  Both are zero under independent positions."""
+    states (``icc_residuals``), which is descriptive: it neither implies nor excludes the third term."""
     def cells(label, mask):
         r = R.kind(label, mask)
         if r is None:
@@ -435,7 +473,7 @@ def shared_table(R: Results) -> str:
     head = ["Arm", "Masks"] + [f"$m{{=}}{m}$" for m in SHARED_MS] + ["ICC"]
     body = _arm_rows(R, labels_for_main(R), cells, 3)
     return _table("llccc", head, body, "results/c1/<Label>/results.json (decomposition, icc_residuals)") + (
-        "% m = 1, 32: E_m[pi(l,s) - a], the shared-error term (zero under Prop. 1).  ICC: intra-class\n"
+        "% m = 1, 32: E_m[pi(l,s) - a], residual selection (zero under prop:select).  ICC: intra-class\n"
         "% correlation of the residuals a - pi(l,s) within states, 95% document-bootstrap CI.\n")
 
 
@@ -474,6 +512,19 @@ def sensitivity_table(R: Results) -> str:
         "% E2 add. = E2 with the additive context calibrator (plan v2 T6(2)); the interacted one is\n"
         "% primary (the 9-knot column).  E1 takes no calibrator: the additive run's E1 is the primary's.\n"
         "% Markers: dagger = declared.\n")
+
+
+def curse_table(R: Results) -> str:
+    """Deviations 23 and 24, side by side whatever they show."""
+    def cells(label, mask):
+        r = R.kind(label, mask) or {}
+        two, tail = r.get("contrasts_two_stage") or {}, R.tail.get((label, mask)) or {}
+        return [num((r.get("contrast") or {}).get("value"), 3)] + [
+            est_ci(src.get(key), 3) for src in (two, tail) for key in ("delta_own", "curse")]
+
+    head = ["Arm", "Masks", "E1", "Own", "Curse", "Own, tail knots", "Curse, tail knots"]
+    body = _arm_rows(R, list(MAIN_ARMS), cells, 5)
+    return _table("llrllll", head, body, "results/c1/<Label>/results.json and the --tail runs")
 
 
 def _e3_arms(R: Results) -> list[tuple[str, int]]:
@@ -671,8 +722,8 @@ def shared_error_macros(R: Results, m: Macros) -> None:
     within-state ICC of the residuals (``icc_residuals``): COne<Label>Residual<m><Tag>[Lo|Hi],
     COne<Label>ICC<Tag>[Lo|Hi]."""
     p = "COne"
-    m.comment("shared-error term E_m[pi(l,s) - a] and the within-state ICC of residuals a - pi(l,s) "
-              "(zero under Prop. 1)")
+    m.comment("residual selection E_m[pi(l,s) - a] (zero under prop:select) and the within-state ICC of "
+              "residuals a - pi(l,s)")
     for label in R.labels:
         for mask in PRIMARY_MASKS:
             r = R.kind(label, mask)
@@ -703,6 +754,200 @@ def native_macros(R: Results, m: Macros) -> None:
             name = f"{p}{label}Native{_WORDS[level]}{arm_tag(mask)}"
             _est_macros(m, name, {"value": w["delta"], "ci": [w.get("ci_low"), w.get("ci_high")]})
             m.add(f"{p}{label}NativeDocs{_WORDS[level]}{arm_tag(mask)}", str(int(w["n_docs"])))
+    ratios = []
+    for label in MAIN_ARMS:
+        w = _native_at(R.kind(label, mask), 32)
+        ece = ((R.kind(label, "uniform") or {}).get("ece") or {}).get("ece")
+        if w and _ok(ece):
+            ratios.append((w["delta"] / ece, w["ci_low"] > ece))
+    if len(ratios) == len(MAIN_ARMS):           # a range over fewer arms would not say so
+        m.comment("that gap at 32-63 masked over the arm's uniform-state ECE: range over the primary "
+                  "arms, and the number of arms whose interval lies above the ECE")
+        m.add(f"{p}NativeRatioMin", f"{min(r for r, _ in ratios):.1f}")
+        m.add(f"{p}NativeRatioMax", f"{max(r for r, _ in ratios):.1f}")
+        m.add(f"{p}NativeAboveECE", str(sum(above for _, above in ratios)))
+
+
+INSTRUCT = tuple(l for l in MAIN_ARMS if "Instruct" in l)
+
+
+def text_range_macros(R: Results, m: Macros) -> None:
+    """The ranges and counts Sec. 4 and its appendix quote for E3, beta_z, the committed tokens and
+    the controls.  Each is written only when every main arm has its numbers."""
+    p, dec = "COne", PRIMARY_MASKS[1]
+    up = lambda x, nd: f"{math.ceil(round(x * 10 ** nd, 6)) / 10 ** nd:.{nd}f}"  # noqa: E731  ("at most")
+    groups = (("Base", [l for l in MAIN_ARMS if l not in INSTRUCT], 3), ("Instruct", list(INSTRUCT), 2))
+    e3 = {}
+    for l in MAIN_ARMS:
+        comp = (R.e3.get(l) or {}).get("comparisons") or {}
+        cs = [comp.get(f"decoder:topk_conf:k{k}_vs_matched") or {} for k in E3_KS]
+        if all("type_effect" in c and "type_test" in c for c in cs):
+            e3[l] = [(c["type_effect"], c["type_test"]["p"]) for c in cs]
+    if len(e3) == len(MAIN_ARMS):
+        m.comment("E3 against matched uniform states, k = 2, 4, 8: range of the type effect, largest sup-t p, "
+                  "and cells whose interval lies above 0")
+        for name, labels, nd in groups:
+            v = [t["value"] for l in labels for t, _ in e3[l]]
+            m.add(f"{p}EThree{name}Min", f"{min(v):.{nd}f}")
+            m.add(f"{p}EThree{name}Max", f"{max(v):.{nd}f}")
+        m.add(f"{p}EThreePMax", up(max(q for x in e3.values() for _, q in x), 3))
+        m.add(f"{p}EThreeCells", str(sum(len(x) for x in e3.values())))
+        m.add(f"{p}EThreeAbove", str(sum(t["ci"][0] > 0 for x in e3.values() for t, _ in x)))
+    b = {(l, k): [beta(R.kind(l, k), eq)[0] for eq in ("eq2_nofe", "eq2_fe")]
+         for l in MAIN_ARMS for k in PRIMARY_MASKS}
+    if all(x and y for x, y in b.values()):
+        m.comment("beta_z over the primary cells: excludes 0 without FE, is negative there, and of those the "
+                  "interval with FE holds 0")
+        out = [c for c, (x, _) in b.items() if ci_excludes_zero(x)]
+        neg = [c for c in out if b[c][0]["value"] < 0]
+        m.add(f"{p}BetaCells", str(len(b)))
+        m.add(f"{p}BetaExcludes", str(len(out)))
+        m.add(f"{p}BetaNegative", str(len(neg)))
+        m.add(f"{p}BetaFieldPattern", str(sum(not ci_excludes_zero(b[c][1]) for c in neg)))
+    nat = {l: w["delta"] for l in MAIN_ARMS if (w := _native_at(R.kind(l, dec), 32))}
+    if len(nat) == len(MAIN_ARMS):
+        m.comment("c - a of the tokens committed with 32-63 positions masked: range per group of arms")
+        for name, labels, _ in groups:
+            m.add(f"{p}Native{name}Min", f"{min(nat[l] for l in labels):.3f}")
+            m.add(f"{p}Native{name}Max", f"{max(nat[l] for l in labels):.3f}")
+    t8 = {(l, k, c): _t8_row(R.t8.get(l), k, e, c) for l in MAIN_ARMS for k in PRIMARY_MASKS for c, e, _ in T8_CONTROLS}
+    if all(d for _, _, d in t8.values()):
+        m.comment("largest change a control makes to E1: decoder states, all arms; uniform states, base and "
+                  "110M; and decoder cells whose E1 keeps its sign with an interval off 0")
+        m.add(f"{p}ControlDecMax", up(max(abs(d["value"]) for (_, k, _), (_, _, d) in t8.items() if k == dec), 3))
+        m.add(f"{p}ControlUniBaseMax", up(max(abs(d["value"]) for (l, k, _), (_, _, d) in t8.items()
+                                              if k != dec and l not in INSTRUCT), 3))
+        kept = [ci_excludes_zero(w) and w["value"] * wo["value"] > 0 for (_, k, _), (wo, w, _) in t8.items() if k == dec]
+        m.add(f"{p}ControlDecKept", str(sum(kept)))
+        m.add(f"{p}ControlDecCells", str(len(kept)))
+
+
+def own_share_macros(m: Macros, which: str, share: dict, curse: dict) -> None:
+    """Own / E1 in k = 4 decoder states, percent, and the range of the curse there: per arm, over the
+    instruct arms, and over the other three.  ``which`` is "" or "Tail" (the knots of deviation 24)."""
+    p, tag = "COne", arm_tag(PRIMARY_MASKS[1])
+    m.comment(f"{which or '9 knots'}: own miscalibration as a share of E1 in k = 4 decoder states, percent "
+              "(over 100: the curse is negative)")
+    for label, x in share.items():
+        m.add(f"{p}OwnShare{which}{label}{tag}", f"{x:.0f}")
+    base = [l for l in MAIN_ARMS if l not in INSTRUCT]
+    for name, labels in (("Instruct", INSTRUCT), ("Base", base)):
+        if all(l in share for l in labels):
+            m.add(f"{p}OwnShare{which}{name}Min", f"{min(share[l] for l in labels):.0f}")
+            m.add(f"{p}OwnShare{which}{name}Max", f"{max(share[l] for l in labels):.0f}")
+        if all(curse.get(l) for l in labels):
+            v = [curse[l]["value"] for l in labels]
+            m.add(f"{p}Curse{which}{name}Min", f"{min(v):.3f}")
+            m.add(f"{p}Curse{which}{name}Max", f"{max(v):.3f}")
+            m.add(f"{p}Curse{which}{name}Above", str(sum(curse[l]["ci"][0] > 0 for l in labels)))
+
+
+def split_range_macros(R: Results, m: Macros) -> None:
+    """The ranges Sec. 4 quotes for the corrected split (deviation 20), over the primary cells.
+
+    Needs every primary cell, the Holm summary and the two-stage contrasts of
+    merge_c1_corrected.py; otherwise nothing is written, as a range over fewer cells would not
+    say so.  Each set of cells is defined by a rule, never by name.
+    """
+    p = "COne"
+    cells = {}
+    for label in MAIN_ARMS:
+        for mask in PRIMARY_MASKS:
+            r = R.kind(label, mask) or {}
+            third = (r.get("contrasts_two_stage") or {}).get("residual")
+            holm = (R._holm.get((label, mask)) or {}).get("field_contrast")
+            if not (third and holm and r.get("field_contrast") and r.get("icc_residuals")):
+                return
+            cells[label, mask] = {"e2": r["field_contrast"], "third": third, "claimed": claimed(holm),
+                                  "icc": r["icc_residuals"]["icc"],
+                                  "additive": (R.kind(label, mask, "additive") or {}).get("field_contrast")}
+    m.comment("residual selection, contrast m = 32 minus 1, two-stage interval: COneThird<Label><Tag>[Lo|Hi]")
+    for (label, mask), c in cells.items():
+        _est_macros(m, f"{p}Third{label}{arm_tag(mask)}", c["third"])
+    m.comment("the whole winner's curse, E2 + Third (deviation 23), where the rerun has it: COneCurse<Label><Tag>[Lo|Hi]")
+    for (label, mask) in cells:
+        curse = R.kind(label, mask)["contrasts_two_stage"].get("curse")
+        if curse:
+            _est_macros(m, f"{p}Curse{label}{arm_tag(mask)}", curse)
+    dec = PRIMARY_MASKS[1]
+    share, frozen = {}, {}
+    for label in MAIN_ARMS:
+        r = R.kind(label, dec)
+        e1, own = r["contrast"]["value"], r["contrasts_two_stage"]["delta_own"]["value"]
+        if e1 > 0:
+            share[label] = 100 * own / e1
+        old = {row["m"]: row["delta_own"] for row in r.get("decomposition_frozen") or []}
+        if 1 in old and 32 in old:
+            frozen[label] = e1 - (old[32] - old[1])
+    own_share_macros(m, "", share, {l: R.kind(l, dec)["contrasts_two_stage"].get("curse") for l in MAIN_ARMS})
+    tail = {l: R.tail[l, dec] for l in MAIN_ARMS if (l, dec) in R.tail}
+    if len(tail) == len(MAIN_ARMS):
+        for (label, mask), t in R.tail.items():
+            _est_macros(m, f"{p}CurseTail{label}{arm_tag(mask)}", t["curse"])
+        own_share_macros(m, "Tail", {l: 100 * t["delta_own"]["value"] / R.kind(l, dec)["contrast"]["value"]
+                                     for l, t in tail.items()}, {l: t["curse"] for l, t in tail.items()})
+    if all(l in frozen for l in INSTRUCT):
+        now = {l: R.kind(l, dec)["contrast"]["value"] - R.kind(l, dec)["contrasts_two_stage"]["delta_own"]["value"]
+               for l in INSTRUCT}
+        m.comment("the curse of the pre-registered calibrators, instruct decoder cells: range, and cells above the corrected one")
+        m.add(f"{p}CurseFrozenMin", f"{min(frozen[l] for l in INSTRUCT):.3f}")
+        m.add(f"{p}CurseFrozenMax", f"{max(frozen[l] for l in INSTRUCT):.3f}")
+        m.add(f"{p}CurseFrozenHigher", {4: "all"}.get(n := sum(frozen[l] > now[l] for l in INSTRUCT), str(n)))
+    old = [R.kind(*c).get("field_contrast_frozen") for c in cells]
+    if all(old):
+        n = sum(bool(x["declared"]) for x in old)
+        m.add(f"{p}ETwoFrozenDeclared", f"all {n}" if n == len(old) else str(n))
+    inst = [c for (label, _), c in cells.items() if label in INSTRUCT]
+    base = [c for (label, _), c in cells.items() if label not in INSTRUCT]
+    f = lambda x: f"{x:.3f}"  # noqa: E731
+    up = lambda x: f"{math.ceil(round(x * 1000, 6)) / 1000:.3f}"  # noqa: E731  (printed after "at most")
+    m.comment("base = the two base models and the 110M model (6 cells), instruct = the other 8 cells")
+    m.add(f"{p}ETwoBaseAbsMax", up(max(abs(c["e2"]["value"]) for c in base)))
+    m.add(f"{p}ICCBaseMax", up(max(c["icc"] for c in base)))
+    m.add(f"{p}ICCInstructMin", f(min(c["icc"] for c in inst)))
+    m.add(f"{p}ICCInstructMax", f(max(c["icc"] for c in inst)))
+    win = [c for c in inst if c["claimed"] and c["e2"]["value"] > 0]
+    m.comment("instruct cells whose E2 is claimed and positive: count, range, range with the additive calibrator")
+    m.add(f"{p}ETwoInstructClaimed", str(len(win)))
+    if win:
+        m.add(f"{p}ETwoInstructMin", f(min(c["e2"]["value"] for c in win)))
+        m.add(f"{p}ETwoInstructMax", f(max(c["e2"]["value"] for c in win)))
+        if all(c["additive"] for c in win):
+            add = [c["additive"] for c in win]
+            m.add(f"{p}ETwoInstructAdditiveMin", f(min(x["value"] for x in add)))
+            m.add(f"{p}ETwoInstructAdditiveMax", f(max(x["value"] for x in add)))
+            m.add(f"{p}ETwoInstructAdditiveAbove", str(sum(x["ci"][0] > 0 for x in add)))
+    above = [c for c in inst if c["third"]["ci"][0] > 0]
+    m.comment("instruct cells whose Third interval lies above 0: count, largest, and how many exceed |E2|")
+    m.add(f"{p}ThirdInstructAbove", str(len(above)))
+    if above:
+        m.add(f"{p}ThirdInstructMax", f(max(c["third"]["value"] for c in above)))
+        m.add(f"{p}ThirdOverETwo", str(sum(c["third"]["value"] > abs(c["e2"]["value"]) for c in above)))
+
+
+INDEPENDENT = ROOT / "artifacts/c1/independent_estimator/summary_e2.csv"
+INDEPENDENT_RUNS = {"c1-llada-base": "LladaBase", "c1-dream-base": "DreamBase"}
+
+
+def independent_macros(R: Results, m: Macros, path: Path = INDEPENDENT) -> None:
+    """E2 of the independent estimator in the four base cells, and its largest distance from ours."""
+    if not path.exists():
+        return
+    got = {}
+    with open(path, newline="") as f:
+        for row in csv.DictReader(f):
+            if row["m"] == "32" and row["dataset"] in INDEPENDENT_RUNS and row["kind"] in PRIMARY_MASKS:
+                got[INDEPENDENT_RUNS[row["dataset"]], row["kind"]] = {
+                    "value": float(row["field_contrast_est"]),
+                    "ci": [float(row["field_contrast_lo"]), float(row["field_contrast_hi"])]}
+    ours = {c: (R.kind(*c) or {}).get("field_contrast") for c in got}
+    if len(got) != 4 or not all(ours.values()):
+        return
+    m.comment(f"independent estimator ({path.name}): its E2 in the four base cells, and max |its E2 - ours|")
+    for (label, mask), e in got.items():
+        _est_macros(m, f"COneIndependent{label}{arm_tag(mask)}", e)
+    m.add("COneIndependentMaxDiff", f"{max(abs(e['value'] - ours[c]['value']) for c, e in got.items()):.4f}")
+    R.sources["independent_estimator/summary_e2.csv"] = path
 
 
 def holm_footnote_macros(R: Results, m: Macros) -> None:
@@ -787,6 +1032,9 @@ def summary_macros(R: Results, m: Macros) -> None:
     sensitivity_macros(R, m)
     shared_error_macros(R, m)
     native_macros(R, m)
+    split_range_macros(R, m)
+    text_range_macros(R, m)
+    independent_macros(R, m)
     if not R.summary:
         m.comment("no results/c1/summary/c1_summary.json yet: no Holm macros")
         return
@@ -1030,7 +1278,7 @@ def figure_overview(R: Results, F, plt, out: Path) -> list[Path]:
 
 COMPONENTS = (("delta_own", "own miscalibration", "#6250d6", "o"),
               ("field", "field term", "#1baf7a", "s"),
-              ("residual", "shared errors", "#eda100", "^"))
+              ("residual", "residual selection", "#eda100", "^"))
 
 
 def _contrast(r, key, m_hi=32, m_lo=1):
@@ -1090,7 +1338,59 @@ def figure_mechanisms(R: Results, F, plt, out: Path) -> list[Path]:
     l.append("field term, additive calibrator (sensitivity)")
     fig.legend(h, l, loc="outside upper center", ncol=5, frameon=False, fontsize=6.5,
                columnspacing=1.2)
-    paths = F._save(fig, out, "c1_mechanisms", "C1 E1 split into own, field and shared errors")
+    paths = F._save(fig, out, "c1_mechanisms", "C1 E1 split into own, field and residual selection")
+    plt.close(fig)
+    return paths
+
+
+CURSE = "#d9562b"
+
+
+def figure_split(R: Results, F, plt, out: Path) -> list[Path]:
+    """Column width, the main-body figure: E1 in k = 4 decoder states as a bar, and its two parts, own
+    miscalibration and the whole winner's curse (E2 + Third), with their two-stage 95% intervals; the
+    parts with tail knots (deviation 24) as open markers, when --tail gives them."""
+    mask = PRIMARY_MASKS[1]
+    groups = [("Base and 110M", ["LladaBase", "DreamBase", "Mdlm"]),
+              ("Instruct", ["LladaInstructGsm", "DreamInstructGsm", "LladaInstructMbpp", "DreamInstructMbpp"])]
+    parts = {l: (R.kind(l, mask) or {}).get("contrasts_two_stage") or {} for l in MAIN_ARMS}
+    if not all("curse" in p for p in parts.values()):
+        return []                                    # the whole-curse rerun is not in this root
+    from matplotlib.lines import Line2D
+    own_c = COMPONENTS[0][2]
+    style = (("delta_own", own_c, "o", 0.17), ("curse", CURSE, "s", -0.17))
+    fig, axes = plt.subplots(1, 2, figsize=(F.COLUMN_IN, 1.62), layout="constrained")
+    for ax, (title, labels) in zip(axes.flat, groups):
+        F._style(ax, grid_y=False)
+        ys = list(range(len(labels)))[::-1]
+        for y, label in zip(ys, labels):
+            ax.barh(y, R.kind(label, mask)["contrast"]["value"], height=0.78, color="#e4e3dd",
+                    edgecolor="none", zorder=1)
+            for key, color, marker, dy in style:
+                e = parts[label][key]
+                ax.plot(e["ci"], [y + dy] * 2, color=color, linewidth=1.0, zorder=2)
+                ax.plot([e["value"]], [y + dy], linestyle="none", marker=marker, markersize=4.0, color=color,
+                        markeredgecolor="white", markeredgewidth=0.4, zorder=4)
+                t = R.tail.get((label, mask))
+                if t:
+                    ax.plot([t[key]["value"]], [y + dy], linestyle="none", marker=marker, markersize=5.6,
+                            markerfacecolor="none", markeredgecolor=color, markeredgewidth=0.7, zorder=3)
+        ax.set_yticks(ys, [SHORT.get(l, l) for l in labels], fontsize=6)
+        ax.set_ylim(-0.6, len(labels) - 0.4)
+        ax.axvline(0, color="#8f8e86", linewidth=0.6, zorder=1.5)
+        ax.locator_params(axis="x", nbins=4)
+        ax.set_title(title, fontsize=7)
+    fig.supxlabel("part of E1 $=\\Delta(32)-\\Delta(1)$", fontsize=7)
+    h = [Line2D([], [], color="#e4e3dd", linewidth=5)] + [
+        Line2D([], [], marker=marker, color=color, markersize=4.0, linewidth=1.0) for _, color, marker, _ in style]
+    names = ["E1", "own miscalibration", "winner's curse"]
+    if R.tail:
+        h.append(Line2D([], [], linestyle="none", marker="s", markerfacecolor="none", markeredgecolor="#6b6a64",
+                        markersize=5.0))
+        names.append("tail knots")
+    fig.legend(h, names, loc="outside upper center", ncol=len(h), frameon=False, fontsize=6, columnspacing=0.9,
+               handlelength=1.4, handletextpad=0.4)
+    paths = F._save(fig, out, "c1_split", "C1 E1 in decoder states: own miscalibration and winner's curse")
     plt.close(fig)
     return paths
 
@@ -1210,6 +1510,7 @@ def make_figures(R: Results, out: Path, main_arm: str) -> list[Path]:
     paths = []
     paths += figure_overview(R, F, plt, out)
     paths += figure_mechanisms(R, F, plt, out)
+    paths += figure_split(R, F, plt, out)
     paths += figure_by_arm(R, F, plt, out, "c1_delta_m_all", "delta")
     paths += figure_by_arm(R, F, plt, out, "c1_field_m_all", "field")
     for fn in (figure_main_arm, figure_reliability, figure_e3):
@@ -1224,6 +1525,12 @@ def pick_main(R: Results, wanted: str | None) -> str:
     return "LladaBase" if "LladaBase" in R.labels else (R.labels[0] if R.labels else "LladaBase")
 
 
+def repo_path(p: Path) -> str:
+    """Relative to the repository where possible: the manifest is committed."""
+    p = Path(p)
+    return p.relative_to(ROOT).as_posix() if p.is_absolute() and p.is_relative_to(ROOT) else p.as_posix()
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--results", default="results", help="results root (c1/, e3/, t8/ below it)")
@@ -1234,6 +1541,7 @@ def main(argv=None) -> int:
                          "(default: two levels above --out-tables, i.e. paper/)")
     ap.add_argument("--main-arm", default=None,
                     help="label of the arm for the single-arm figures (default LladaBase)")
+    ap.add_argument("--tail", help="directory of the tail-knot runs, <Label>_tail/results.json (deviation 24)")
     ap.add_argument("--no-figures", action="store_true")
     a = ap.parse_args(argv)
 
@@ -1241,6 +1549,8 @@ def main(argv=None) -> int:
     if not root.is_dir():
         raise SystemExit(f"{root}: no such results directory")
     R = Results(root)
+    if a.tail:
+        R.load_tail(a.tail)
     tables = Path(a.out_tables)
     tables.mkdir(parents=True, exist_ok=True)
     tex_root = Path(a.tex_root) if a.tex_root else tables.parent.parent
@@ -1248,9 +1558,9 @@ def main(argv=None) -> int:
 
     written = []
     for name, fn in (("c1_main", main_table), ("c1_timesplit", lambda R: main_table(R, time_split=True)),
-                     ("c1_main_col", main_col_table), ("c1_beta", beta_table),
+                     ("c1_e2_frozen", frozen_table), ("c1_main_col", main_col_table), ("c1_beta", beta_table),
                      ("c1_gamma", gamma_table), ("c1_shared", shared_table),
-                     ("c1_sensitivity", sensitivity_table), ("c1_e3", e3_table),
+                     ("c1_sensitivity", sensitivity_table), ("c1_curse", curse_table), ("c1_e3", e3_table),
                      ("c1_t8", t8_table), ("c1_t8_precision", precision_table)):
         p = tables / f"{name}.tex"
         p.write_text(fn(R), encoding="utf-8")
@@ -1263,7 +1573,7 @@ def main(argv=None) -> int:
     manifest = {"results_root": str(root), "main_arm": main_arm, "arms_present": R.labels,
                 "arms_missing": [l for l in MAIN_ARMS if l not in R.labels],
                 "summary_present": R.summary is not None, "macro_files": macro_files,
-                "sources": {k: {"path": str(p), "sha256": sha256_file(p)}
+                "sources": {k: {"path": repo_path(p), "sha256": sha256_file(p)}
                             for k, p in sorted(R.sources.items())},
                 "outputs": sorted(p.name for p in written),
                 "provenance": provenance()}

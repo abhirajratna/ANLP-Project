@@ -208,6 +208,7 @@ def test_max_doc_tokens_excludes_and_records_long_documents(tmp_path):
 @pytest.mark.parametrize("run,corpus", [("c1ts-dream-base", "timesplit_docs.jsonl"),
                                         ("c1t8-llada-base-4bit", "precision_docs.jsonl"),
                                         ("c1-llada-base", "calibration_docs.jsonl"),
+                                        ("c1x-llada-instruct-fineweb", None),   # 500 of 2,000 documents
                                         ("c1-dream-instruct-gsm8k", None)])
 def test_merge_validates_each_run_against_its_own_corpus(tmp_path, run, corpus):
     """c1ts-dream-base also ends in -base; it was once checked against the FineWeb corpus."""

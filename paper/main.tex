@@ -18,6 +18,9 @@
 % ---- macros from committed artifacts (numbers are never typed by hand) ----
 \input{../artifacts/probe/macros_t9.tex}    % \CTwo...      scripts/figures_t9.py   (T9)
 \input{../artifacts/c2/macros_t10.tex}      % \CTwoTTen...  scripts/macros_t10.py   (T10)
+\input{../artifacts/t0/e2_coverage_v1.tex}
+\input{../artifacts/t0/e2_coverage_tail_v1.tex}
+% \ETwoSim...   scripts/e2_coverage.py (Sec. 3.5)
 \input{../artifacts/t0/macros.tex}          % \TZero...     scripts/t0_scenarios.py (Sec. 3.5)
 \input{../documents/viva-slides/macros_setup.tex}   % \Viva...    Sec. 2-3 setup macros (PR #20)
 % C1 macros (\COne... \EThree... \TEight...): scripts/c1_paper_outputs.py copies every per-arm
@@ -25,6 +28,10 @@
 % which \inputs them and adds the Holm macros.  Absent until the report-half results exist;
 % 04_c1.tex then prints a bold ? for each number (\Cres).
 \IfFileExists{tables/c1/macros_c1.tex}{\input{tables/c1/macros_c1.tex}}{}
+\IfFileExists{tables/c1/macros_c1_factorial.tex}{\input{tables/c1/macros_c1_factorial.tex}}{} % \COneFac... scripts/c1_factorial_outputs.py
+\IfFileExists{tables/c1/macros_c1_mask_rate.tex}{\input{tables/c1/macros_c1_mask_rate.tex}}{} % \COneRate... scripts/c1_mask_rate_outputs.py
+\providecommand{\Cres}[1]{\ifcsname #1\endcsname\csname #1\endcsname\else\textbf{?}\fi}
+\providecommand{\CresCI}[1]{\ensuremath{\Cres{#1}\;[\Cres{#1Lo},\,\Cres{#1Hi}]}}
 
 % Figures that are committed artifacts are referenced from artifacts/ (see 05_c2.tex);
 % paper/figures/ is only for figures that are not.
@@ -49,14 +56,14 @@
 % owner: ayush.  ojas, 28 Oct: rewritten per ayush (20261028T141631Z-ayush-0ba0: lead with the
 % decoder-state findings, numbers in the abstract) and cut (i).  Numbers hand-typed from the
 % v1.1 regen: E1 claimed in all 7 k=4 decoder-state cells (COneConfirmedEOne counts both kinds of
-% state); native/ECE 1.85..4.35 (appendix_c1, sec:c1-app-native).  Re-check at the final regen.
-Masked diffusion language models at each and every step commit the tokens at the positions where they are most confident; however, calibration remains audited over random masks. On teacher-forced traces from LLaDA-8B, Dream-7B and a 110M model of our own, we
+% state); native/ECE is now a macro (COneNativeRatioMin/Max).
+Masked diffusion language models at each step commit the tokens they are most confident in, but calibration is audited over random masks. On teacher-forced traces from LLaDA-8B, Dream-7B and a 110M model of our own, we
 audit calibration conditional on this selection (C1). In the states a confidence decoder
 visits, the gap between a committed token's confidence and its accuracy grows with the number
 of candidates it beat in all seven model and task arms (Holm-corrected, held-out documents),
 and on the tokens it commits while 32--63 positions are still masked, confidence exceeds
-accuracy by 1.8 to 4.4 times the random-mask calibration error (descriptive).
-On splitting this gap, we isolate a field term, the part that is a winner's curse: in those states it grows for both instruct models on both tasks, though less with an additive calibrator, and on MBPP a shared-error term grows more; for the base models it is near the estimator's bias.
+accuracy by \Cres{COneNativeRatioMin} to \Cres{COneNativeRatioMax} times the random-mask calibration error (descriptive).
+We estimate that in the base models this growth is mostly ordinary miscalibration, though a small winner's curse could go undetected; in the instruct models, with chat prompts on both tasks, it is mostly in the first steps, while over 90\% of the answer is masked, and a winner's curse is part of it; neither holds for LLaDA-8B-Instruct on web text (exploratory).
 C2 computes the dependency and estimation errors of committing several tokens at once
 by using a JSON probe with a known joint distribution, showing that dependency dominates
 only for strongly coupled tokens committed several at a time, and on real text a weak proxy for it is near zero below the all-mask state.

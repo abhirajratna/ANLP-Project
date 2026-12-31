@@ -33,21 +33,20 @@ Calibration of diffusion LMs, where measured, is over whole answers
 \citep{yadav2026bidirectional,jiang2026bayeser} or per committed token without conditioning on
 the selection \citep{asaria2026diffusiongemma}. Nor is the bias automatic: selection does not bias a correct posterior
 \citep{dawid1994selection,efron2011tweedie}. We show that the gap between confidence and accuracy on committed
-tokens splits exactly, when positions' errors are independent given the state, into ordinary
-miscalibration and a \emph{field term}, nonzero only if
-accuracy at fixed confidence depends on context (Proposition~\ref{prop:split},
-\S\ref{sec:setup}). Only the field term is a winner's curse, and only an audit at the
-decoder's selection can see it.
+tokens splits exactly into ordinary miscalibration and a winner's curse, which has two parts: a
+\emph{field term}, nonzero only if accuracy at fixed confidence depends on context, and
+\emph{residual selection}, the part that the state features we condition on do not explain (Proposition~\ref{prop:split},
+\S\ref{sec:setup}). Only an audit at the decoder's selection can see them.
 
 Three contributions follow.
 \begin{itemize}
 
 \item \textbf{C1, a selection-conditional calibration audit} (\S\ref{sec:c1}).
   On teacher-forced traces from LLaDA-8B, Dream-7B and a 110M-parameter model that we trained,
-  we measure the committed-token gap and its winner's-curse field term against how many candidates a token beat,
-  with Holm-corrected tests on held-out documents.
-  In the states a confidence decoder visits, the gap grows with field size for every model, and the field term grows for both instruct models on both tasks.
-  For the base and 110M models the field term is near the bias of the estimator. At
+  we measure the committed-token gap and its winner's-curse part against how many candidates a token beat,
+  with Holm-corrected tests of the gap's growth on held-out documents.
+  In the states a confidence decoder visits, the gap grows with field size for every model. In the instruct models, with chat prompts on both tasks, it does so mostly while over 90\% of the answer is masked, and a winner's curse is part of it; neither holds for LLaDA-8B-Instruct on web text (exploratory);
+  in the base and 110M models we estimate mostly ordinary miscalibration. At
   equal confidence, tokens are right less often in those states than in random masks of the same size, in every model (exploratory).
   
 \item \textbf{C2, an instrument for the two errors of parallel commitment}

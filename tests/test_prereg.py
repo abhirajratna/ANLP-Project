@@ -137,6 +137,25 @@ def test_summarize_c1_applies_holm(tmp_path):
         assert r2["contrast"]["p_holm"] >= r["contrast"]["p_holm"]
 
 
+def test_summarize_c1_needs_e2_only_in_the_holm_arms(tmp_path):
+    """Merged results (deviation 20) have no E2 or ECE in arms that were not rerun."""
+    _run("scripts/analyze_traces.py", "--traces", "sim:context,n_docs=16", "--split", "kfold-doc",
+         "--n-boot", "50", "--skip-regression", "--no-figures", "--no-smooth-ece", "--out", tmp_path / "Ctx")
+    f = tmp_path / "Ctx" / "results.json"
+    d = json.loads(f.read_text())
+    other = json.loads(json.dumps(d["by_mask_kind"]["uniform"]))
+    del other["field_contrast"], other["ece"]
+    d["by_mask_kind"]["decoder:topk_conf:k2"] = other
+    f.write_text(json.dumps(d))
+    args = ["scripts/summarize_c1.py", "--results", f"Ctx={tmp_path / 'Ctx'}", "--out", tmp_path / "sum"]
+    _run(*args, "--primary-arms", "uniform")
+    rows = {r["arm"]: r for r in json.loads((tmp_path / "sum" / "c1_summary.json").read_text())["rows"]}
+    assert rows["uniform"]["field_contrast"]["holm_m"] == 1
+    assert rows["decoder:topk_conf:k2"]["field_contrast"] is None
+    p = subprocess.run([sys.executable, *map(str, args)], capture_output=True, text=True, cwd=ROOT)
+    assert p.returncode != 0 and "no E2 contrast" in p.stderr      # every arm in the family: refuse
+
+
 def test_summarize_c1_macro_tags_are_letters_only():
     spec = importlib.util.spec_from_file_location("summarize_c1",
                                                   ROOT / "scripts" / "summarize_c1.py")

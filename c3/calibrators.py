@@ -3,7 +3,7 @@
 ``IsotonicOwn`` estimates pi(l) = Pr(a=1 | l), the ordinary calibration curve,
 from a token's own confidence only.  ``ContextLogistic`` estimates pi(l, s) by
 adding per-state field features (the median confidence of the state's masked
-positions, the mask rate, |M| and the step).  Prop. 2 splits the committed-token
+positions, the mask rate, |M| and the step).  prop:split splits the committed-token
 gap into E_m[sigma(l) - pi(l)] plus the field term E_m[pi(l) - pi(l, s)], and
 these two fits are the plug-in estimates of pi(l) and pi(l, s).
 
@@ -50,6 +50,19 @@ def pool_weights(pos: PositionFrame) -> np.ndarray:
     return 1.0 / (n_in_state * states_per_doc[s_idx])
 
 
+def eligible_states(pos: PositionFrame, min_state_size: int = 1) -> np.ndarray:
+    """Per position: does its state have at least ``min_state_size`` masked positions?
+
+    With the endpoints' ``min_state_size`` this selects the states Delta(m) averages
+    over (``assemble.frame_from_arrays``).  Calibrators fitted on that population make
+    the m=1 field and third terms zero in expectation; fitted on all states they do not.
+    """
+    if min_state_size <= 1:
+        return np.ones(len(pos), dtype=bool)
+    s_idx, n_states = pos.state_index
+    return np.bincount(s_idx, minlength=n_states)[s_idx] >= min_state_size
+
+
 @dataclass
 class IsotonicOwn:
     """pi_hat(l): non-decreasing in the token's own confidence log-odds."""
@@ -87,7 +100,7 @@ class ContextLogistic:
     the mechanism behind the field term -- changes the *slope* of pi(l, s), and an
     additive fit then misstates pi(l, s) exactly where large-m winners sit.  On
     ``c3.sim.positions`` 'context' the additive fit inflates the m=32 field term
-    about fourfold, and the Prop. 1 residual E_m[pi_hat(l, s) - a] exposes it
+    about fourfold, and the prop:select residual E_m[pi_hat(l, s) - a] exposes it
     (-0.028 additive vs -0.007 interacted).  Which form is pre-registered is a
     team decision; report the residual either way, as a specification check.
     """
@@ -96,6 +109,7 @@ class ContextLogistic:
     n_knots: int = DEFAULT_KNOTS
     ridge: float = 1e-4
     interactions: bool = True
+    tail_knots: tuple = ()        # quantiles of extra knots above the default ones (deviation 24)
     spline: Spline | None = None
     used: list = field(default_factory=list)
     intercept: float = 0.0
@@ -113,7 +127,7 @@ class ContextLogistic:
 
     def fit(self, pos: PositionFrame, weights: np.ndarray | None = None) -> "ContextLogistic":
         X_field, self.used = pos.field_features(self.features)
-        self.spline = Spline.fit(pos.ell, n_knots=self.n_knots)
+        self.spline = Spline.fit(pos.ell, n_knots=self.n_knots, tail=self.tail_knots)
         X = self._design(pos.ell, X_field)
         if weights is not None:
             # Rescale to mean 1 so the ridge keeps the same strength.
@@ -129,9 +143,13 @@ class ContextLogistic:
         self.converged = bool(res.converged)
         return self
 
-    def predict(self, pos: PositionFrame) -> np.ndarray:
+    def predict(self, pos: PositionFrame | np.ndarray) -> np.ndarray:
+        """pi_hat for every row.  Without features a plain ell array will do, as in
+        :meth:`IsotonicOwn.predict`."""
         if self.beta is None:
             raise RuntimeError("ContextLogistic is not fitted")
+        if not isinstance(pos, PositionFrame):
+            return self.predict_arrays(pos)        # raises if a feature is needed
         X_field, used = pos.field_features(self.used)
         if used != list(self.used):
             # A feature that varied in the fit documents is constant here; it
@@ -506,18 +524,45 @@ def _weights(pos: PositionFrame, weighting: str) -> np.ndarray | None:
     raise ValueError(f"weighting must be 'pool' or 'position', got {weighting!r}")
 
 
+TAIL_KNOTS = (0.98, 0.99, 0.998)
+"""Extra knots of ``own_form="spline_tail"``: the default ones stop at the 95th percentile, and
+most winners of large pools lie above it."""
+
+
+def fit_own(tr: PositionFrame, w: np.ndarray | None, own_form: str, n_knots: int = DEFAULT_KNOTS):
+    """pi_hat(l) in one of its forms: ``isotonic``, ``spline`` or ``spline_tail``."""
+    if own_form == "isotonic":
+        return IsotonicOwn().fit(tr.ell, tr.agree, w)
+    if own_form not in ("spline", "spline_tail"):
+        raise ValueError(f"own_form must be 'isotonic', 'spline' or 'spline_tail', got {own_form!r}")
+    return ContextLogistic(features=(), n_knots=n_knots,
+                           tail_knots=TAIL_KNOTS if own_form == "spline_tail" else ()).fit(tr, w)
+
+
 def fit_on_half(pos: PositionFrame, fit_docs, n_knots: int = DEFAULT_KNOTS,
                 features=FIELD_FEATURES, interactions: bool = True,
-                weighting: str = "pool") -> tuple[np.ndarray, np.ndarray, dict]:
+                weighting: str = "pool", min_state_size: int = 1,
+                return_models: bool = False, own_form: str = "isotonic") -> tuple:
     """Fit both calibrators on ``fit_docs`` and predict every position.
+
+    ``min_state_size`` keeps only fit states that large (:func:`eligible_states`); the
+    default fits on every state, as pre-registered.  ``return_models`` appends the
+    fitted own-confidence and context calibrators to the returned tuple.
+
+    ``own_form="spline"`` fits pi_hat(l) as the context model without its features
+    instead of isotonically.  The two calibrators then share a functional form, so their
+    difference, the field term, holds context only (see ``endpoints.e2_boot``).
+    ``"spline_tail"`` adds the knots of ``TAIL_KNOTS`` to that model.  It is for the own term
+    and the whole winner's curse only: the forms no longer match, so do not read its field term.
 
     Predictions on fit-half positions are in-sample and must not be reported;
     callers restrict reporting to the other half.
     """
-    in_fit = np.isin(pos.doc_id, np.asarray(list(fit_docs)))
+    in_fit = np.isin(pos.doc_id, np.asarray(list(fit_docs))) & eligible_states(pos, min_state_size)
     tr = pos.select(in_fit)
     w = _weights(tr, weighting)
-    own = IsotonicOwn().fit(tr.ell, tr.agree, w)
+    own = fit_own(tr, w, own_form, n_knots)
     ctx = ContextLogistic(features=features, n_knots=n_knots,
                           interactions=interactions).fit(tr, w)
-    return own.predict(pos.ell), ctx.predict(pos), {"own": own.to_dict(), "context": ctx.to_dict()}
+    out = (own.predict(pos.ell), ctx.predict(pos), {"own": own.to_dict(), "context": ctx.to_dict()})
+    return out + ((own, ctx),) if return_models else out

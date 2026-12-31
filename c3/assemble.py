@@ -119,7 +119,7 @@ def upgrade_v1(df, meta: dict | None = None):
 
 def load_traces(path: str | Path, mask_kind: str | None = None,
                 model: str | None = None, precision: str | None = None,
-                columns=None):
+                columns=None, filters=None):
     """Read a parquet trace (or a ``*.dataset.json`` manifest of its parts),
     optionally filtered to one arm of the design.
 
@@ -127,7 +127,7 @@ def load_traces(path: str | Path, mask_kind: str | None = None,
     matters for v2 files whose top-k lists dominate their size.  v1 files are
     upgraded with :func:`upgrade_v1`.
     """
-    df = read_trace_table(path, columns=columns).to_pandas()
+    df = read_trace_table(path, columns=columns, filters=filters).to_pandas()
     df = upgrade_v1(df, trace_meta(path))
     if mask_kind is not None:
         df = df[df["mask_kind"] == mask_kind]
@@ -136,6 +136,15 @@ def load_traces(path: str | Path, mask_kind: str | None = None,
     if precision is not None:
         df = df[df["precision"] == precision]
     return df.reset_index(drop=True)
+
+
+def arm_filter(arm: str) -> list[tuple]:
+    """The pyarrow conjunction that selects one arm by its :func:`arm_labels` name."""
+    kind, *rest = arm.split(":")
+    if not rest:
+        return [("mask_kind", "==", kind)]
+    policy, k = rest
+    return [("mask_kind", "==", kind), ("policy", "==", policy), ("k", "==", int(k.removeprefix("k")))]
 
 
 def arm_labels(df) -> np.ndarray:

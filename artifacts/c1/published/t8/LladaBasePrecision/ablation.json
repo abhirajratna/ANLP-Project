@@ -1,0 +1,776 @@
+{
+ "input": {
+  "source": "/ssd_scratch/parth.sharma/prereg-v11/prereg/view-41133/c1-llada-base/c1-llada-base.dataset.json",
+  "sha256": "56ee26357d0c730b5fe7e466c059d20c403683c0afae890769c4e305a14cafbd",
+  "trace_meta": {
+   "model": "llada-8b-base",
+   "variant": "base",
+   "precision": "fp16",
+   "dataset": "fineweb",
+   "git_commit": "c072bc6406555f6a0609f353223c0c1113360298",
+   "n_docs": 1979,
+   "path": "/ssd_scratch/abhiraj.ratna/llada_model_base",
+   "revision": "0f2787f2d87eac5eed8a087d5ecd24277e6255b2"
+  }
+ },
+ "config": {
+  "traces": "/ssd_scratch/parth.sharma/prereg-v11/prereg/view-41133/c1-llada-base/c1-llada-base.dataset.json",
+  "precision_trace": "/ssd_scratch/parth.sharma/prereg-v11/prereg/view-41133/c1t8-llada-base-4bit/c1t8-llada-base-4bit.dataset.json",
+  "controls": [
+   "precision"
+  ],
+  "split": "half",
+  "half": "report",
+  "manifest": "artifacts/split_manifest.json",
+  "exclude_docs": null,
+  "arms": null,
+  "temperature": [
+   "logodds",
+   "softmax"
+  ],
+  "vocab": null,
+  "docs": null,
+  "task": null,
+  "task_jsonl": null,
+  "tokenizer": null,
+  "max_tokens": 256,
+  "log_freq": null,
+  "n_boot": 10000,
+  "eq_boot": 1000,
+  "n_jobs": 3,
+  "knots": 9,
+  "seed": 0,
+  "macro_prefix": "TEightLladaBasePrecision",
+  "out": "/home2/parth.sharma/c3-runs/prereg-v1.1/t8/LladaBasePrecision"
+ },
+ "rows": [
+  {
+   "control": "precision",
+   "effect": "E1_contrast",
+   "arm": "decoder:topk_conf:k2",
+   "without": {
+    "value": 0.0050219660915869135,
+    "ci": [
+     0.00035950749579479244,
+     0.009721037280726175
+    ],
+    "p_boot": 0.032996700329967
+   },
+   "with": {
+    "value": 0.006384012535470439,
+    "ci": [
+     0.001404306947081454,
+     0.011401570696419287
+    ],
+    "p_boot": 0.012198780121987801
+   },
+   "difference": {
+    "value": 0.0013620464438835259,
+    "ci": [
+     -0.0018638605962891836,
+     0.004548884588019868
+    ],
+    "p_boot": 0.40235976402359763
+   },
+   "n_docs": 99,
+   "note": "without = fp16, with = 4-bit, same documents"
+  },
+  {
+   "control": "precision",
+   "effect": "E2_field_contrast",
+   "arm": "decoder:topk_conf:k2",
+   "without": {
+    "value": 0.005883256297296788,
+    "ci": [
+     0.00562027645906902,
+     0.006140886344071836
+    ],
+    "p_boot": 0.00019998000199980003
+   },
+   "with": {
+    "value": 0.0033491140271975084,
+    "ci": [
+     0.002947956569910578,
+     0.0037713531220291406
+    ],
+    "p_boot": 0.00019998000199980003
+   },
+   "difference": {
+    "value": -0.0025341422700992794,
+    "ci": [
+     -0.002975049685030771,
+     -0.0020856072652231106
+    ],
+    "p_boot": 0.00019998000199980003
+   },
+   "n_docs": 99,
+   "note": "without = fp16, with = 4-bit, same documents"
+  },
+  {
+   "control": "precision",
+   "effect": "beta_z_noFE",
+   "arm": "decoder:topk_conf:k2",
+   "without": {
+    "value": -0.01818317113091233,
+    "ci": [
+     -0.046612928366153786,
+     0.008549851822667695
+    ],
+    "p_boot": 0.21178821178821178
+   },
+   "with": {
+    "value": -0.024310813970557902,
+    "ci": [
+     -0.05460869392611078,
+     0.008264862731867502
+    ],
+    "p_boot": 0.15184815184815184
+   },
+   "difference": {
+    "value": -0.006127642839645571,
+    "ci": [
+     -0.022230371082353807,
+     0.010641271182653
+    ],
+    "p_boot": 0.46353646353646355
+   },
+   "n_docs": 99,
+   "note": "without = fp16, with = 4-bit, same documents; paired resamples (same seed, same documents)"
+  },
+  {
+   "control": "precision",
+   "effect": "E1_contrast",
+   "arm": "decoder:topk_conf:k4",
+   "without": {
+    "value": 0.00034113605615628526,
+    "ci": [
+     -0.0059381668783004245,
+     0.006447626734265107
+    ],
+    "p_boot": 0.9007099290070993
+   },
+   "with": {
+    "value": 0.005864068800482073,
+    "ci": [
+     0.0002958717236994582,
+     0.01145081269479056
+    ],
+    "p_boot": 0.0397960203979602
+   },
+   "difference": {
+    "value": 0.005522932744325788,
+    "ci": [
+     -0.00042773332609872394,
+     0.011540190492002101
+    ],
+    "p_boot": 0.0683931606839316
+   },
+   "n_docs": 99,
+   "note": "without = fp16, with = 4-bit, same documents"
+  },
+  {
+   "control": "precision",
+   "effect": "E2_field_contrast",
+   "arm": "decoder:topk_conf:k4",
+   "without": {
+    "value": 0.00816717853408317,
+    "ci": [
+     0.007746668085912867,
+     0.008610827225492406
+    ],
+    "p_boot": 0.00019998000199980003
+   },
+   "with": {
+    "value": 0.005654598519184005,
+    "ci": [
+     0.005228369879127675,
+     0.006087192336449952
+    ],
+    "p_boot": 0.00019998000199980003
+   },
+   "difference": {
+    "value": -0.0025125800148991656,
+    "ci": [
+     -0.0029522738886717677,
+     -0.0020826455951023933
+    ],
+    "p_boot": 0.00019998000199980003
+   },
+   "n_docs": 99,
+   "note": "without = fp16, with = 4-bit, same documents"
+  },
+  {
+   "control": "precision",
+   "effect": "beta_z_noFE",
+   "arm": "decoder:topk_conf:k4",
+   "without": {
+    "value": 0.002083544654032688,
+    "ci": [
+     -0.03134548513189219,
+     0.03588545595964385
+    ],
+    "p_boot": 0.8911088911088911
+   },
+   "with": {
+    "value": 0.00014901865614283977,
+    "ci": [
+     -0.03223712917362147,
+     0.033397858572151856
+    ],
+    "p_boot": 0.9590409590409591
+   },
+   "difference": {
+    "value": -0.001934525997889848,
+    "ci": [
+     -0.027544485622440783,
+     0.024105701040465173
+    ],
+    "p_boot": 0.9170829170829171
+   },
+   "n_docs": 99,
+   "note": "without = fp16, with = 4-bit, same documents; paired resamples (same seed, same documents)"
+  },
+  {
+   "control": "precision",
+   "effect": "E1_contrast",
+   "arm": "decoder:topk_conf:k8",
+   "without": {
+    "value": 0.009706019193625943,
+    "ci": [
+     0.0035690414729986483,
+     0.016162539942403673
+    ],
+    "p_boot": 0.0023997600239976003
+   },
+   "with": {
+    "value": 0.007154723032752524,
+    "ci": [
+     0.00021498430905653716,
+     0.013995316171946421
+    ],
+    "p_boot": 0.044195580441955803
+   },
+   "difference": {
+    "value": -0.0025512961608734194,
+    "ci": [
+     -0.010802233230387074,
+     0.005596649880468719
+    ],
+    "p_boot": 0.5473452654734526
+   },
+   "n_docs": 99,
+   "note": "without = fp16, with = 4-bit, same documents"
+  },
+  {
+   "control": "precision",
+   "effect": "E2_field_contrast",
+   "arm": "decoder:topk_conf:k8",
+   "without": {
+    "value": -0.0009669292615314632,
+    "ci": [
+     -0.0015269730205427748,
+     -0.00041480449277820795
+    ],
+    "p_boot": 0.00039996000399960006
+   },
+   "with": {
+    "value": -0.0004509646864823102,
+    "ci": [
+     -0.000902277996213075,
+     -2.108226206931659e-05
+    ],
+    "p_boot": 0.0395960403959604
+   },
+   "difference": {
+    "value": 0.000515964575049153,
+    "ci": [
+     -0.000214294792476315,
+     0.0012308302327851029
+    ],
+    "p_boot": 0.15898410158984103
+   },
+   "n_docs": 99,
+   "note": "without = fp16, with = 4-bit, same documents"
+  },
+  {
+   "control": "precision",
+   "effect": "beta_z_noFE",
+   "arm": "decoder:topk_conf:k8",
+   "without": {
+    "value": -0.029632164042371945,
+    "ci": [
+     -0.06176185176342376,
+     0.0017355425858919093
+    ],
+    "p_boot": 0.07192807192807193
+   },
+   "with": {
+    "value": -0.008162519413837431,
+    "ci": [
+     -0.04305644410780787,
+     0.0264991269731237
+    ],
+    "p_boot": 0.6613386613386614
+   },
+   "difference": {
+    "value": 0.021469644628534512,
+    "ci": [
+     -0.016800163980183847,
+     0.06151946008818561
+    ],
+    "p_boot": 0.27372627372627373
+   },
+   "n_docs": 99,
+   "note": "without = fp16, with = 4-bit, same documents; paired resamples (same seed, same documents)"
+  },
+  {
+   "control": "precision",
+   "effect": "E1_contrast",
+   "arm": "uniform",
+   "without": {
+    "value": -0.002131052825886743,
+    "ci": [
+     -0.005793439462090735,
+     0.001612116136077964
+    ],
+    "p_boot": 0.26037396260373963
+   },
+   "with": {
+    "value": -0.0019317474631471016,
+    "ci": [
+     -0.00580280506275028,
+     0.0021641738975755045
+    ],
+    "p_boot": 0.33936606339366066
+   },
+   "difference": {
+    "value": 0.0001993053627396416,
+    "ci": [
+     -0.0014373750472330164,
+     0.0018356449364334212
+    ],
+    "p_boot": 0.8113188681131887
+   },
+   "n_docs": 99,
+   "note": "without = fp16, with = 4-bit, same documents"
+  },
+  {
+   "control": "precision",
+   "effect": "E2_field_contrast",
+   "arm": "uniform",
+   "without": {
+    "value": -0.0007160469549904154,
+    "ci": [
+     -0.0008987413273431492,
+     -0.0005326185553298083
+    ],
+    "p_boot": 0.00019998000199980003
+   },
+   "with": {
+    "value": -0.0007193408111687101,
+    "ci": [
+     -0.0008496625512773606,
+     -0.0005919237038755186
+    ],
+    "p_boot": 0.00019998000199980003
+   },
+   "difference": {
+    "value": -3.293856178294627e-06,
+    "ci": [
+     -0.00011897316892243062,
+     0.00011055014232917658
+    ],
+    "p_boot": 0.9547045295470453
+   },
+   "n_docs": 99,
+   "note": "without = fp16, with = 4-bit, same documents"
+  },
+  {
+   "control": "precision",
+   "effect": "beta_z_noFE",
+   "arm": "uniform",
+   "without": {
+    "value": -0.07025334133013181,
+    "ci": [
+     -0.10989522102055284,
+     -0.031236280385435283
+    ],
+    "p_boot": 0.001998001998001998
+   },
+   "with": {
+    "value": -0.06973308944600358,
+    "ci": [
+     -0.11152139910318411,
+     -0.029764865440174988
+    ],
+    "p_boot": 0.003996003996003996
+   },
+   "difference": {
+    "value": 0.0005202518841282283,
+    "ci": [
+     -0.013980691042145468,
+     0.015978697795776882
+    ],
+    "p_boot": 0.9590409590409591
+   },
+   "n_docs": 99,
+   "note": "without = fp16, with = 4-bit, same documents; paired resamples (same seed, same documents)"
+  },
+  {
+   "control": "precision",
+   "effect": "E1_contrast",
+   "arm": "uniform_matched:topk_conf:k2",
+   "without": {
+    "value": -0.0019725585246830055,
+    "ci": [
+     -0.004366431770189803,
+     0.00039863346092198267
+    ],
+    "p_boot": 0.1105889411058894
+   },
+   "with": {
+    "value": -0.0027305717930272973,
+    "ci": [
+     -0.005170511776399493,
+     -0.00027197874479488785
+    ],
+    "p_boot": 0.0313968603139686
+   },
+   "difference": {
+    "value": -0.0007580132683442918,
+    "ci": [
+     -0.0014742695732562086,
+     -3.202608715098298e-05
+    ],
+    "p_boot": 0.0405959404059594
+   },
+   "n_docs": 99,
+   "note": "without = fp16, with = 4-bit, same documents"
+  },
+  {
+   "control": "precision",
+   "effect": "E2_field_contrast",
+   "arm": "uniform_matched:topk_conf:k2",
+   "without": {
+    "value": 0.00108177477238486,
+    "ci": [
+     0.0007231462612701102,
+     0.0014417887511521893
+    ],
+    "p_boot": 0.00019998000199980003
+   },
+   "with": {
+    "value": 0.001219405710626182,
+    "ci": [
+     0.0008894388778490552,
+     0.0015510278029570112
+    ],
+    "p_boot": 0.00019998000199980003
+   },
+   "difference": {
+    "value": 0.000137630938241322,
+    "ci": [
+     9.685661284504748e-05,
+     0.00017882990534557222
+    ],
+    "p_boot": 0.00019998000199980003
+   },
+   "n_docs": 99,
+   "note": "without = fp16, with = 4-bit, same documents"
+  },
+  {
+   "control": "precision",
+   "effect": "beta_z_noFE",
+   "arm": "uniform_matched:topk_conf:k2",
+   "without": {
+    "value": -0.028773823307196,
+    "ci": [
+     -0.05097436178683893,
+     -0.00844444119441082
+    ],
+    "p_boot": 0.007992007992007992
+   },
+   "with": {
+    "value": -0.023087054846940423,
+    "ci": [
+     -0.046591256934427346,
+     -0.0027190807274838197
+    ],
+    "p_boot": 0.02197802197802198
+   },
+   "difference": {
+    "value": 0.0056867684602555785,
+    "ci": [
+     3.232510064361643e-06,
+     0.011562783719040808
+    ],
+    "p_boot": 0.04995004995004995
+   },
+   "n_docs": 99,
+   "note": "without = fp16, with = 4-bit, same documents; paired resamples (same seed, same documents)"
+  },
+  {
+   "control": "precision",
+   "effect": "E1_contrast",
+   "arm": "uniform_matched:topk_conf:k4",
+   "without": {
+    "value": -0.0018007856550352553,
+    "ci": [
+     -0.004852500649758358,
+     0.0012264011613939787
+    ],
+    "p_boot": 0.2455754424557544
+   },
+   "with": {
+    "value": -0.002436605710872928,
+    "ci": [
+     -0.005370946536764334,
+     0.000513470542601698
+    ],
+    "p_boot": 0.10618938106189381
+   },
+   "difference": {
+    "value": -0.0006358200558376726,
+    "ci": [
+     -0.001508089991670859,
+     0.000215168496191239
+    ],
+    "p_boot": 0.145985401459854
+   },
+   "n_docs": 99,
+   "note": "without = fp16, with = 4-bit, same documents"
+  },
+  {
+   "control": "precision",
+   "effect": "E2_field_contrast",
+   "arm": "uniform_matched:topk_conf:k4",
+   "without": {
+    "value": 9.755832394513796e-05,
+    "ci": [
+     -6.839577220219749e-05,
+     0.00025868821408518716
+    ],
+    "p_boot": 0.23897610238976102
+   },
+   "with": {
+    "value": -0.0003975021043947866,
+    "ci": [
+     -0.0004889546576404646,
+     -0.00031058722507503156
+    ],
+    "p_boot": 0.00019998000199980003
+   },
+   "difference": {
+    "value": -0.0004950604283399246,
+    "ci": [
+     -0.0006016634582192973,
+     -0.00039190582436823753
+    ],
+    "p_boot": 0.00019998000199980003
+   },
+   "n_docs": 99,
+   "note": "without = fp16, with = 4-bit, same documents"
+  },
+  {
+   "control": "precision",
+   "effect": "beta_z_noFE",
+   "arm": "uniform_matched:topk_conf:k4",
+   "without": {
+    "value": -0.04168024413770859,
+    "ci": [
+     -0.07108582955400884,
+     -0.015109053938021595
+    ],
+    "p_boot": 0.007992007992007992
+   },
+   "with": {
+    "value": -0.03038300883946821,
+    "ci": [
+     -0.06012164021320442,
+     -0.003201282813369719
+    ],
+    "p_boot": 0.03196803196803197
+   },
+   "difference": {
+    "value": 0.011297235298240383,
+    "ci": [
+     0.0021052714128683187,
+     0.019777095161687262
+    ],
+    "p_boot": 0.013986013986013986
+   },
+   "n_docs": 99,
+   "note": "without = fp16, with = 4-bit, same documents; paired resamples (same seed, same documents)"
+  },
+  {
+   "control": "precision",
+   "effect": "E1_contrast",
+   "arm": "uniform_matched:topk_conf:k8",
+   "without": {
+    "value": -0.0005164428081380493,
+    "ci": [
+     -0.0037876634377105333,
+     0.0026812522451995385
+    ],
+    "p_boot": 0.7593240675932407
+   },
+   "with": {
+    "value": -0.0008389612938866364,
+    "ci": [
+     -0.004058662648974964,
+     0.0022775381926275983
+    ],
+    "p_boot": 0.6025397460253975
+   },
+   "difference": {
+    "value": -0.0003225184857485871,
+    "ci": [
+     -0.0015217637486344268,
+     0.0008530373672162477
+    ],
+    "p_boot": 0.5947405259474052
+   },
+   "n_docs": 99,
+   "note": "without = fp16, with = 4-bit, same documents"
+  },
+  {
+   "control": "precision",
+   "effect": "E2_field_contrast",
+   "arm": "uniform_matched:topk_conf:k8",
+   "without": {
+    "value": 0.0008331172861446898,
+    "ci": [
+     0.0006820842117218234,
+     0.001000723671898892
+    ],
+    "p_boot": 0.00019998000199980003
+   },
+   "with": {
+    "value": 0.001170208233166484,
+    "ci": [
+     0.0010717572547699367,
+     0.0012692630196895096
+    ],
+    "p_boot": 0.00019998000199980003
+   },
+   "difference": {
+    "value": 0.00033709094702179417,
+    "ci": [
+     0.00010455596920990967,
+     0.0005533908825221239
+    ],
+    "p_boot": 0.0053994600539946005
+   },
+   "n_docs": 99,
+   "note": "without = fp16, with = 4-bit, same documents"
+  },
+  {
+   "control": "precision",
+   "effect": "beta_z_noFE",
+   "arm": "uniform_matched:topk_conf:k8",
+   "without": {
+    "value": -0.06362642109234626,
+    "ci": [
+     -0.09407540671872816,
+     -0.03216055173623596
+    ],
+    "p_boot": 0.001998001998001998
+   },
+   "with": {
+    "value": -0.05658800364086477,
+    "ci": [
+     -0.08893476186300497,
+     -0.025659389415983527
+    ],
+    "p_boot": 0.001998001998001998
+   },
+   "difference": {
+    "value": 0.007038417451481489,
+    "ci": [
+     -0.006625096395158936,
+     0.01971345374558312
+    ],
+    "p_boot": 0.33166833166833165
+   },
+   "n_docs": 99,
+   "note": "without = fp16, with = 4-bit, same documents; paired resamples (same seed, same documents)"
+  }
+ ],
+ "arms": {},
+ "precision": {
+  "scope": "report half (nuisance from the fit half)",
+  "n_common_docs": 198,
+  "n_fit_docs": 99,
+  "n_report_docs": 99,
+  "paired_uniform": {
+   "n_positions": 228021,
+   "ell_shift": {
+    "value": -0.022740190804150295,
+    "ci": [
+     -0.028035181233289005,
+     -0.017774819827717458
+    ],
+    "p_boot": 0.00019998000199980003
+   },
+   "abs_ell_shift": {
+    "value": 0.1979956494638119,
+    "ci": [
+     0.1934334879634343,
+     0.20285911862421308
+    ],
+    "p_boot": 0.00019998000199980003
+   },
+   "top1_agreement": {
+    "value": 0.8961651378896212,
+    "ci": [
+     0.8933558928214205,
+     0.8989509991507872
+    ],
+    "p_boot": 0.00019998000199980003
+   },
+   "agree_change": {
+    "value": -0.0021486072371815377,
+    "ci": [
+     -0.0028639493072017733,
+     -0.0014312065621275294
+    ],
+    "p_boot": 0.00019998000199980003
+   },
+   "ell_corr": 0.9954263278964744
+  },
+  "input_4bit": {
+   "source": "/ssd_scratch/parth.sharma/prereg-v11/prereg/view-41133/c1t8-llada-base-4bit/c1t8-llada-base-4bit.dataset.json",
+   "sha256": "6c914c5ce694531582900b7a4773dabcc11a15dade280a308146efef68b89afa",
+   "trace_meta": {
+    "model": "llada-8b-base",
+    "variant": "base",
+    "precision": "4bit",
+    "dataset": "fineweb",
+    "git_commit": "c072bc6406555f6a0609f353223c0c1113360298",
+    "n_docs": 198,
+    "path": "/ssd_scratch/abhiraj.ratna/llada_model_base",
+    "revision": "0f2787f2d87eac5eed8a087d5ecd24277e6255b2"
+   }
+  }
+ },
+ "provenance": {
+  "git_commit": "99f8ac383c2817bc130b0b9c7f1ddd5fe0e72e93",
+  "git_dirty": false,
+  "python": "3.12.4",
+  "platform": "Linux-5.15.0-194-generic-x86_64-with-glibc2.35",
+  "host": "gnode046",
+  "slurm_job_id": "41133",
+  "packages": {
+   "numpy": "2.5.4",
+   "scipy": "1.18.1",
+   "pandas": "3.0.6",
+   "pyarrow": "26.0.0",
+   "torch": "2.6.0+cu124",
+   "transformers": "4.46.3",
+   "bitsandbytes": "0.50.2",
+   "accelerate": "1.15.0",
+   "matplotlib": "3.11.2"
+  }
+ },
+ "generated_at": "2026-10-28T14:25:48+00:00"
+}

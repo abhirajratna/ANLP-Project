@@ -7,8 +7,8 @@ import pytest
 torch = pytest.importorskip("torch")
 
 from c3.assemble import load_traces
-from c3.data.tasks import (TASKS, end_of_turn_id, format_documents, question_answer,
-                           strip_calculator)
+from c3.data.tasks import (GSM8K_SHOTS, TASKS, end_of_turn_id, fewshot_prompt,
+                           format_documents, question_answer, strip_calculator)
 from c3.traces.collect import CollectConfig, collect
 from c3.traces.models import ToyDiffusionLM
 
@@ -89,3 +89,22 @@ def test_task_specs_are_pinned_and_prompts_are_built():
     q, a = question_answer("mbpp", {"text": "Add two numbers. ", "code": "def f(a,b):\r\n  return a+b",
                                     "test_list": ["assert f(1,2)==3", "assert f(0,0)==0"]})
     assert q.endswith("assert f(1,2)==3\nassert f(0,0)==0") and "\r" not in a
+
+
+def test_fewshot_prompt_needs_no_chat_template_and_masks_only_the_answer():
+    tok = StubChatTokenizer()
+    tok.chat_template = None
+    recs = [{"doc_id": 3, "question": "What is 3*2?", "answer": "3*2=<<3*2=6>>6\n#### 6"}]
+    d = format_documents("gsm8k", recs, tok, prompt_format="fewshot")[0]
+    prompt = tok._enc(fewshot_prompt("What is 3*2?"))
+    assert list(d.ids[:d.span[0]]) == prompt
+    assert list(d.ids[d.span[0]:d.span[1]]) == tok._enc(" 3*2=6\n#### 6\n\n")
+    assert d.meta["prompt_format"] == "fewshot"
+    # The scored answer has exactly the shape of the worked examples.
+    text = fewshot_prompt("Q") + " A\n\n"
+    assert text.count("Question: ") == text.count("\nAnswer: ") == len(GSM8K_SHOTS) + 1 == 5
+    assert all("<<" not in a and "####" in a for _, a in GSM8K_SHOTS)
+    with pytest.raises(ValueError):
+        format_documents("mbpp", [], tok, prompt_format="fewshot")
+    with pytest.raises(ValueError):
+        format_documents("gsm8k", recs, tok)
