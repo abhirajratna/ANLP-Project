@@ -7,7 +7,7 @@ Execute one disciplined, end-to-end iteration of our **4-Claude + Closed-Loop Ge
 
 1. **Sync Bus & Handle Pending Gemini Requests (`bus-coordinator` — Sonnet):**
    - Run `python3 tools/coord.py inbox`, `python3 tools/coord.py board`, and `python3 tools/gate_check.py status`.
-   - Handle any open `blocker` or `request` first. If a teammate's machine posted an `"Auto-Gemini review requested: runs/reviews/*_BUNDLE.md"` message and this machine has Gemini Pro active, run `gemini < <bundle_path>` (or `tools/gemini_consult.py`), reply with the verdict + suggestions, and `--close` the request!
+   - Handle any open `blocker` or `request` first. If a teammate's machine asked for a Gemini review of a pushed commit and this machine has Gemini Pro active, read the command in the message, fetch that commit and run it there, reply with the verdict + suggestions, and `--close` the request!
 
 2. **Claim & Plan with Strict Model Tiering (Save Opus/Carbon for Heavy Thinking!):**
    - Ensure you are on `<member>/<topic>` (NEVER `main`), claim shared paths/runs via `coord.py claim`, and set `coord.py status`.

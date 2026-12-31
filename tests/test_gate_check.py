@@ -6,6 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -183,3 +185,19 @@ def test_skipped_suite_is_shown_as_skip_and_blocks_the_gate():
     rep = g.evaluate_gate("G2", run_tests=False)
     suite = next(c for c in rep["checks"] if c["name"] == "pytest_suite")
     assert g._badge(suite) == "SKIP" and not rep["passed"]
+
+
+@pytest.mark.parametrize("has_xdist", [True, False])
+def test_the_suite_runs_in_parallel_only_where_xdist_is_installed(monkeypatch, has_xdist):
+    g = _tool("gate_check")
+    calls = []
+
+    def fake_run(cmd, cwd=None, timeout=0):
+        calls.append((cmd, timeout))
+        return (0 if has_xdist else 1, "", "") if cmd[-1] == "import xdist" else (0, "3 passed", "")
+
+    monkeypatch.setattr(g, "_python_for_pytest", lambda: "python")
+    monkeypatch.setattr(g, "_run", fake_run)
+    assert g.check_pytest(run_tests=True)["ok"]
+    cmd, timeout = calls[-1]
+    assert ("-n" in cmd) == has_xdist and timeout > 300

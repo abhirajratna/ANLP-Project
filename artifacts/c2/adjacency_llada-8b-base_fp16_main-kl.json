@@ -1,0 +1,37 @@
+{
+ "task": "T10-adjacency",
+ "source": "artifacts/c2/t10_llada-8b-base_fp16_main-kl.json",
+ "rows_sha256": "170d362a54483e3ce394eadc864d1621548bc970205e8eec9a5168bd12a189d6",
+ "unit": "nats of KL per committed rank >= 2, mask rates below 1",
+ "n_docs": 300,
+ "n_adjacent": 1495,
+ "n_other": 17405,
+ "adjacent_mean": 0.047026664692014344,
+ "other_mean_same_cells": 0.016431040734019523,
+ "diff": {
+  "mean": 0.03059562395799482,
+  "ci95": [
+   0.023388056996772766,
+   0.0385044556115106
+  ]
+ },
+ "n_boot": 10000,
+ "seed": 0,
+ "provenance": {
+  "git_commit": "c38496bf694bbe0a6b16097ea1a0b4f817070363",
+  "git_dirty": false,
+  "python": "3.12.12",
+  "platform": "Linux-7.3.11-arch1-2-x86_64-with-glibc2.44",
+  "host": "arch",
+  "slurm_job_id": null,
+  "packages": {
+   "numpy": "2.6.0",
+   "scipy": "1.18.1",
+   "pandas": "3.1.2",
+   "pyarrow": "27.0.0",
+   "torch": "2.16.0+cpu",
+   "transformers": "4.46.3",
+   "matplotlib": "3.11.2"
+  }
+ }
+}
