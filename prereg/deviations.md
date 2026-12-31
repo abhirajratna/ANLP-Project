@@ -495,7 +495,9 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       (deviation 28).
     - **The top-1 gain is established on MBPP only.** On the active block, C3b minus the model's own
       order is +0.83 points [0.37, 1.35] on MBPP and +0.26 [-0.01, 0.56] on GSM8K (95% document
-      bootstrap, rankers held fixed).
+      bootstrap, rankers held fixed). Its log-loss gain over C3a on the active block is not
+      established on either task: 0.0013 [-0.0010, 0.0037] on MBPP and 0.0006 [-0.00002, 0.0012]
+      on GSM8K.
     - **Beta times the number of steps does not bound the expected wrong commits.** Every step
       commits at least one position, even when that position alone costs more than beta. At
       beta = 0.05 this is 66% of the active-block steps on both tasks.

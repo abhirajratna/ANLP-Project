@@ -59,6 +59,8 @@ Top-1 commit accuracy, C3b minus the model's own order, in points, with 95% docu
 | + structural, **active block only** | **+0.83 [0.37, 1.35]** | **+0.26 [-0.01, 0.56]** |
 
 The active block is what a block decoder ranks. There the gain is established on MBPP and **not on GSM8K**.
+C3b's log-loss gain over C3a on the active block includes 0 on both tasks: 0.0013 [-0.0010, 0.0037] on MBPP and
+0.0006 [-0.00002, 0.0012] on GSM8K.
 
 Risk of the frozen split-conformal budgets on their calibration documents (139 MBPP, 349 GSM8K):
 
