@@ -41,10 +41,12 @@ and reopen the hole.
 L_i(beta_min) <= alpha for every unit, the unseen one included -- and its only role is
 the empty-set fallback.  ``achieved`` instead says some grid point clears the bound,
 which is a statement about the average plus B/(n + 1); neither implies the other.  The
-asymmetry that matters: when ``achieved`` is true the guarantee needs no side condition
-at all, and when it is false the returned floor budget carries a guarantee only if
-``floor_risk_max <= alpha``, which is reported beside it and is often false at small
-alpha.  Do not put an unachieved beta_hat in a table.
+asymmetry that matters: when ``achieved`` is true at a level fixed in advance, the
+guarantee does not lean on the side condition.  (Reporting only the levels that turned
+out achieved conditions on the calibration draw, which the theorem does not cover;
+report every level asked for.)  When ``achieved`` is false the returned floor budget
+carries a guarantee only if ``floor_risk_max <= alpha``, which is reported beside it and
+is often false at small alpha.  Do not put an unachieved beta_hat in a table.
 
 WHICH RISK.  The theorem needs L_i monotone in lambda, and the obvious quantity is not.
 The error rate *among committed tokens* can fall as beta grows -- a step that commits one
