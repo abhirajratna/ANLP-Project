@@ -205,6 +205,10 @@ def load_run(run_dir) -> tuple[dict, dict[str, list[dict]]]:
         half = json.loads(Path(m).read_text()).get("half")
         if half != "fit":
             sys.exit(f"{run}: meta half={half!r}; the knob calibration uses the fit half only")
+    named = {Path(m).name[:-len(".meta.json")] for m in metas}
+    lost = sorted(p.name for p in Path(run).glob("t12.shard*.jsonl") if p.stem not in named)
+    if lost:
+        sys.exit(f"{run}: {lost} have no meta.json, so their run is unknown")
     if (meta.get("prompt") or {}).get("format") != "chat":
         sys.exit(f"{run}: prompt {meta.get('prompt')}; the calibration must use the chat "
                  "prompt of the sweep")

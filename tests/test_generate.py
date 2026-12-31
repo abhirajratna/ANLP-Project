@@ -533,12 +533,42 @@ def test_run_t12_refuses_the_train_manifest_for_a_test_run(tmp_path, monkeypatch
 
 def test_a_grid_is_refused_with_other_inputs_than_its_knobs_were_set_with(tmp_path):
     grid = tmp_path / "g.json"
-    grid.write_text(json.dumps({"configs": [], "calibration": {"osdt_schedule_sha256": "s1"}}))
-    run_t12.check_grid_inputs(grid, {"osdt_schedule_sha256": "s1"})
+    run = {"task": "gsm8k", "half": "report", "model": "m", "calibrator_sha256_by_kind": None}
+    grid.write_text(json.dumps({"task": "gsm8k", "configs": [],
+                                "calibration": {"osdt_schedule_sha256": "s1", "model": "m"}}))
+    run_t12.check_grid_inputs(grid, {**run, "osdt_schedule_sha256": "s1"})
     with pytest.raises(SystemExit, match="osdt_schedule_sha256"):
-        run_t12.check_grid_inputs(grid, {"osdt_schedule_sha256": "s2"})
+        run_t12.check_grid_inputs(grid, {**run, "osdt_schedule_sha256": "s2"})
+    with pytest.raises(SystemExit, match="set with model m"):
+        run_t12.check_grid_inputs(grid, {**run, "osdt_schedule_sha256": "s1", "model": "n"})
     grid.write_text(json.dumps([]))                    # a bare list of configurations
     run_t12.check_grid_inputs(grid, {})
+
+
+@pytest.mark.parametrize("task", ["gsm8k", "mbpp", "humaneval"])
+def test_a_full_test_sweep_refuses_knobs_set_on_test_problems(tmp_path, task):
+    run = {"task": task, "half": "all", "model": "m", "calibrator_sha256_by_kind": {"k": "c"},
+           "osdt_schedule_sha256": None}
+    for name in ("gsm8k", "mbpp"):                     # set on split 0 of the test sets
+        with pytest.raises(SystemExit, match="fitted on"):
+            run_t12.check_grid_inputs(ROOT / f"prereg/t12_grid_{name}.json", run)
+    grid = tmp_path / "g.json"
+    cal = {"model": "m", "calibrator_sha256_by_kind": {"k": "c"}}
+    fit_task = "gsm8k-train" if task == "gsm8k" else "mbpp-train"
+    grid.write_text(json.dumps({"task": fit_task, "configs": [], "calibration": cal}))
+    run_t12.check_grid_inputs(grid, run)
+    del cal["calibrator_sha256_by_kind"]
+    grid.write_text(json.dumps({"task": fit_task, "configs": [], "calibration": cal}))
+    with pytest.raises(SystemExit, match="calibrator_sha256_by_kind"):
+        run_t12.check_grid_inputs(grid, run)
+
+
+def test_a_calibrator_of_another_model_is_refused(tmp_path):
+    p = tmp_path / "cal.json"
+    p.write_text(json.dumps({"traces": {"dataset": "gsm8k-train", "model": "dream-7b-instruct"}}))
+    run_t12.check_calibrators([str(p)], "gsm8k", "all", "dream-7b-instruct")
+    with pytest.raises(SystemExit, match="decodes llada-8b-instruct"):
+        run_t12.check_calibrators([str(p)], "gsm8k", "all", "llada-8b-instruct")
 
 
 def test_the_train_manifest_selects_the_problems_the_test_set_does_not_repeat():
