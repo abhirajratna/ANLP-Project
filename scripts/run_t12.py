@@ -67,7 +67,7 @@ from c3.provenance import collect as provenance, sha256_file
 IDENTITY = ("model", "model_revision", "precision", "task", "task_jsonl_sha256",
             "manifest_sha256", "half", "gen_length", "block_length", "decoding", "prompt",
             "configs_sha256", "calibrator_sha256", "calibrator_sha256_by_kind", "c3a_clamp",
-            "osdt_schedule_sha256", "pc_sampler_variant", "shard", "num_shards")
+            "osdt_schedule_sha256", "pc_sampler_variant", "shard", "num_shards", "doc_ids_file_sha256")
 
 # The calibrator ``kind`` each policy of CALIBRATED takes, and the script that fits it.
 CALIBRATOR_KIND = {"c3a": "context_logistic", "c3b": "position_logistic"}
@@ -265,6 +265,18 @@ def build_policy(cfg: dict, calibrators: dict | None = None, log_freq=None,
     return POLICIES[name](**kw)
 
 
+def keep_listed(records, path, task: str) -> list:
+    """The records of a doc_id list (``{"task": ..., "doc_ids": [...]}``), which must be this task's."""
+    d = json.loads(Path(path).read_text())
+    if d.get("task") != task:
+        raise SystemExit(f"{path} lists problems of {d.get('task')}, not {task}: doc_ids collide")
+    want = {int(i) for i in d["doc_ids"]}
+    lost = want - {int(r["doc_id"]) for r in records}
+    if lost:
+        raise SystemExit(f"{path}: {len(lost)} doc_ids are not in {task}")
+    return [r for r in records if int(r["doc_id"]) in want]
+
+
 def select_records(records, manifest, half, limit, shard, num_shards, train=False):
     """The task records of ``half`` (fit = 0, report = 1, all), first ``limit``, this shard.
 
@@ -419,6 +431,7 @@ def main() -> int:
     ap.add_argument("--manifest", default=None, help="the committed task split, for --half fit/report")
     ap.add_argument("--half", choices=["fit", "report", "all"], required=True)
     ap.add_argument("--limit", type=int, default=0, help="first N problems of the half (0 = all)")
+    ap.add_argument("--doc-ids", default=None, help="JSON list of problems to keep (before --limit)")
     ap.add_argument("--prompt", choices=PROMPTS, default="chat",
                     help="chat: the traces' zero-shot chat prompt (the sweep); lmeval: lm-eval's "
                          "few-shot context in one chat turn (the sanity check)")
@@ -468,6 +481,8 @@ def main() -> int:
 
     det = set_deterministic(0)
     tasks = load_task(a.task, a.task_jsonl)
+    if a.doc_ids:
+        tasks = keep_listed(tasks, a.doc_ids, a.task)
     records = select_records(tasks, a.manifest, a.half, a.limit, a.shard, a.num_shards,
                              a.task.endswith("-train"))
     configs = load_configs(a.configs) if a.configs else []
@@ -507,7 +522,8 @@ def main() -> int:
             "task_jsonl_sha256": sha256_file(a.task_jsonl) if a.task_jsonl else None,
             "manifest": a.manifest, "manifest_sha256": sha256_file(a.manifest) if a.manifest else None,
             "half": a.half, "limit": a.limit, "shard": a.shard, "num_shards": a.num_shards,
-            "doc_ids": [int(r["doc_id"]) for r in records],
+            "doc_ids": [int(r["doc_id"]) for r in records], "doc_ids_file": a.doc_ids,
+            "doc_ids_file_sha256": sha256_file(a.doc_ids) if a.doc_ids else None,
             "gen_length": a.gen_length, "block_length": a.block_length, "decoding": "greedy",
             "prompt": prompt_id, "stop_ids": sorted(stop_ids(tok)),
             "configs": configs, "configs_path": a.configs,

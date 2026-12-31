@@ -586,6 +586,53 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       another's; at equal speed, `raw` against `raw`. What the calibrator adds is `own` minus `raw` of the same
       decoder. A difference counts only if its interval excludes 0; otherwise the paper says that none is detected.
       `own` of C3b against `raw` of a baseline is not used as evidence for the commit rule, because it mixes the two.
+    - *Beside it (added after abhiraj's review, same day, still before any such decode).* The AUROC of the answer's
+      length alone, because the geometric mean may partly follow length, and the number of answers that never stop,
+      which are scored over all 256 slots. A problem that fails under one decoder is left out for all of them, so
+      accuracy here can differ from the table, which counts it as wrong; the number left out is reported.
     - *Limits.* pi_hat estimates agreement with the reference token, not the answer being right, so a low ECE or Brier
       score here would partly be a matter of scale, and a high one is not a failure of the token calibration. ECE is
       biased upwards on few problems. No Holm family. The clean slice is `split == 1`, as for accuracy.
+
+32. **Section 6: C3b is developed further on train problems before the full sweep (31 Dec 2026, before any
+    block-decoded train trace or development decode existed).** Asked for in the co-PI review of G1: the G1 version
+    gains only +0.27 points [-0.01, 0.57] on GSM8K. The test sweep of deviation 28 waits for the choice below.
+    - *Step 1, features, without decoding.* On the block-decoded train traces, active block only, cross-fitted by
+      document inside the model half (`hash_halves`, `--conformal-seed` 2). The other half calibrates beta later
+      and is not read here, as deviation 30 promises. The same holds for MBPP's 459. (F0) the G1 features; (F1) F0 with the block features (`c3/calibrators.py` BLOCK_FEATURES) in place of
+      the features over all masked positions; (F2) F1 plus how much a position's prediction changed since the previous
+      step: the change of ell, whether the top token changed, and an indicator where there is no previous step
+      (the traces hold what this needs). Measured by log loss with 95% document-bootstrap intervals, by task; top-1
+      commit accuracy is reported too. F1 is taken unless F0 is better by an interval that excludes 0. The reason to
+      start from F1: F0 counts every masked position, at most the reference answer in a trace (median 90
+      tokens on GSM8K, 51 on MBPP, on split 0 of the test sets) but 256 at the start of a decode, and a comparison on traces cannot see that
+      shift. The features of the active block have one range in both. F2 replaces F1 only if its gain over F1
+      excludes 0; if F0 beats F1, F0 is taken and F2 is not considered. Each model and task chooses on its own train
+      traces, like the calibrators, which are fitted per model and task; step 2 uses LLaDA's choice on GSM8K.
+    - *Step 2, neighbours, by decoding.* With those features: no penalty; adj = 2; adj = 8 (`budget_greedy`). A position
+      costs (1 - pi_hat)(1 + adj) once a direct neighbour is chosen in the same step. On LLaDA-8B, FineWeb, C2's KL shift at
+      distance 1 is 0.047 nats. At matched confidence it is 0.0136 for all other commits (3.4 times) and 0.0052 for
+      those more than 16 away (9.0 times; `artifacts/c2/adjacency_llada-8b-base_fp16_main-kl-controls.json`). adj = 8 takes
+      the second ratio as it is; adj = 2 is a milder value near the first. A KL shift is not an error probability, so
+      neither is an estimate of the right penalty. Distance 2 also has a raised shift (0.029), which this rule ignores. That this shift causes C3a's loss at 8 tokens per step is a hypothesis.
+    - *Problems.* 500 GSM8K train problems that no calibrator or budget is fitted on (seed 20261232,
+      `artifacts/c3/g3_dev_docs_gsm8k-train.json`), LLaDA-8B-Instruct. Betas are set to 4 and 8 tokens per step from
+      speed alone, on the first 50. The speeds on all 500 are read before any answer is scored; a variant more
+      than 5% from its target gets a new beta and is decoded again, since a slower variant gains accuracy for
+      that reason alone. The realised speeds are reported. If the pilot shows that 500 cost too much, the number is lowered before any
+      accuracy is read. MBPP has no train problems left over; it takes GSM8K's adj. Dream takes LLaDA's.
+      The paper says that adj was not tuned for MBPP or Dream.
+    - *Choice.* The smallest adj whose accuracy, averaged over the two speeds, is at most 1.0 point below the highest of
+      the three. A problem that fails (non-finite logits, out of memory) counts as wrong for the variant it failed
+      under, as in the final table; the number is reported. Threshold and
+      top-k are decoded beside them, and top-k with the same neighbour cost (adj = 8), to tell whether a gain
+      comes from C3b or from the penalty; it takes no part in the choice. With 500 problems a paired difference has a standard error of about 2
+      points, so this chooses a version and proves nothing: it is run once, and is not a test that must come out
+      significant. In abhiraj's simulation three equally good variants give adj > 0 in 36% to 45% of draws, so that
+      adj was chosen is no evidence that it helps.
+    - *Reporting.* Every variant is reported, also those that lose. The chosen one is run once on the full test sets
+      and reported whatever it shows; the G1 version is not run beside it there.
+    - *Guarantee.* The conformal loss is agreement with the reference token by token, on teacher-forced states, so it
+      does not see the damage neighbours do to each other. If adj > 0 is chosen, the budget is calibrated with
+      `budget_greedy`, whose committed sets are nested in beta, and the paper says what the guarantee leaves out. Until that is
+      written, `scripts/add_crc_budgets.py` adds plain-rule rows only.
