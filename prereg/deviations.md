@@ -473,3 +473,5 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     the lower end of its 95% document-bootstrap interval is above alpha, the budget is
     recalibrated on `split == 0` alone, the calibrator stays as fitted on train, and the
     guarantee is claimed for `split == 1` only. Both budgets and both risks are reported.
+    The risk is the loss the budget was calibrated with, on teacher-forced block-decoded
+    traces. HumanEval has no such split, so MBPP's budget carries no guarantee there.

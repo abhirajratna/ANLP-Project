@@ -438,6 +438,13 @@ def test_shards_with_different_inputs_do_not_pool(tmp_path, field):
         pk.load_run(run)
 
 
+def test_shard_records_without_a_meta_are_refused(tmp_path):
+    run = make_run(tmp_path, "cal", "gsm8k", cal_configs())
+    (run / "t12.shard1of2.jsonl").write_text("")
+    with pytest.raises(SystemExit, match="t12.shard1of2.jsonl"):
+        pk.load_run(run)
+
+
 def test_the_grid_names_the_files_its_knobs_were_set_with(tmp_path):
     run = make_run(tmp_path, "cal", "gsm8k", cal_configs())
     _edit(run / "t12.shard0of1.meta.json", osdt_schedule_sha256="s1",
