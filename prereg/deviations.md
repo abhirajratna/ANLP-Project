@@ -486,6 +486,8 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     The token limit must be the one of the train traces. HumanEval takes the budget this rule gives MBPP, without a guarantee.
     A table row may cite an alpha only with the beta and the scope of guarantee in the output of
     that script; a recalibrated beta cites it on the `split == 1` slice, not on the full test set.
+    `scripts/add_crc_budgets.py` adds these budgets to the sweep as rows of their own, beside the
+    speed-matched ones, and its `claim()` returns the alphas and the scope a row may cite.
 
 29. **C1 inside the decoder's block (new, exploratory; 31 Dec 2026).** Written, and revised after parth's and
     ojas's reviews, before any block-decoded trace was collected. C1 draws its pools from every masked position
