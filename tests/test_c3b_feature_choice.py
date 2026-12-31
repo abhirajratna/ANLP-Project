@@ -61,6 +61,11 @@ def test_the_script_never_uses_the_calibration_half(tmp_path):
         F.main([*args, "--out", str(tmp_path / "c.json")])
 
 
+def test_no_candidate_uses_the_canvas_position():
+    assert not any("block_progress" in state for _, state in F.SETS.values())
+    assert F.SETS["F1"][1] == ("block_median_ell", "block_mask_rate", "log_n_eligible")
+
+
 def test_a_partial_trace_does_not_choose(tmp_path):
     path, man = _toy(tmp_path)
     df = pd.read_parquet(path)

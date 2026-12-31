@@ -599,14 +599,16 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     gains only +0.27 points [-0.01, 0.57] on GSM8K. The test sweep of deviation 28 waits for the choice below.
     - *Step 1, features, without decoding.* On the block-decoded train traces, active block only, cross-fitted by
       document inside the model half (`hash_halves`, `--conformal-seed` 2). The other half calibrates beta later
-      and is not read here, as deviation 30 promises. The same holds for MBPP's 459. (F0) the G1 features; (F1) F0 with the block features (`c3/calibrators.py` BLOCK_FEATURES) in place of
+      and is not read here, as deviation 30 promises. The same holds for MBPP's 459. (F0) the G1 features; (F1) F0 with the block features (`c3/calibrators.py` BLOCK_FEATURES, without `block_progress`) in place of
       the features over all masked positions; (F2) F1 plus how much a position's prediction changed since the previous
       step: the change of ell, whether the top token changed, and an indicator where there is no previous step
       (the traces hold what this needs). Measured by log loss with 95% document-bootstrap intervals, by task; top-1
       commit accuracy is reported too. F1 is taken unless F0 is better by an interval that excludes 0. The reason to
       start from F1: F0 counts every masked position, at most the reference answer in a trace (median 90
       tokens on GSM8K, 51 on MBPP, on split 0 of the test sets) but 256 at the start of a decode, and a comparison on traces cannot see that
-      shift. The features of the active block have one range in both. F2 replaces F1 only if its gain over F1
+      shift. The features of the active block have one range in both. `block_progress` does not and is left out: a decode
+      fills blocks 0 to 7, while in a sample of 50 MBPP answers 20 reach block 2 and 1 reaches block 7 (abhiraj's
+      check of the features, which read no label). F2 replaces F1 only if its gain over F1
       excludes 0; if F0 beats F1, F0 is taken and F2 is not considered. Each model and task chooses on its own train
       traces, like the calibrators, which are fitted per model and task; step 2 uses LLaDA's choice on GSM8K.
     - *Step 2, neighbours, by decoding.* With those features: no penalty; adj = 2; adj = 8 (`budget_greedy`). A position

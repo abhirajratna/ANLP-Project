@@ -40,8 +40,11 @@ from c3.rng import derive_seed
 from c3.stats import doc_boot_counts, percentile_ci
 
 BASE = tuple(POSITION_FEATURES) + tuple(STRUCTURAL_FEATURES)
-SETS = {"F0": (BASE, tuple(DECODE_FEATURES)), "F1": (BASE, BLOCK_FEATURES),
-        "F2": (BASE + CHANGE_FEATURES, BLOCK_FEATURES)}
+# Not block_progress: a decode fills blocks 0 to 7, most reference answers end by block 2, so the
+# decoder would extrapolate it, which is what counts against F0.
+IN_BLOCK = tuple(f for f in BLOCK_FEATURES if f != "block_progress")
+SETS = {"F0": (BASE, tuple(DECODE_FEATURES)), "F1": (BASE, IN_BLOCK),
+        "F2": (BASE + CHANGE_FEATURES, IN_BLOCK)}
 
 
 def choose(gain: dict) -> str:
@@ -98,7 +101,7 @@ def main(argv=None) -> int:
     missing = check_coverage(a.traces, a.arms, model_half.tolist(), meta)
     position = [f for f in SETS["F2"][0] if f not in STRUCTURAL_FEATURES]
     rows = load_fit_rows(a.traces, a.arms, model_half, position, STRUCTURAL_FEATURES, block,
-                         active_block_only=True, block_features=BLOCK_FEATURES)
+                         active_block_only=True, block_features=IN_BLOCK)
     codes = np.unique(rows.pos.doc_id)
     fold_of = np.array([derive_seed(0, "feature-choice", str(int(d))) % a.folds for d in codes])
     folds = fold_of[np.searchsorted(codes, rows.pos.doc_id)]
