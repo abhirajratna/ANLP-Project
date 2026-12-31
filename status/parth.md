@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2026-12-31T15:48:55Z
+updated: 2026-12-31T15:59:45Z
 branch: parth/g1-ruling-note
 ---
-#111 merged; #112 @ e28dcee (step 2 script, exact-speed correction) needs a re-check; train traces queued on Ada, VPN down
+#112 @ 82449d7 needs a short re-check; reviewed ojas/c2-probe-8b (memory problem in job 158399); train traces queued on Ada, VPN down
