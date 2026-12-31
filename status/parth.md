@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2026-12-31T12:07:33Z
+updated: 2026-12-31T12:22:12Z
 branch: parth/g3-train-splits
 ---
-#96, #97, #99 merged (main 4c11074); #101 @ 77ef1b2 (G3 launcher) wants one review; pilot waits for it and Ada VPN
+#101 @ c6c95c1 fixed after ojas's review, wants a re-check; #100 passed; G3 pilot waits for #101 and Ada VPN
