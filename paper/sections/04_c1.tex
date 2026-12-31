@@ -47,8 +47,10 @@
 \section{Selection and confidence (C1)}
 \label{sec:c1}
 
-Does confidence overstate accuracy more when a token wins a larger pool,
-and how much of that is a winner's curse (Proposition~\ref{prop:split})?
+When a decoder ranks the whole answer, confidence overstates accuracy more the more candidates a token
+beat, in all seven arms: in the base and 110M models mostly by own miscalibration, in the
+instruct models mostly in the first steps and partly by a winner's curse
+(Proposition~\ref{prop:split}). Inside a block of 32 it depends on how full the block is.
 
 \paragraph{Arms and claims.}
 % Claim rule: prereg/frozen_config.json settled.claim_rule (PR #19, deviations.md 16c,d);
@@ -83,28 +85,25 @@ Everything else is exploratory, with intervals and no claims.
 \subsection{Does the gap grow with the field?}
 \label{sec:c1-main}
 
-Of the
-\Cres{COneHolmEOneFamily} E1 tests in Table~\ref{tab:c1-main}, Holm rejects \Cres{COneHolmEOneReject} and
-\Cres{COneDeclaredEOne} are declared; \Cres{COneConfirmedEOne} meet both and are claims.
-The signs differ, so we do not pool: E1 is positive and claimed in every $k{=}4$ decoder-state
-cell and in uniform states of Dream-7B-Instruct on both tasks. It is negative and claimed
-in uniform states of both base models and of LLaDA-8B-Instruct on GSM8K, where the gap
-shrinks with the field. Those of LLaDA-8B-Instruct on
-MBPP and the 110M model are only declared
-($p_{\mathrm{Holm}}=\Cres{COneHolmPEOneLladaInstructMbppUni}$).
+E1 is positive and claimed in every $k{=}4$ decoder-state cell of Table~\ref{tab:c1-main}. In uniform
+states signs differ, so we do not pool: claims are positive for Dream-7B-Instruct on both tasks and negative
+for both base models and LLaDA-8B-Instruct on GSM8K; LLaDA-8B-Instruct on MBPP and the 110M model are only declared
+($p_{\mathrm{Holm}}=\Cres{COneHolmPEOneLladaInstructMbppUni}$). Of the \Cres{COneHolmEOneFamily} tests,
+\Cres{COneDeclaredEOne} are declared and \Cres{COneConfirmedEOne} claims.
 % Regen check: COneHolmPEOneMdlmUni must equal COneHolmPEOneLladaInstructMbppUni (Holm step-down
 % ties them on v1 and the v1.1 dry run); if they differ, name both.
-
-Uniform states with the decoder's mask counts keep the base models' negative
-sign (exploratory): what changes is which positions stay masked.
+With the decoder's mask counts, uniform states keep the base models' negative sign (exploratory).
 % 31 Oct (space): cut "for LLaDA-8B-Instruct on GSM8K they are already positive."
 % matched uniform: COneLladaBaseContrastUniMatchedTopkConfKFour, COneLladaInstructGsmContrastUniMatchedTopkConfKFour (CIs cut 31 Oct for space)
 
-\paragraph{Model or text?}
-% deviations 21 and 25: COneFac... macros of scripts/c1_factorial_outputs.py
-Our base models read web text, our instruct models tasks. In an exploratory $2{\times}2$ of LLaDA-8B
-checkpoint and text (Appendix~\ref{sec:c1-app-factorial}), decoder-state E1 needs
-neither tuning nor a task: it is \Cres{COneFacBaseFinewebEOneDec} to \Cres{COneFacInstructFinewebEOneDec} in the four cells.
+\paragraph{Inside a block.}
+% deviation 29: COneBlock... macros of scripts/c1_block_outputs.py; wording fixed by its rule (E1 by fill, span beside it)
+Decoders that fill blocks of 32 in turn (\S\ref{sec:c3}) rank only one block. In such
+$k{=}4$ states of LLaDA-8B-Instruct on GSM8K, $\Delta(16)-\Delta(1)$ depends on how full the block is: it is
+\CresCI{COneBlockFillFullBlock} in full blocks, and $\Cres{COneBlockFillTwentyEightBlock}$, $\Cres{COneBlockFillTwentyFourBlock}$,
+$\Cres{COneBlockFillTwentyBlock}$ and $\Cres{COneBlockFillSixteenBlock}$ with 28--31, 24--27, 20--23 and 16--19 positions left. Over
+all these states it is \CresCI{COneBlockBlock}, against \CresCI{COneBlockSpan} with pools from the
+whole answer: the smaller field shows less growth. The curse's interval holds 0 (Table~\ref{tab:c1-block}, exploratory).
 
 \paragraph{When in decoding?}
 % deviations 22 and 27: COneRate... macros of scripts/c1_mask_rate_outputs.py, COneFacFine... of c1_factorial_outputs.py
@@ -114,33 +113,35 @@ $\Cres{COneRateInstructBelowMin}$ to \Cres{COneRateInstructBelowMax} at lower ma
 \Cres{COneRateBaseMin} to \Cres{COneRateBaseMax} at every mask rate on the main documents (Table~\ref{tab:c1-mask-rate}, exploratory).
 LLaDA-8B-Instruct's on FineWeb-Edu is \Cres{COneFacFineInstructFinewebLowDec} even in $(0.35,0.55]$ (Table~\ref{tab:c1-factorial-bands}).
 
+\paragraph{Model or text?}
+% deviations 21 and 25: COneFac... macros of scripts/c1_factorial_outputs.py
+Our base models read web text, our instruct models tasks. In an exploratory $2{\times}2$ of LLaDA-8B
+checkpoint and text (Appendix~\ref{sec:c1-app-factorial}), decoder-state E1 needs
+neither tuning nor a task: it is \Cres{COneFacBaseFinewebEOneDec} to \Cres{COneFacInstructFinewebEOneDec} in the four cells.
+
 \paragraph{How much is the winner's curse?}
 % Corrected split (deviation 20) and the whole curse (deviation 23): macros of split_range_macros in
 % scripts/c1_paper_outputs.py; each range is over cells picked by a rule, stated there.
-E2 plus Third is the winner's curse (Figure~\ref{fig:c1-split}). It does not depend on the state features
-(Proposition~\ref{prop:split}), but it does on the fit of $\hat\pi(\ell)$: its intervals leave out misfit, and it reads low in simulation (\S\ref{sec:validation}). In $k{=}4$ decoder states of the instruct models it is
+In $k{=}4$ decoder states of the instruct models the winner's curse, E2 plus Third (Figure~\ref{fig:c1-split}), is
 \Cres{COneCurseInstructMin} to \Cres{COneCurseInstructMax} (all \Cres{COneCurseInstructAbove} intervals above 0), and \Cres{COneCurseTailInstructMin} to \Cres{COneCurseTailInstructMax} with more knots
 in the upper tail (Table~\ref{tab:c1-curse}, exploratory).
 Own miscalibration is the rest: \Cres{COneOwnShareInstructMin}\% to \Cres{COneOwnShareInstructMax}\% of E1.
 For the base and 110M models it is \Cres{COneOwnShareTailBaseMin}\% or more with either set of knots, and the curse lies between $\Cres{COneCurseBaseMin}$ and
-$\Cres{COneCurseBaseMax}$, above 0 only for Dream-7B-Base (\CresCI{COneCurseDreamBaseDecTopkConfKFour}). More may be hidden: in simulation we miss a true curse of
-\ETwoSimTruthContext{} by $\ETwoSimBiasCurseContext$.
+$\Cres{COneCurseBaseMax}$, above 0 only for Dream-7B-Base (\CresCI{COneCurseDreamBaseDecTopkConfKFour}). Its intervals leave out misfit of $\hat\pi(\ell)$, and more may be hidden: in simulation we miss a true curse of
+\ETwoSimTruthContext{} by $\ETwoSimBiasCurseContext$ (\S\ref{sec:validation}).
 Nor is it a property of instruct models: in the $2{\times}2$, LLaDA-8B-Instruct's is
 \CresCI{COneFacInstructFinewebCurseDec} on FineWeb-Edu, where winners of large fields are right \emph{more} often at equal confidence, and
 \CresCI{COneFacInstructGsmCurseDec} on few-shot GSM8K.
 
 E2, the part the features explain, is declared in \Cres{COneDeclaredETwo} of
-\Cres{COneHolmETwoFamily} cells (\Cres{COneETwoFrozenDeclared} with the pre-registered estimator); Holm rejects \Cres{COneHolmETwoReject} and \Cres{COneConfirmedETwo} are claims.
+\Cres{COneHolmETwoFamily} cells (\Cres{COneETwoFrozenDeclared} with the pre-registered estimator); \Cres{COneConfirmedETwo} are claims.
 For base and 110M models $|\mathrm{E2}|$ is at most \Cres{COneETwoBaseAbsMax}, and in decoder states of both
 base models its interval holds 0. In \Cres{COneETwoInstructClaimed} of the
 eight instruct cells E2 is claimed and positive, \Cres{COneETwoInstructMin} to
 \Cres{COneETwoInstructMax}: at equal confidence, winners of large fields come from contexts where
-tokens are right less often. For LLaDA-8B-Instruct it is small and negative in uniform states on GSM8K, and imprecise in decoder states on MBPP,
-where Third dominates.
-
-Residual selection's interval lies above 0 in \Cres{COneThirdInstructAbove} of the eight instruct cells,
-all but decoder states on GSM8K, and in \Cres{COneThirdOverETwo} of them it exceeds $|\mathrm{E2}|$. Winners
-there are right less often than $\hat\pi(\ell,s)$ predicts: features are missing, or it is misfit (Table~\ref{tab:c1-shared}).
+tokens are right less often.
+Residual selection's interval lies above 0 in \Cres{COneThirdInstructAbove} of the eight and exceeds $|\mathrm{E2}|$ in \Cres{COneThirdOverETwo}
+(Appendix~\ref{sec:c1-app}).
 
 % ------------------------------------------------------------------- beta_z
 \subsection{The selection diagnostic $\beta_z$}
@@ -155,9 +156,8 @@ these, both LLaDA-8B-Instruct, E2 is not clearly positive: they disagree.
 Holm, within each arm and kind of state, rejects \Cres{COneHolmGammaReject} of the
 \Cres{COneHolmGammaFamily} tests of $\gamma_2,\gamma_3,\gamma_4$ (Eq.~\ref{eq:eqthree}), in
 \Cres{COneHolmGammaRows} of the 14 rows (Table~\ref{tab:c1-gamma}), all
-positive, in the instruct models and Dream-7B-Base decoder states: at
-equal confidence, a state's lower-ranked pool members are right more often than its winner, which
-Proposition~\ref{prop:select} excludes: scores shift together, or slopes vary by state.
+positive: at equal confidence, lower-ranked pool members are right more often than the winner, which
+Proposition~\ref{prop:select} excludes (Appendix~\ref{sec:c1-app}).
 
 % ------------------------------------------------------------------- E3, native gap
 \subsection{Decoder states}

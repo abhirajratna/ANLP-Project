@@ -60,10 +60,11 @@ def table(res: dict) -> str:
             body.append("\\addlinespace\n")
         n = str(c["block"]["n_docs"]) if "missing" not in c else DASH
         body.append(" & ".join([k, name, n, *(est_ci(e1(c, f), 3) for f, _ in FIELDS)]) + " \\\\\n")
-    curse = res["arms"]["k4"][f"hi{PRIMARY}"]["curse_block"]
     body.append("\\addlinespace\n")
-    for form, name in (("spline", "winner's curse, all states"), ("spline_tail", "same, more knots in the tail")):
-        body.append(" & ".join(["4", name, "", est_ci(curse[form], 3), "", ""]) + " \\\\\n")
+    for k in ("4", "2", "8"):
+        curse = res["arms"][f"k{k}"][f"hi{PRIMARY}"]["curse_block"]
+        for form, name in (("spline", "winner's curse, all states"), ("spline_tail", "same, more knots in the tail")):
+            body.append(" & ".join([k, name, "", est_ci(curse[form], 3), "", ""]) + " \\\\\n")
     return _table("llrlll", head, body, "the files of scripts/c1_block.py").replace(
         "scripts/c1_paper_outputs.py", "scripts/c1_block_outputs.py", 1)
 

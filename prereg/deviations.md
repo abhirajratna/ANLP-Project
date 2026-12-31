@@ -526,6 +526,16 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       recorded it as too long or non-finite.
     - *Limits.* One model and one task. A teacher-forced span ends with the reference answer, while a decode has 256
       slots, so the states lack the blocks after the answer.
+    - *Outcome (31 Dec 2026).* The fit half was analysed first (commit bb9dbb5, job 158446) and committed before the
+      report half was run. The code did not change between them. The report half was run once (same commit, job 158462).
+      Report half, k = 4, pools from the block: E1 is -0.027 [-0.034, -0.020] over all states, 0.042 [0.026, 0.058] in
+      full blocks, and below 0 in each of the four other fill groups and in the later blocks. So the rule says "depends on
+      how full the block is". The span E1 is 0.050 [0.043, 0.057] and block minus span -0.077 [-0.083, -0.070]: the smaller
+      field shows less growth. The curse is -0.006 [-0.013, 0.001] and -0.007 [-0.014, 0.001]: it holds 0 with both knot
+      sets. The sentence on own miscalibration is not used, as the pooled E1 is not above 0. The fit half gives the same
+      E1 verdict. k = 2 and 8 also do; at k = 2 the curse is below 0 with both knot sets. Files:
+      `artifacts/c1/block/c1_block_llada_instruct_gsm8k_{fit,report}_v1.json`; Section 4.1 and the appendix table.
+      The table script was changed after the report half was read, only to print the curse for k = 2 and 8 as well.
 
 30. **Section 6: C3b's G1 results, corrected after abhiraj's audit (31 Dec 2026, before any G3 run).**
     (29 is abhiraj's, on block-decoded traces.) All numbers are from the fit half.
