@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2026-12-31T10:57:39Z
-branch: parth/g1-c3-plusplus
+updated: 2026-12-31T11:07:34Z
+branch: parth/g3-train-splits
 ---
-#91 @ 7e888ed ready for agent review (872 passed); G3 wiring complete; launch waits on VPN to Ada and abhiraj's OK on the collector block mode
+G3 fits moved to official train splits (parth/g3-train-splits, 876 passed); #91 waits for agent review; launch waits on VPN and abhiraj's OK on the collector
