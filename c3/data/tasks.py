@@ -33,6 +33,7 @@ fixed; HumanEval is here only for T12's pass@1.
 from __future__ import annotations
 
 import json
+import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -182,9 +183,11 @@ def save_task(task: str, out: str | Path) -> dict:
     recs = load_task(task)
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    with out.open("w", encoding="utf-8", newline="\n") as fh:   # one hash on every platform
+    tmp = out.with_name(f"{out.name}.{os.getpid()}.tmp")       # two jobs may write it at once
+    with tmp.open("w", encoding="utf-8", newline="\n") as fh:   # one hash on every platform
         for r in recs:
             fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+    tmp.replace(out)
     spec = TASKS[task]
     return {"task": task, "path": spec.path, "config": spec.config, "split": spec.split,
             "revision": spec.revision, "n": len(recs), "file": out.name,

@@ -4,9 +4,9 @@
     python scripts/c3_g1_benchmark.py \\
         --fit artifacts/c3/llada-8b-instruct_fp16_c3b-gsm8k.json \\
         --fit artifacts/c3/llada-8b-instruct_fp16_c3b-mbpp.json \\
-        --audit artifacts/c3/g1_active_block_gsm8k.json \\
-        --audit artifacts/c3/g1_active_block_mbpp.json \\
-        --out artifacts/c3/g1_fithalf_benchmark_v2.json
+        --audit artifacts/c3/g1_active_block_gsm8k_v2.json \\
+        --audit artifacts/c3/g1_active_block_mbpp_v2.json \\
+        --out artifacts/c3/g1_fithalf_benchmark_v3.json
 
 ``--audit`` takes the output of ``scripts/c3b_active_block_audit.py``.  The frozen budgets
 hold their alpha on the rows they were calibrated on and not on the active block, the only

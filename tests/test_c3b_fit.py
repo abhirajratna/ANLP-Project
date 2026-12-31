@@ -424,3 +424,53 @@ def test_a_manifest_of_other_data_is_refused(tmp_path, dataset, named):
                         "--manifest", str(man), "--out", str(out)],
                        cwd=ROOT, capture_output=True, text=True)
     assert p.returncode != 0 and "doc_ids collide" in p.stderr and not out.exists()
+
+
+def test_a_block_decoded_trace_is_fitted_on_its_active_block_only(tmp_path):
+    _, path, man = _trace(tmp_path)
+    mp = Path(path).with_suffix(".meta.json")
+    meta = json.loads(mp.read_text()) if mp.exists() else {}
+    mp.write_text(json.dumps({**meta, "config": {"block_length": 32}}))
+    p = _run(path, man, tmp_path / "a.json")
+    assert p.returncode != 0 and "--active-block-only" in p.stderr
+    p = _run(path, man, tmp_path / "a.json", "--active-block-only", "--block-length", "16")
+    assert p.returncode != 0 and "--block-length 32" in p.stderr
+    p = _run(path, man, tmp_path / "a.json", "--active-block-only")
+    assert p.returncode == 0, p.stderr
+    assert json.loads((tmp_path / "a.json").read_text())["traces"]["block_length"] == 32
+
+
+def test_the_active_block_fit_sees_the_state_features_the_decoder_computes(tmp_path):
+    """End to end: a block-decoded trace against ``decode`` on the same reference."""
+    torch = pytest.importorskip("torch")  # noqa: F841
+    from c3.decode.loop import decode
+    from c3.decode.policies import TopKConfidence
+    from c3.traces.collect import CollectConfig, Document, collect
+    from c3.traces.models import ToyDiffusionLM
+
+    ref = np.random.default_rng(3).integers(0, 50, 24)
+    path = tmp_path / "t.parquet"
+    collect(ToyDiffusionLM(), [Document(0, ref, dataset="toy")],
+            CollectConfig(decoder_k=(2,), include_uniform=False, include_uniform_matched=False,
+                          block_length=8), path)
+    rows = _fit_mod().load_fit_rows(str(path), ["decoder:topk_conf:k2"], [0], ("margin",),
+                                    ("log_dist_unmasked", "block_rel_pos"), 8, active_block_only=True)
+    names = ("median_ell", "mask_rate", "log_n_masked", "log_dist_unmasked", "block_rel_pos", "margin")
+    got = rows.features(names)
+
+    class Spy(TopKConfidence):
+        needs_state = needs_structural = True
+        seen = []
+
+        def select(self, stats, ctx):
+            n = ctx.positions.size
+            self.seen.append({**{k: np.full(n, v) for k, v in ctx.state.items()},
+                              **{k: np.asarray(stats[k]) for k in names if k in stats}})
+            return super().select(stats, ctx)
+
+    model = ToyDiffusionLM()
+    model.set_reference(ref)
+    decode(model, np.full(24, model.mask_token_id), Spy(2), block_length=8, teacher=ref)
+    for f in names:
+        want = np.concatenate([s[f] for s in Spy.seen])
+        assert got[f] == pytest.approx(want, abs=1e-4), f

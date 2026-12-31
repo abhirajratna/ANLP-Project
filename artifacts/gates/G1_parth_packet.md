@@ -48,7 +48,7 @@ twelfth decimal (`c3a_order_equals_ell`). `PositionLogistic` adds per-position f
 that differ inside a step, so `pi_hat` can reorder. All of them come free with the step's
 one forward pass; C3b costs no extra compute at decode time.
 
-### 4.2 Fit-half results (`artifacts/c3/g1_fithalf_benchmark_v2.json`, split == 0 only)
+### 4.2 Fit-half results (`artifacts/c3/g1_fithalf_benchmark_v3.json`, split == 0 only)
 
 Top-1 commit accuracy, C3b minus the model's own order, in points, with 95% document-bootstrap intervals:
 
@@ -56,19 +56,19 @@ Top-1 commit accuracy, C3b minus the model's own order, in points, with 95% docu
 |---|---|---|
 | margin + entropy only, all rows | +0.23 | +0.12 |
 | + structural (shipped), all rows | +3.54 [2.92, 4.26] | +0.29 [0.14, 0.45] |
-| + structural, **active block only** | **+0.83 [0.37, 1.35]** | **+0.26 [-0.01, 0.56]** |
+| + structural, **active block only** | **+0.85 [0.39, 1.37]** | **+0.27 [-0.01, 0.57]** |
 
 The active block is what a block decoder ranks. There the gain is established on MBPP and **not on GSM8K**.
-C3b's log-loss gain over C3a on the active block includes 0 on both tasks: 0.0013 [-0.0010, 0.0037] on MBPP and
-0.0006 [-0.00002, 0.0012] on GSM8K.
+C3b's log-loss gain over C3a on the active block is 0.0013 [-0.0008, 0.0035] on MBPP, not established, and
+0.0006 [0.00005, 0.0012] on GSM8K, small and just above 0.
 
 Risk of the frozen split-conformal budgets on their calibration documents (139 MBPP, 349 GSM8K):
 
 | alpha | MBPP beta | risk, all rows | risk, active block | GSM8K beta | risk, all rows | risk, active block |
 |---|---|---|---|---|---|---|
 | 0.025 | 0.2954 | 0.017 | 0.048 | 0.5204 | 0.021 | 0.062 |
-| 0.05 | 0.8188 | 0.041 | 0.075 | 1.2883 | 0.047 | 0.107 |
-| 0.1 | 1.8098 | 0.086 | 0.144 | 2.8474 | 0.091 | 0.183 |
+| 0.05 | 0.8188 | 0.041 | 0.076 | 1.2883 | 0.047 | 0.107 |
+| 0.1 | 1.8098 | 0.086 | 0.145 | 2.8474 | 0.091 | 0.183 |
 
 **None of these budgets may be used for decoding.** They hold on the rows they were calibrated on and break their
 alpha on the active block at every level. Recalibrated on active-block rows, beta is 0.1193 (MBPP) and 0.0124
@@ -105,7 +105,7 @@ attends to. The G3 fits use block-decoded traces.
 ### 4.5 Open questions for Antigravity
 
 1. **Is the restricted fit the number the paper should lead with?** It is the honest
-   decode-relevant figure (+0.83 pp MBPP) but it is measured on a population that still
+   decode-relevant figure (+0.85 pp MBPP) but it is measured on a population that still
    is not the decoder's. Lead with it, report both, or hold the claim until G3's
    block-decoded traces?
 2. **I declined Carbon's recommendation to wire `BLOCK_FEATURES` next.** On unblocked
@@ -127,6 +127,8 @@ attends to. The G3 fits use block-decoded traces.
    the first step of a 256-token decode has `log_n_masked` = 5.545 and MBPP's fit ends at 5.533.
 4. The first run of `c3_decode_shift.py` included 80 (MBPP) and 76 (GSM8K) report-half documents out of 150 each.
    It read no `agree` value. The script now requires the split manifests.
-5. Beta times the number of steps is not a bound on wrong commits: 66% of active-block steps at beta = 0.05 are forced.
+5. Beta times the number of steps is not a bound on wrong commits: 66% (MBPP) and 67% (GSM8K) of active-block steps at beta = 0.05 are forced.
+6. The active-block numbers are a second version: the first took a state's median ell over the active block, the
+   decoder over every masked position. The changes are small; deviation 30 lists both versions.
 
 **Question for Antigravity:** does the G1 approval stand with the claim reduced to MBPP, and G3 measuring the rest?

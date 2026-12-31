@@ -170,6 +170,24 @@ def active_block_mask(df, block_length: int) -> np.ndarray:
     return b == lowest
 
 
+def require_active_block(traces, active_block_only: bool, block_length: int):
+    """The ``block_length`` the traces were collected with (None without blocks); refused
+    unless the fit keeps those blocks' active rows only."""
+    got = (trace_meta(traces).get("config") or {}).get("block_length")
+    if got is not None and (not active_block_only or got != block_length):
+        raise SystemExit(f"{traces} was collected with block_length {got}: fit it with "
+                         f"--active-block-only --block-length {got}")
+    return got
+
+
+def trace_design(meta: dict) -> dict:
+    """The collection settings that decide which states a document's loss averages over."""
+    cfg = meta.get("config") or {}
+    return {**{k: cfg.get(k) for k in ("decoder_k", "decoder_policies", "decoder_states",
+                                       "min_masked", "block_length")},
+            "task_format": meta.get("task_format")}
+
+
 def load_fit_rows(path: str, arms, fit_docs, position_features,
                   structural=(), block_length: int = 32,
                   active_block_only: bool = False) -> FitRows:
@@ -219,7 +237,9 @@ def load_fit_rows(path: str, arms, fit_docs, position_features,
         keep = active_block_mask(df, block_length)
         if not keep.any():
             raise SystemExit("--active-block-only kept no rows")
-        rows = rows.select(keep)
+        # The decoder ranks the active block but takes median_ell over every masked position
+        # (c3.decode.loop), as mask_rate and n_masked already are in the trace.
+        rows = FitRows(rows.pos.keep_state_median(), rows.extra).select(keep)
     return rows
 
 
@@ -521,6 +541,9 @@ def main() -> int:
     a = ap.parse_args()
 
     split = load_split(a.manifest, trace_meta(a.traces).get("dataset"))
+    # A block-decoded trace still holds every masked position of the span, so fitting on all
+    # of them would repeat the G1 mistake (deviation 30) on the very traces meant to end it.
+    trace_block = require_active_block(a.traces, a.active_block_only, a.block_length)
     fit_docs = sorted(d for d, h in split.items() if h == 0)
     rows = load_fit_rows(a.traces, a.arms, fit_docs, a.position_features,
                          a.structural_features, a.block_length,
@@ -635,6 +658,7 @@ def main() -> int:
         "structural_features": list(a.structural_features),
         "block_length": int(a.block_length),
         "active_block_only": bool(a.active_block_only),
+        "state_features_over": "every masked position of the state, as c3.decode.loop has them",
         "field_features": list(a.field_features),
         "arms": list(a.arms), "weights": "pool (calibrators.pool_weights)",
         "n_fit_docs": n_docs, "n_fit_positions": int(len(rows)),
@@ -655,6 +679,9 @@ def main() -> int:
                          "saw it, as a report-half document will be",
                 "conformal_seed": int(a.conformal_seed), "split_cost": split_cost},
         "traces": {"path": a.traces, "sha256": sha256_file(a.traces),
+                   "block_length": trace_block,
+                   # What c3b_budget_transfer.py must find again in the test traces.
+                   "design": trace_design(meta),
                    **{k: meta.get(k) for k in ("model", "variant", "precision", "dataset",
                                                "git_commit", "revision") if k in meta}},
         "split": {"path": a.manifest, "sha256": sha256_file(a.manifest), "fit_half": 0},

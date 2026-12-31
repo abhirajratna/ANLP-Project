@@ -474,7 +474,16 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     recalibrated on `split == 0` alone, the calibrator stays as fitted on train, and the
     guarantee is claimed for `split == 1` only. Both budgets and both risks are reported.
     The risk is the loss the budget was calibrated with, on teacher-forced block-decoded
-    traces. HumanEval has no such split, so MBPP's budget carries no guarantee there.
+    traces. C3a and C3b are both fitted on the active-block rows of the block-decoded train
+    traces; the calibrators frozen before G3 are not used in the final sweep. HumanEval has no such split, so MBPP's budget carries no guarantee there.
+    `scripts/c3b_budget_transfer.py` applies this rule; it was written before any G3 trace existed.
+    A recalibrated budget uses the documents that triggered it, so its guarantee is not exact given
+    the trigger; the trigger needs high losses there, which make the budget smaller. If no budget
+    can be recalibrated, that alpha has no budget and no guarantee. The check needs every
+    `split == 0` document in every arm, except those the collection recorded as too long or
+    non-finite. HumanEval takes the budget this rule gives MBPP, without a guarantee.
+    A table row may cite an alpha only with the beta and the scope of guarantee in the output of
+    that script; a recalibrated beta cites it on the `split == 1` slice, not on the full test set.
 
 29. **C1 inside the decoder's block (new, exploratory; 31 Dec 2026).** Written, and revised after parth's and
     ojas's reviews, before any block-decoded trace was collected. C1 draws its pools from every masked position
@@ -526,19 +535,24 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       features were not changed by the rerun.
     - **No G1 conformal budget may be used for decoding.** The frozen budgets were calibrated on
       every masked row. On the active block, the only rows the decoder ranks, their risk exceeds
-      alpha: at alpha = 0.05 it is 0.075 on MBPP and 0.107 on GSM8K
-      (`scripts/c3b_active_block_audit.py`, `artifacts/c3/g1_active_block_{mbpp,gsm8k}.json`).
+      alpha: at alpha = 0.05 it is 0.076 on MBPP and 0.107 on GSM8K
+      (`scripts/c3b_active_block_audit.py`, `artifacts/c3/g1_active_block_{mbpp,gsm8k}_v2.json`).
       Budgets recalibrated on the active block are far smaller, and are diagnostics too, because
       these traces are not block-decoded. The final budgets are calibrated on block-decoded traces
       (deviation 28).
     - **The top-1 gain is established on MBPP only.** On the active block, C3b minus the model's own
-      order is +0.83 points [0.37, 1.35] on MBPP and +0.26 [-0.01, 0.56] on GSM8K (95% document
-      bootstrap, rankers held fixed). Its log-loss gain over C3a on the active block is not
-      established on either task: 0.0013 [-0.0010, 0.0037] on MBPP and 0.0006 [-0.00002, 0.0012]
-      on GSM8K.
+      order is +0.85 points [0.39, 1.37] on MBPP and +0.27 [-0.01, 0.57] on GSM8K (95% document
+      bootstrap, rankers held fixed). Its log-loss gain over C3a on the active block is
+      0.0013 [-0.0008, 0.0035] on MBPP, not established, and 0.0006 [0.00005, 0.0012] on GSM8K.
+    - **The active-block numbers above are a second version.** The first took a state's median ell
+      over the active block alone, while the decoder takes it over every masked position. Found
+      and fixed the same day, before any G3 trace was fitted (`PositionFrame.keep_state_median`; a
+      test compares every feature of the fit with those of `decode`). The first version gave 0.075,
+      +0.83 [0.37, 1.35], +0.26 [-0.01, 0.56], 0.0013 [-0.0010, 0.0037] and 0.0006
+      [-0.00002, 0.0012]. Only the last changes its reading: its interval now excludes 0.
     - **Beta times the number of steps does not bound the expected wrong commits.** Every step
       commits at least one position, even when that position alone costs more than beta. At
-      beta = 0.05 this is 66% of the active-block steps on both tasks.
+      beta = 0.05 this is 66% (MBPP) and 67% (GSM8K) of the active-block steps.
     - **Matched-speed rows carry no conformal guarantee.** Deviation 26 sets beta to match a speed.
       Only rows run at a budget calibrated for an alpha fixed in advance may cite one, and every
       alpha asked for is reported, also those without a guarantee.
