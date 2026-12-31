@@ -54,8 +54,8 @@ Three contributions follow.
   estimation error (B) (Eq.~\ref{eq:decomp}), computed exactly on a JSON probe with known joint
   distribution. (A) overtakes (B) only for strongly coupled slots
   ($\rho\ge\CTwoConfCrossRhoMin$) and several tokens per step, and confidence ranking raises (A),
-  not (B); the model's partial reading of $\rho$ also moves (B). On real text proxies for (A) are small
-  at low mask rates.
+  not (B); the model's partial reading of $\rho$ also moves (B). On real text a proxy for (A) peaks at
+  high mask rates.
 \item \textbf{C3, a calibrated commitment policy} (\S\ref{sec:c3}). C3a commits as many
   positions as have recalibrated confidence at least $1-\alpha$, in
   confidence order, with no extra forward pass. At matched speed
