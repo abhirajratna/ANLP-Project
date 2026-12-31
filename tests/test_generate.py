@@ -616,3 +616,16 @@ def test_the_train_manifest_selects_the_problems_the_test_set_does_not_repeat():
     assert sorted(r["doc_id"] for s in shards for r in s) == got
     with pytest.raises(KeyError):                       # a test set's manifest must be complete
         run_t12.select_records(recs, man, "fit", 0, 0, 1)
+
+
+def test_the_first_problems_schedule_keeps_its_name_when_more_are_profiled(tmp_path):
+    got = [p.name for p in run_t12.profile_paths(tmp_path / "osdt_m_gsm8k-train.json", 3)]
+    assert got == ["osdt_m_gsm8k-train.json", "osdt_m_gsm8k-train_p2.json", "osdt_m_gsm8k-train_p3.json"]
+
+
+def test_profiling_needs_a_limit(monkeypatch):
+    monkeypatch.setattr("sys.argv", ["run_t12.py", "--model", "llada-8b-instruct", "--precision", "fp16", "--task",
+                                     "gsm8k-train", "--half", "fit", "--profile-osdt", "x.json",
+                                     "--out-dir", "o", "--manifest", "m.json"])
+    with pytest.raises(SystemExit, match="give --limit"):
+        run_t12.main()
