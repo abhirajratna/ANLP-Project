@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2026-12-31T12:31:44Z
-branch: parth/g3-integration
+updated: 2026-12-31T12:47:21Z
+branch: parth/g3-train-splits
 ---
-#101 @ ca61f05: both reviews fixed plus a state-median fix (c3/frame.py); wants a re-check; G3 pilot waits for it and Ada VPN
+#100 PASS, merging on green CI; #101 @ ca61f05: abhiraj PASS, CI green, waits on ojas's re-check; G3 pilot waits for #101 and Ada VPN
