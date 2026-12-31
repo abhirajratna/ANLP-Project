@@ -656,3 +656,40 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       does not see the damage neighbours do to each other. If adj > 0 is chosen, the budget is calibrated with
       `budget_greedy`, whose committed sets are nested in beta, and the paper says what the guarantee leaves out. Until that is
       written, `scripts/add_crc_budgets.py` adds plain-rule rows only.
+
+33. **Section 6: what the full test sweep has to show (31 Dec 2026, before any development decode, any fit on the
+    train traces and any C3b decode of a `split == 1` problem).** Deviation 26 says what is run. It did not say which
+    comparison is the result, at which speeds, or how several tests are handled.
+    - *Known when this was written.* October's sweep of LLaDA on `split == 1` (GSM8K 659 problems, MBPP 121): C3a was level
+      with the threshold at 2 and 4 tokens per step and 6.4 points below it at 8 on GSM8K. So the baseline's accuracy
+      there is not new to us. C3b's is, and so is everything on Dream.
+    - *Question.* Does C3b, in the version deviation 32 chooses, answer more problems correctly than the raw
+      threshold at the same speed? The threshold is the baseline because it needs no fitting and no decoder was clearly better in October.
+    - *Quantity.* Accuracy of C3b minus accuracy of the threshold, averaged over 4 and 8 tokens per step. 2 is reported but
+      left out: there the two gave nearly the same answers in October (standard error of the difference 0.1 points).
+      A cell is a model and a task: LLaDA and Dream on GSM8K (1,319) and MBPP (500). HumanEval has 164 problems and no
+      fitting data: it is reported and takes part in no test.
+    - *Speed.* Each decoder's accuracy is read at exactly 4 and 8 tokens per step, on the straight line in log2(speed)
+      between its two neighbouring settings on the same problems. C3b and the threshold get a fourth setting, aimed at 10
+      from the train split, so that 8 lies between two settings. If a target is still outside, the line is extended by at
+      most 10% of the target; beyond that the cell uses the other target alone, and the paper says so. Speeds are taken over
+      the problems that every setting of the cell finished, at least 95% of them; accuracy counts all, a failure as wrong.
+      No setting is added after an answer is scored.
+    - *Main test, one.* The mean of the four cells, each with the same weight. Problems are resampled within a task, the
+      same draw for both models and all decoders; accuracies, speeds and the interpolation are recomputed in each of 10,000
+      resamples. The paper says that C3b beats the threshold only if the 95% interval lies above 0 **and** the same
+      quantity on `split == 1` alone is above 0. If the interval lies below 0, the paper says that C3b is worse. If it
+      holds 0, the paper says that no difference is detected and gives the interval. It does not say that the two are equal.
+    - *Cells.* Tested only if the main interval excludes 0, with Holm over the four at 0.05. Without that they are printed with
+      intervals and carry no claim. The condition on `split == 1` holds for each claimed cell too.
+    - *Other baselines.* Top-k, margin, entropy, KLASS, PC-Sampler, OSDT and C3a, at 2, 4 and 8: paired differences with 95%
+      intervals, descriptive. "C3b beats every baseline" in a cell needs every one of these intervals, the threshold's
+      included, above 0 at both 4 and 8. OSDT follows deviation 32 where it cannot reach a target.
+    - *What it can detect.* From October's paired differences, 80% power needs a true gain of about 2 to 4 points in a GSM8K
+      cell, 2.5 to 4.5 in an MBPP cell and 1 to 2.5 for the mean of the four. The lower ends take C3b to differ from the
+      threshold as often as C3a did, the upper ends as often as a decoder with another ranking (entropy, margin). Dream is
+      assumed to be like LLaDA. A smaller gain will most likely come out as "no difference detected".
+    - *Slices.* Every number is given on the full test set and on `split == 1`. If they disagree in sign, the paper says so.
+    - *Once.* The analysis script is written and tested on made-up records before the sweep starts. The sweep is run once;
+      a crashed or missing shard is run again with the same settings. A change to the script after the first answer is
+      scored is listed here.
