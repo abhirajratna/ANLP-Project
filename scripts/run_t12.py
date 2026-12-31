@@ -158,7 +158,7 @@ def check_calibrators(paths, run_task: str, half: str, model: str | None = None,
     """``check_fit_data`` on the trace each ``--calibrator`` file says it was fitted on, which
     must also be of the run's ``model`` when both are named.
 
-    Outside the fit half a C3b calibrator must also come from traces decoded in this run's
+    Outside the fit half a C3a or C3b calibrator must also come from traces decoded in this run's
     blocks: the G1 budgets, from traces without blocks, break their alpha on the rows a
     block decoder ranks (deviation 30)."""
     for p in paths or []:
@@ -167,9 +167,10 @@ def check_calibrators(paths, run_task: str, half: str, model: str | None = None,
         check_fit_data(str(p), tr.get("dataset"), run_task, half)
         if model and tr.get("model") and tr["model"] != model:
             raise SystemExit(f"{p}: fitted on traces of {tr['model']}, this run decodes {model}")
-        if (half != "fit" and (d.get("calibrator") or {}).get("kind") == "position_logistic"
+        kind = (d.get("calibrator") or {}).get("kind")
+        if (half != "fit" and kind in ("context_logistic", "position_logistic")
                 and tr.get("block_length") != block_length):
-            raise SystemExit(f"{p}: a C3b calibrator from traces with block_length "
+            raise SystemExit(f"{p}: a {kind} calibrator from traces with block_length "
                              f"{tr.get('block_length')}; this run decodes blocks of {block_length}")
 
 

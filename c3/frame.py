@@ -115,12 +115,15 @@ class PositionFrame:
     mask_rate: np.ndarray
     n_masked: np.ndarray
     step: np.ndarray
+    # The state's median ell, kept when rows of a state are dropped; see keep_state_median.
+    state_median: np.ndarray | None = None
 
     def __post_init__(self) -> None:
         n = self.doc_id.size
         for f in fields(self):
-            if getattr(self, f.name).size != n:
-                raise ValueError(f"column {f.name!r} has {getattr(self, f.name).size} rows, expected {n}")
+            v = getattr(self, f.name)
+            if v is not None and v.size != n:
+                raise ValueError(f"column {f.name!r} has {v.size} rows, expected {n}")
 
     def __len__(self) -> int:
         return int(self.doc_id.size)
@@ -154,7 +157,13 @@ class PositionFrame:
 
     def select(self, mask: np.ndarray) -> "PositionFrame":
         mask = np.asarray(mask)
-        return replace(self, **{f.name: getattr(self, f.name)[mask] for f in fields(self)})
+        return replace(self, **{f.name: getattr(self, f.name)[mask] for f in fields(self)
+                                if getattr(self, f.name) is not None})
+
+    def keep_state_median(self) -> "PositionFrame":
+        """Store each state's median ell as a column, so that ``select`` can then drop some
+        rows of a state (all but the active block, say) and leave its features unchanged."""
+        return replace(self, state_median=self.state_median_ell())
 
     @property
     def doc_index(self) -> tuple[np.ndarray, int]:
@@ -168,6 +177,8 @@ class PositionFrame:
 
     def state_median_ell(self) -> np.ndarray:
         """Per row: the median ell over every masked position of the row's state."""
+        if self.state_median is not None:
+            return self.state_median
         idx, n_states = self.state_index
         order = np.argsort(idx, kind="stable")
         bounds = np.flatnonzero(np.diff(idx[order])) + 1

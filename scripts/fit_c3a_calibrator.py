@@ -26,6 +26,10 @@ while a fit state's region is the reference answer (median ~90 tokens on GSM8K).
 ``monotone_share`` is the share of fit states in which c_hat never decreases with ell; C3a
 ranks by ell and uses c_hat only for the count, so non-monotone states change the count's
 meaning, not the order.
+
+``--active-block-only`` keeps the rows a block decoder ranks; the state features stay over
+every masked position, as ``c3.decode.loop`` computes them.  Block-decoded traces are refused
+without it.
 """
 from __future__ import annotations
 
@@ -35,9 +39,11 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import numpy as np
 
+from fit_c3b_calibrator import active_block_mask, require_active_block, trace_design
 from c3 import DEFAULT_KNOTS
 from c3.assemble import read_trace_table, trace_meta
 from c3.calibrators import DECODE_FEATURES, ContextLogistic, pool_weights
@@ -58,11 +64,12 @@ def arm_filter(arm: str) -> list:
     return [("mask_kind", "=", kind), ("policy", "=", policy), ("k", "=", int(k.lstrip("k")))]
 
 
-def load_fit_rows(path: str, arms, fit_docs) -> "PositionFrame":
+def load_fit_rows(path: str, arms, fit_docs, active_block_only: bool = False,
+                  block_length: int = 32) -> "PositionFrame":
     import pandas as pd
 
     ids = [int(d) for d in fit_docs]
-    parts = [read_trace_table(path, columns=COLUMNS,
+    parts = [read_trace_table(path, columns=COLUMNS + ["span_start"] * active_block_only,
                               filters=arm_filter(arm) + [("doc_id", "in", ids)]).to_pandas()
              for arm in arms]
     df = pd.concat(parts, ignore_index=True)
@@ -71,7 +78,10 @@ def load_fit_rows(path: str, arms, fit_docs) -> "PositionFrame":
     leaked = set(df["doc_id"].unique().tolist()) - set(ids)
     if leaked:                                       # the read filter is the guard; check it
         raise SystemExit(f"{len(leaked)} non-fit documents read; refusing")
-    return PositionFrame.from_frame(df)
+    pos = PositionFrame.from_frame(df)
+    if active_block_only:
+        pos = pos.keep_state_median().select(active_block_mask(df, block_length))
+    return pos
 
 
 def scores(p: np.ndarray, pos: PositionFrame, counts: np.ndarray, codes: np.ndarray) -> dict:
@@ -150,12 +160,16 @@ def main() -> int:
     ap.add_argument("--knots", type=int, default=DEFAULT_KNOTS)
     ap.add_argument("--n-boot", type=int, default=2000, help="for the development check")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--active-block-only", action="store_true",
+                    help="keep the rows of each state's first unfinished block")
+    ap.add_argument("--block-length", type=int, default=32)
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
     split = load_split(a.manifest, trace_meta(a.traces).get("dataset"))
     fit_docs = sorted(d for d, h in split.items() if h == 0)
-    pos = load_fit_rows(a.traces, a.arms, fit_docs)
+    trace_block = require_active_block(a.traces, a.active_block_only, a.block_length)
+    pos = load_fit_rows(a.traces, a.arms, fit_docs, a.active_block_only, a.block_length)
     n_docs = int(np.unique(pos.doc_id).size)
     print(f"[c3a] {len(pos):,} decoder-state positions from {n_docs} fit-half documents "
           f"({', '.join(a.arms)})", flush=True)
@@ -177,12 +191,14 @@ def main() -> int:
         "what": "C3a calibrator (plan v2 T11), frozen: pi_hat(ell, s) on the decode-time field "
                 "features, fitted on the fit half only",
         "calibrator": cal.to_dict(),
+        "active_block_only": bool(a.active_block_only), "block_length": int(a.block_length),
         "features_requested": list(a.features), "arms": list(a.arms),
         "weights": "pool (calibrators.pool_weights)",
         "n_fit_docs": n_docs, "n_fit_positions": int(len(pos)),
         "n_fit_states": int(np.unique(pos.state_id).size),
         "feature_quantiles": quantiles, "monotone_share": mono,
         "traces": {"path": a.traces, "sha256": sha256_file(a.traces),
+                   "block_length": trace_block, "design": trace_design(meta),
                    **{k: meta.get(k) for k in ("model", "variant", "precision", "dataset",
                                                "git_commit", "revision") if k in meta}},
         "split": {"path": a.manifest, "sha256": sha256_file(a.manifest), "fit_half": 0},

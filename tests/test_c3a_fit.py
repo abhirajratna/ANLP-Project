@@ -76,3 +76,28 @@ def test_a_manifest_of_other_data_is_refused(tmp_path, dataset, named):
                         "--manifest", str(man), "--out", str(out)],
                        cwd=ROOT, capture_output=True, text=True)
     assert p.returncode != 0 and "doc_ids collide" in p.stderr and not out.exists()
+
+
+def test_a_block_decoded_trace_is_fitted_on_its_active_block_only(tmp_path):
+    df, path, man = _trace(tmp_path)
+    path.with_suffix(".meta.json").write_text(
+        json.dumps({"dataset": "task", "config": {"block_length": 32}}))
+    out = tmp_path / "a.json"
+
+    def run(*extra):
+        return subprocess.run([sys.executable, "scripts/fit_c3a_calibrator.py", "--traces", str(path),
+                               "--manifest", str(man), "--arms", "decoder:topk_conf:k2",
+                               "decoder:topk_conf:k4", "--n-boot", "50", "--out", str(out), *extra],
+                              cwd=ROOT, capture_output=True, text=True)
+
+    p = run()
+    assert p.returncode != 0 and "--active-block-only" in p.stderr
+    p = run("--active-block-only")
+    assert p.returncode == 0, p.stderr
+    rec = json.loads(out.read_text())
+    assert rec["traces"]["block_length"] == 32 and rec["active_block_only"]
+    dec = df[(df["mask_kind"] == "decoder") & (df["doc_id"] % 2 == 0)]
+    assert rec["n_fit_positions"] < len(dec)
+    med = dec.groupby("state_id")["ell"].median()           # over all masked rows, not the kept ones
+    r = rec["calibrator"]["feature_ranges"]["median_ell"]
+    assert (r["min"], r["max"]) == pytest.approx((med.min(), med.max()))
