@@ -1,0 +1,17 @@
+{
+ "what": "Deviation 32, step 2: speeds of the development variants on the first 50 development problems. Read for speed only (scripts/c3b_dev.py grid). Top-k is not here: k = 4 and 8 are exact.",
+ "configs": [
+  {"policy": "c3b", "adj": 0.0, "beta": 0.1}, {"policy": "c3b", "adj": 0.0, "beta": 0.3},
+  {"policy": "c3b", "adj": 0.0, "beta": 0.8}, {"policy": "c3b", "adj": 0.0, "beta": 2.0},
+  {"policy": "c3b", "adj": 0.0, "beta": 5.0}, {"policy": "c3b", "adj": 0.0, "beta": 12.0},
+  {"policy": "c3b", "adj": 2.0, "beta": 0.1}, {"policy": "c3b", "adj": 2.0, "beta": 0.3},
+  {"policy": "c3b", "adj": 2.0, "beta": 1.0}, {"policy": "c3b", "adj": 2.0, "beta": 3.0},
+  {"policy": "c3b", "adj": 2.0, "beta": 9.0}, {"policy": "c3b", "adj": 2.0, "beta": 25.0},
+  {"policy": "c3b", "adj": 8.0, "beta": 0.1}, {"policy": "c3b", "adj": 8.0, "beta": 0.4},
+  {"policy": "c3b", "adj": 8.0, "beta": 1.5}, {"policy": "c3b", "adj": 8.0, "beta": 5.0},
+  {"policy": "c3b", "adj": 8.0, "beta": 15.0}, {"policy": "c3b", "adj": 8.0, "beta": 45.0},
+  {"policy": "threshold", "tau": 0.95}, {"policy": "threshold", "tau": 0.8},
+  {"policy": "threshold", "tau": 0.6}, {"policy": "threshold", "tau": 0.4},
+  {"policy": "threshold", "tau": 0.2}, {"policy": "threshold", "tau": 0.1}
+ ]
+}
