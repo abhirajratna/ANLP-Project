@@ -672,7 +672,8 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     - *Speed.* Each decoder's accuracy is read at exactly 4 and 8 tokens per step, on the straight line in log2(speed)
       between its two neighbouring settings on the same problems. C3b and the threshold get a fourth setting, aimed at 10
       from the train split, so that 8 lies between two settings. If a target is still outside, the line is extended by at
-      most 10% of the target; beyond that the cell uses the other target alone, and the paper says so. Speeds are taken over
+      most 10% of the target, and only from two settings whose speeds differ by at least 5%; beyond that the cell uses the
+      other target alone, and the paper says so. Speeds are taken over
       the problems that every setting of the cell finished, at least 95% of them; accuracy counts all, a failure as wrong.
       No setting is added after an answer is scored.
     - *Main test, one.* The mean of the four cells, each with the same weight. Problems are resampled within a task, the
@@ -684,7 +685,9 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       intervals and carry no claim. The condition on `split == 1` holds for each claimed cell too.
     - *Other baselines.* Top-k, margin, entropy, KLASS, PC-Sampler, OSDT and C3a, at 2, 4 and 8: paired differences with 95%
       intervals, descriptive. "C3b beats every baseline" in a cell needs every one of these intervals, the threshold's
-      included, above 0 at both 4 and 8. OSDT follows deviation 32 where it cannot reach a target.
+      included, above 0 at both 4 and 8. A baseline that cannot reach a target (KLASS, perhaps OSDT) is compared at the
+      nearest speed it reaches, with C3b read at that speed too and the threshold beside it, as deviation 32 says for OSDT;
+      the table marks the row, and the sentence then names the speed.
     - *What it can detect.* From October's paired differences, 80% power needs a true gain of about 2 to 4 points in a GSM8K
       cell, 2.5 to 4.5 in an MBPP cell and 1 to 2.5 for the mean of the four. The lower ends take C3b to differ from the
       threshold as often as C3a did, the upper ends as often as a decoder with another ranking (entropy, margin). Dream is
