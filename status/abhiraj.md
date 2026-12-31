@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2026-12-31T09:49:35Z
+updated: 2026-12-31T10:17:08Z
 branch: abhiraj/c1-paper-corrected
 ---
-#87 fixed and retargeted to main (b6de31a), waits for ojas; then #90. Paused at G2: packet 3d92e2d awaits Antigravity
+#90 @ cb94901 retargeted to main, waits for ojas; G2 packet refreshed (65d1906), awaits Antigravity
