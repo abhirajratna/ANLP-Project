@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2026-12-31T13:52:09Z
+updated: 2026-12-31T14:01:44Z
 branch: parth/g3-train-splits
 ---
-#104 and #105 merged; no PR of mine open. Next: abhiraj's three points on #105, then the adjacency penalty (B). OSDT, pilot and train traces wait for Ada VPN
+Item B in review: neighbour cost + development plan, deviation 32 (52ae96b). Next: step-to-step stability in the traces, before the train collection. Ada VPN down: pilot, OSDT, train traces and budget check wait
