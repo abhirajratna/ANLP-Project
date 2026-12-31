@@ -45,8 +45,10 @@ import numpy as np
 
 from c3 import DEFAULT_KNOTS
 from c3.assemble import read_trace_table, trace_meta
-from c3.calibrators import (DECODE_FEATURES, POSITION_FEATURES, STRUCTURAL_FEATURES,
+from c3.calibrators import (BLOCK_FEATURES, DECODE_FEATURES, POSITION_FEATURES,
+                            STRUCTURAL_FEATURES,
                             ContextLogistic, PositionLogistic, pool_weights)
+from c3.data.tasks import load_split
 from c3.frame import PositionFrame, hash_halves
 from c3.metrics import ece_equal_mass
 from c3.provenance import collect as provenance, sha256_file
@@ -56,6 +58,7 @@ ARMS = ("decoder:topk_conf:k2", "decoder:topk_conf:k4", "decoder:topk_conf:k8")
 BASE_COLUMNS = ["doc_id", "state_id", "position", "ell", "conf", "agree", "mask_kind",
                 "policy", "k", "mask_rate", "n_masked", "step"]
 EPS = 1e-6
+GEN_LENGTH = 256         # the slots of a decode (run_t12.py --gen-length)
 
 
 def arm_filter(arm: str) -> list:
@@ -124,6 +127,51 @@ def structural_on_traces(df, block_length: int) -> dict:
             "block_rel_pos": (position - lo) / np.maximum(hi - lo, 1).astype(np.float64)}
 
 
+def change_on_traces(df) -> dict:
+    """``c3.calibrators.CHANGE_FEATURES`` for the decoder rows of one arm.
+
+    ``delta_ell`` is stored; the previous top token is that of the same document and position one
+    step earlier.  Every masked position is recorded at every step, so a gap means states are
+    missing and the change is not the decoder's; refused."""
+    from c3.calibrators import change_features
+
+    doc, pos, step = (df[c].to_numpy(np.int64) for c in ("doc_id", "position", "step"))
+    delta, top1, ell = (df[c].to_numpy() for c in ("delta_ell", "top1", "ell"))
+    o = np.lexsort((step, pos, doc))
+    same = np.r_[False, (doc[o][1:] == doc[o][:-1]) & (pos[o][1:] == pos[o][:-1])]
+    if (step[o][1:][same[1:]] != step[o][:-1][same[1:]] + 1).any() or (same == np.isnan(delta[o])).any():
+        raise SystemExit("the traces skip decoder steps, so the change since the previous step "
+                         "is not known; collect every decoder state")
+    prev = np.full(len(df), -1, np.int64)
+    prev[o[same]] = top1[o[np.flatnonzero(same) - 1]]
+    return change_features(ell, top1, ell - delta, prev)
+
+
+def block_on_traces(df, active: np.ndarray, block_length: int, gen_length: int) -> dict:
+    """``c3.calibrators.BLOCK_FEATURES`` for trace rows, each state's value on all of its rows.
+
+    ``block_progress`` counts blocks of the decoder's canvas (``gen_length``), not of the
+    reference answer, which is shorter: block 2 must mean the same in both."""
+    from c3.calibrators import block_field_features
+    from c3.crc import state_units
+
+    unit = state_units(df["doc_id"].to_numpy(np.int64), df["state_id"].to_numpy(np.int64))
+    b = ((df["position"] - df["span_start"]) // block_length).to_numpy(np.int64)
+    span, ell = df["span_len"].to_numpy(np.int64), df["ell"].to_numpy(np.float64)
+    rows = np.flatnonzero(active)
+    rows = rows[np.argsort(unit[rows], kind="stable")]
+    cuts = np.flatnonzero(np.r_[True, np.diff(unit[rows]) != 0, True])
+    val = {}
+    for lo, hi in zip(cuts[:-1], cuts[1:]):
+        i = rows[lo]
+        size = min(block_length, int(span[i]) - int(b[i]) * block_length)
+        f = block_field_features(ell[rows[lo:hi]], hi - lo, size, int(b[i]),
+                                 -(-gen_length // block_length))
+        for k, v in f.items():
+            val.setdefault(k, np.empty(int(unit.max()) + 1))[unit[i]] = v
+    return {k: v[unit] for k, v in val.items()}
+
+
 def active_block_mask(df, block_length: int) -> np.ndarray:
     """Rows in the block a sequential block decoder would be working on at that state.
 
@@ -133,10 +181,8 @@ def active_block_mask(df, block_length: int) -> np.ndarray:
     commits land anywhere in it.  So a fit over all trace rows estimates the structural
     coefficients mostly from rows no decoder ever ranks -- on these traces about 71%
     (MBPP) and 74% (GSM8K) of them -- and from a different distance distribution:
-    median log1p(distance) 2.83/2.94 in the trace against 1.61 under a replayed block
-    decode.  Every decode-time value still lands inside the fitted range, so the
-    ``feature_ranges`` clamp in ``C3b.features`` does not fire: this is a density shift
-    inside the support, which a range guard cannot see.
+    see artifacts/c3/g1_decode_shift_fit.json for the distances.  This is a shift of density
+    mostly inside the fitted support, which the ``feature_ranges`` check cannot see.
 
     Keeping only the lowest masked block of each state does not reproduce block decoding
     -- earlier blocks are not fully committed in a trace -- but it removes the rows that
@@ -171,20 +217,59 @@ def active_block_mask(df, block_length: int) -> np.ndarray:
     return b == lowest
 
 
+def require_active_block(traces, active_block_only: bool, block_length: int):
+    """The ``block_length`` the traces were collected with (None without blocks); refused
+    unless the fit keeps those blocks' active rows only."""
+    got = (trace_meta(traces).get("config") or {}).get("block_length")
+    if got is not None and (not active_block_only or got != block_length):
+        raise SystemExit(f"{traces} was collected with block_length {got}: fit it with "
+                         f"--active-block-only --block-length {got}")
+    return got
+
+
+def trace_design(meta: dict) -> dict:
+    """The collection settings that decide which states a document's loss averages over."""
+    cfg = meta.get("config") or {}
+    return {**{k: cfg.get(k) for k in ("decoder_k", "decoder_policies", "decoder_states",
+                                       "min_masked", "block_length")},
+            "task_format": meta.get("task_format"), "max_doc_tokens": meta.get("max_doc_tokens")}
+
+
+def refuse_overwrite(out) -> None:
+    """Called before the fit: a calibrator's digest is quoted by the grids and runs that use it."""
+    if Path(out).exists():
+        raise SystemExit(f"{out} exists: artefacts are append-only, choose a new name")
+
+
 def load_fit_rows(path: str, arms, fit_docs, position_features,
                   structural=(), block_length: int = 32,
-                  active_block_only: bool = False) -> FitRows:
+                  active_block_only: bool = False, block_features=(),
+                  gen_length: int = GEN_LENGTH) -> FitRows:
     import pandas as pd
+
+    from c3.calibrators import CHANGE_FEATURES
+
+    change = [c for c in position_features if c in CHANGE_FEATURES]
+    position_features = [c for c in position_features if c not in CHANGE_FEATURES]
+    if block_features and not active_block_only:
+        raise SystemExit("block features describe the active block; use --active-block-only")
 
     ids = [int(d) for d in fit_docs]
     needs_struct = bool(structural)
     needs_span = needs_struct or bool(active_block_only)
     columns = BASE_COLUMNS + list(position_features)
+    if change:
+        columns = columns + ["delta_ell", "top1"]
     if needs_span:
         columns = columns + ["doc_len", "span_start", "span_len"]
     parts = [read_trace_table(path, columns=columns,
                               filters=arm_filter(arm) + [("doc_id", "in", ids)]).to_pandas()
              for arm in arms]
+    absent = [c for c in ("delta_ell", "top1") if change and any(c not in p.columns for p in parts)]
+    if absent:
+        raise SystemExit(f"{path} has no {absent} column, which {change} need")
+    if change:                               # per arm: k = 2 and k = 4 are different decodes
+        parts = [p.assign(**{f"_{k}": v for k, v in change_on_traces(p).items()}) for p in parts]
     df = pd.concat(parts, ignore_index=True)
     if not len(df):
         raise SystemExit(f"no fit-half rows for {list(arms)} in {path}")
@@ -203,6 +288,11 @@ def load_fit_rows(path: str, arms, fit_docs, position_features,
     if leaked:                                       # the read filter is the guard; check it
         raise SystemExit(f"{len(leaked)} non-fit documents read; refusing")
     extra = {c: df[c].to_numpy(np.float64) for c in position_features}
+    extra.update({c: df[f"_{c}"].to_numpy(np.float64) for c in change})
+    keep = active_block_mask(df, block_length) if active_block_only else None
+    if block_features and keep.any():
+        built = block_on_traces(df, keep, block_length, gen_length)
+        extra.update({c: built[c] for c in block_features})
     if needs_struct:
         built = structural_on_traces(df, block_length)
         unknown = [c for c in structural if c not in built]
@@ -217,10 +307,11 @@ def load_fit_rows(path: str, arms, fit_docs, position_features,
         # After the structural features, never before: distance_to_unmasked reads the
         # canvas off the rows of a state, so dropping rows first would measure the
         # distance to a mask that has holes the decoder's canvas does not have.
-        keep = active_block_mask(df, block_length)
         if not keep.any():
             raise SystemExit("--active-block-only kept no rows")
-        rows = rows.select(keep)
+        # The decoder ranks the active block but takes median_ell over every masked position
+        # (c3.decode.loop), as mask_rate and n_masked already are in the trace.
+        rows = FitRows(rows.pos.keep_state_median(), rows.extra).select(keep)
     return rows
 
 
@@ -284,6 +375,29 @@ def top_k_commit_accuracy(score: np.ndarray, rows: FitRows, ks=(1, 2, 4, 8)) -> 
     return out
 
 
+def top1_gain(score: np.ndarray, base: np.ndarray, rows: FitRows, counts: np.ndarray,
+              codes: np.ndarray) -> dict:
+    """Top-1 commit accuracy of ``score`` minus that of ``base``, over the states, with a
+    paired document bootstrap.  Both rankers are held fixed, so refitting is not in the
+    interval."""
+    order = np.argsort(rows.pos.state_id, kind="stable")
+    s, y, d = rows.pos.state_id[order], rows.pos.agree[order], rows.pos.doc_id[order]
+    start = np.flatnonzero(np.r_[True, s[1:] != s[:-1]])
+    group = np.repeat(np.arange(start.size), np.diff(np.r_[start, s.size]))
+
+    def hit(v):
+        # The first row in (state, score descending, stored order) is the first commit.
+        o = np.lexsort((np.arange(s.size), -np.asarray(v, np.float64)[order], group))
+        return y[o][start]
+
+    doc = np.searchsorted(codes, d[start])
+    diff = np.bincount(doc, hit(score) - hit(base), codes.size)
+    n = np.bincount(doc, minlength=codes.size).astype(np.float64)
+    return {"value": float(diff.sum() / n.sum()),
+            "ci": list(percentile_ci((counts @ diff) / (counts @ n))),
+            "n_states": int(start.size), "n_docs": int((n > 0).sum())}
+
+
 def budget_realisation(p: np.ndarray, rows: FitRows, betas) -> list:
     """Replay C3b's rule on every fit state: does the budget it spends match the errors?
 
@@ -297,6 +411,9 @@ def budget_realisation(p: np.ndarray, rows: FitRows, betas) -> list:
     prefix is drawn from exactly that tail -- so a tail misfit lands squarely in the
     budget while barely moving a pooled ECE.  ``realised / predicted`` above 1 means
     the budget is spending risk it has not accounted for.
+
+    ``forced_share`` is the share of steps whose cheapest position alone costs more than
+    beta.  It is committed all the same, so the predicted errors per step can exceed beta.
     """
     from c3.decode.policies import budget_prefix
 
@@ -306,17 +423,19 @@ def budget_realisation(p: np.ndarray, rows: FitRows, betas) -> list:
     groups = np.split(np.arange(s.size), np.flatnonzero(np.diff(s)) + 1)
     out = []
     for beta in betas:
-        predicted = realised = committed = 0.0
+        predicted = realised = committed = forced = 0.0
         for sl in groups:
             o, n, spent = budget_prefix(q[sl], beta)
             predicted += spent
             realised += float((1.0 - y[sl][o[:n]]).sum())
             committed += n
+            forced += float(spent > beta)
         n_states = len(groups)
         out.append({"beta": float(beta),
                     "predicted_errors_per_step": predicted / n_states,
                     "realised_errors_per_step": realised / n_states,
                     "ratio": float(realised / predicted) if predicted > 0 else float("nan"),
+                    "forced_share": forced / n_states,
                     "mean_commit": committed / n_states, "n_states": n_states})
     return out
 
@@ -364,7 +483,10 @@ def dev_check(rows: FitRows, position_features, field_features, knots: int,
     c3b = PositionLogistic(position_features=tuple(position_features),
                            field_features=tuple(field_features), n_knots=knots)
     c3b.fit(tr.pos.ell, tr.pos.agree, tr.features(names), pool_weights(tr.pos))
-    c3a = ContextLogistic(features=tuple(field_features), n_knots=knots).fit(
+    # C3a has no block features: beside a fit that uses them it keeps its own.
+    c3a_features = (DECODE_FEATURES if set(field_features) & set(BLOCK_FEATURES)
+                    else tuple(field_features))
+    c3a = ContextLogistic(features=c3a_features, n_knots=knots).fit(
         tr.pos, pool_weights(tr.pos)) if field_features else None
 
     codes = np.sort(docs[half == 1])
@@ -394,13 +516,15 @@ def dev_check(rows: FitRows, position_features, field_features, knots: int,
     # The comparison the AUC hides; see top_k_commit_accuracy.
     out["commit_accuracy"] = {"ell": top_k_commit_accuracy(te.pos.ell, te),
                               **{k: arms[k]["commit_acc"] for k in arms}}
-    # What beta actually buys, which is neither of the above.
     p_te = c3b.predict_arrays(te.pos.ell, te.features(names))
+    out["commit_accuracy"]["c3b_top1_gain_over_ell"] = top1_gain(p_te, te.pos.ell, te,
+                                                                 counts, codes)
+    # What beta actually buys, which is neither of the above.
     out["budget_realisation"] = budget_realisation(p_te, te, betas)
     # Conformal risk control, honestly split: calibrate beta on dev-fit, measure what it
     # delivers on dev-eval.  Calibrating and scoring on the same documents would let the
     # budget chase the very errors it is meant to bound.
-    out["crc"] = crc_dev(c3b, tr, names, p_te, te, alphas, grid, seed=3)
+    out["crc"] = crc_dev(c3b, tr, names, te, alphas, grid, seed=3)
     return out
 
 
@@ -409,7 +533,7 @@ def crc_grid(lo: float = 0.005, hi: float = 4.0, n: int = 60) -> np.ndarray:
     return np.geomspace(lo, hi, n)
 
 
-def crc_dev(cal, tr: FitRows, names, p_eval, ev: FitRows, alphas, grid, seed: int) -> list:
+def crc_dev(cal, tr: FitRows, names, ev: FitRows, alphas, grid, seed: int) -> list:
     """Calibrate beta without letting the calibrator see the documents it is calibrated on.
 
     ``cal`` was fitted on ``tr``, so scoring it on all of ``tr`` would be in-sample: the
@@ -418,7 +542,8 @@ def crc_dev(cal, tr: FitRows, names, p_eval, ev: FitRows, alphas, grid, seed: in
     is therefore sub-split, a calibrator refitted on one part and beta calibrated on the
     other -- the same shape the frozen artifact uses.
 
-    ``realised_on_dev_eval`` is the honest number here.  ``risk_on_calibration`` and
+    ``realised_on_dev_eval`` is the honest number here; it scores the same sub-split fit the
+    budget was calibrated for.  ``risk_on_calibration`` and
     ``bound`` describe the calibration documents.  ``achieved`` False means no grid
     budget cleared the bound, and the floor returned then carries a guarantee only if
     ``floor_risk_max <= alpha``; both travel with the result.
@@ -437,7 +562,8 @@ def crc_dev(cal, tr: FitRows, names, p_eval, ev: FitRows, alphas, grid, seed: in
 
     L_cal, _ = budget_loss_matrix(p_cal, sub_cal.pos.agree, sub_cal.pos.state_id,
                                   sub_cal.pos.doc_id, grid)
-    L_ev, _ = budget_loss_matrix(p_eval, ev.pos.agree, ev.pos.state_id,
+    p_ev = inner.predict_arrays(ev.pos.ell, ev.features(names))
+    L_ev, _ = budget_loss_matrix(p_ev, ev.pos.agree, ev.pos.state_id,
                                  ev.pos.doc_id, grid)
     out = []
     for alpha in alphas:
@@ -462,9 +588,11 @@ def main() -> int:
     ap.add_argument("--manifest", required=True, help="the committed task split (0 = fit half)")
     ap.add_argument("--arms", nargs="+", default=list(ARMS))
     ap.add_argument("--position-features", nargs="*", default=list(POSITION_FEATURES),
-                    help="per-position, from the step's own forward pass")
+                    help="per-position, from the step's own forward pass; also delta_ell, "
+                         "top1_changed and no_prev, the change since the previous step")
     ap.add_argument("--field-features", nargs="*", default=list(DECODE_FEATURES),
-                    help="per-state; pass none for a purely per-position fit")
+                    help="per-state, over every masked position or (block_*, log_n_eligible) over "
+                         "the active block; pass none for a purely per-position fit")
     ap.add_argument("--structural-features", nargs="*", default=list(STRUCTURAL_FEATURES),
                     help="per-position, read off the canvas rather than the logits; these "
                          "are what the ranking is actually made of (see the docstring)")
@@ -488,12 +616,17 @@ def main() -> int:
                          "beta); distinct from the dev check's 1 and crc_dev's 3")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
+    refuse_overwrite(a.out)
 
-    split = {int(k): int(v) for k, v in json.loads(Path(a.manifest).read_text()).items()}
+    split = load_split(a.manifest, trace_meta(a.traces).get("dataset"))
+    # A block-decoded trace still holds every masked position of the span, so fitting on all
+    # of them would repeat the G1 mistake (deviation 30) on the very traces meant to end it.
+    trace_block = require_active_block(a.traces, a.active_block_only, a.block_length)
     fit_docs = sorted(d for d, h in split.items() if h == 0)
     rows = load_fit_rows(a.traces, a.arms, fit_docs, a.position_features,
                          a.structural_features, a.block_length,
-                         active_block_only=a.active_block_only)
+                         active_block_only=a.active_block_only,
+                         block_features=[f for f in a.field_features if f in BLOCK_FEATURES])
     # Structural features are per-position too, so the calibrator sees one list.
     per_position = tuple(a.position_features) + tuple(a.structural_features)
     n_docs = int(np.unique(rows.pos.doc_id).size)
@@ -604,6 +737,10 @@ def main() -> int:
         "structural_features": list(a.structural_features),
         "block_length": int(a.block_length),
         "active_block_only": bool(a.active_block_only),
+        "state_features_over": {f: "active block" if f in BLOCK_FEATURES else "every masked position"
+                                for f in a.field_features},
+        # block_progress counts blocks of this many slots; run_t12.py refuses another length.
+        "gen_length": GEN_LENGTH,
         "field_features": list(a.field_features),
         "arms": list(a.arms), "weights": "pool (calibrators.pool_weights)",
         "n_fit_docs": n_docs, "n_fit_positions": int(len(rows)),
@@ -624,6 +761,9 @@ def main() -> int:
                          "saw it, as a report-half document will be",
                 "conformal_seed": int(a.conformal_seed), "split_cost": split_cost},
         "traces": {"path": a.traces, "sha256": sha256_file(a.traces),
+                   "block_length": trace_block,
+                   # What c3b_budget_transfer.py must find again in the test traces.
+                   "design": trace_design(meta),
                    **{k: meta.get(k) for k in ("model", "variant", "precision", "dataset",
                                                "git_commit", "revision") if k in meta}},
         "split": {"path": a.manifest, "sha256": sha256_file(a.manifest), "fit_half": 0},

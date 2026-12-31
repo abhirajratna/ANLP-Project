@@ -77,10 +77,14 @@ def _stable_order(key: np.ndarray) -> np.ndarray:
 @dataclass
 class TopKConfidence:
     k: int
+    adj: float = 0.0        # C3b's neighbour cost on the model's own confidence (deviation 32)
     name: str = "topk_conf"
 
     def select(self, stats, ctx):
         order = _stable_order(stats["ell"])
+        if self.adj:
+            conf = 1.0 / (1.0 + np.exp(-np.asarray(stats["ell"], dtype=np.float64)))
+            order = budget_greedy(conf, ctx.positions, 0.0, self.adj)[0]
         return order, min(self.k, order.size)
 
 
@@ -316,6 +320,7 @@ class C3a:
     log: list | None = field(default=None, repr=False)
     name: str = "c3a"
     needs_state: bool = True
+    last_pi: object = field(default=None, init=False, repr=False)  # of the last step, for the record
 
     def state_features(self, ctx) -> tuple[dict, list]:
         """(the features the calibrator is given, the names outside its fit range)."""
@@ -340,6 +345,7 @@ class C3a:
 
     def select(self, stats, ctx):
         c, outside = self.calibrated(stats, ctx)
+        self.last_pi = c
         n = max(1, int(np.sum(c >= 1.0 - self.alpha)))
         if self.log is not None:
             self.log.append({"step": int(ctx.step), **ctx.state, "n_eligible": int(c.size),
@@ -366,6 +372,35 @@ def budget_prefix(p: np.ndarray, beta: float) -> tuple[np.ndarray, int, float]:
     return order, n, float(spent[n - 1])
 
 
+def budget_greedy(p: np.ndarray, positions: np.ndarray, beta: float,
+                  adj: float) -> tuple[np.ndarray, int, float]:
+    """``budget_prefix`` when a position next to one already chosen in this step costs more.
+
+    A position's cost is ``(1 - pi_hat) * (1 + adj)`` if a direct neighbour (distance 1) was
+    chosen before it in the same step, else ``1 - pi_hat``.  The cheapest position goes next, so
+    a neighbour is put off, not only charged more.  Tokens committed in earlier steps do not
+    count: the model has seen those.  The reason is C2's KL shift, on LLaDA-8B-Base decoding raw
+    text without blocks: it is largest for a commit next to an earlier one of the same step.
+
+    beta only decides where the sequence stops, never its order, so the sets committed at
+    growing beta are nested, which the conformal calibration of beta needs.
+    """
+    c = 1.0 - np.asarray(p, dtype=np.float64)
+    pos = np.asarray(positions, dtype=np.int64)
+    near, left = np.zeros(c.size, dtype=bool), np.ones(c.size, dtype=bool)
+    order, spent, total = [], [], 0.0
+    for _ in range(c.size):
+        cost = np.where(left, c * (1.0 + adj * near), np.inf)
+        i = int(np.argmin(cost))                 # ties keep position order
+        total += float(cost[i])
+        order.append(i)
+        spent.append(total)
+        left[i] = False
+        near |= np.abs(pos - pos[i]) == 1
+    n = max(1, int(np.searchsorted(np.asarray(spent), beta, side="right")))
+    return np.asarray(order, dtype=np.int64), n, spent[n - 1]
+
+
 @dataclass
 class C3b:
     """Rank by pi_hat per position, and commit while the step's expected errors fit ``beta``.
@@ -387,24 +422,33 @@ class C3b:
         sum_{j <= n} (1 - pi_hat_(j))  <=  beta,
 
     the expected number of wrong tokens in this step.  Those same ten positions cost
-    0.30 together, so beta = 0.25 stops at eight.  The budget is additive over a
-    decode -- expected wrong commits <= beta x steps -- which a per-token threshold
-    gives no handle on, and it tightens exactly where C3a is loosest: wide steps
+    0.30 together, so beta = 0.25 stops at eight.  It tightens exactly where C3a is loosest: wide steps
     early in a block, where many mediocre positions each clear 1 - alpha.
 
     At least one position is always committed; otherwise a step whose cheapest
-    position already costs more than beta would stall the decode forever.
+    position already costs more than beta would stall the decode forever.  A forced step
+    spends more than its budget, so beta x steps does NOT bound the expected wrong commits
+    of a decode: the bound is beta x steps plus what the forced commits cost above beta.
+    ``fit_c3b_calibrator.budget_realisation`` reports the share of forced steps.
+
+    *Neighbours.*  With ``adj`` > 0 the step is filled by ``budget_greedy``, which charges a
+    position more once its neighbour is in the same step.  A development variant (deviation 32):
+    no conformal budget has been calibrated for it.
     """
 
     beta: float
     calibrator: object = field(default=None, repr=False)
-    clamp: bool = True
+    clamp: bool = False     # unclamped is what the conformal budget was calibrated with
     log: list | None = field(default=None, repr=False)
+    adj: float = 0.0        # extra cost next to a commit of the same step; 0 is the plain rule
     name: str = "c3b"
+    last_pi: object = field(default=None, init=False, repr=False)  # of the last step, for the record
 
     def __post_init__(self) -> None:
         if not self.beta > 0:
             raise ValueError(f"beta must be positive, got {self.beta}")
+        if not self.adj >= 0:
+            raise ValueError(f"adj must be >= 0, got {self.adj}")
 
     def _used(self) -> list:
         return list(getattr(self.calibrator, "used", ()) or ())
@@ -419,6 +463,11 @@ class C3b:
     def needs_block_state(self) -> bool:
         from ..calibrators import BLOCK_FEATURES
         return any(n in BLOCK_FEATURES for n in self._used())
+
+    @property
+    def needs_change(self) -> bool:
+        from ..calibrators import CHANGE_FEATURES
+        return any(n in CHANGE_FEATURES for n in self._used())
 
     @property
     def needs_structural(self) -> bool:
@@ -470,7 +519,11 @@ class C3b:
 
     def select(self, stats, ctx):
         p, outside = self.calibrated(stats, ctx)
-        order, n, spent = budget_prefix(p, self.beta)
+        self.last_pi = p
+        if self.adj:
+            order, n, spent = budget_greedy(p, ctx.positions, self.beta, self.adj)
+        else:
+            order, n, spent = budget_prefix(p, self.beta)
         if self.log is not None:
             self.log.append({"step": int(ctx.step), "block": int(getattr(ctx, "block", 0)),
                              "n_eligible": int(p.size), "n_commit": n,

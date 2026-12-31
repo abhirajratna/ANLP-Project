@@ -30,6 +30,7 @@
 \IfFileExists{tables/c1/macros_c1.tex}{\input{tables/c1/macros_c1.tex}}{}
 \IfFileExists{tables/c1/macros_c1_factorial.tex}{\input{tables/c1/macros_c1_factorial.tex}}{} % \COneFac... scripts/c1_factorial_outputs.py
 \IfFileExists{tables/c1/macros_c1_mask_rate.tex}{\input{tables/c1/macros_c1_mask_rate.tex}}{} % \COneRate... scripts/c1_mask_rate_outputs.py
+\IfFileExists{tables/c1/macros_c1_block.tex}{\input{tables/c1/macros_c1_block.tex}}{} % \COneBlock... scripts/c1_block_outputs.py
 \providecommand{\Cres}[1]{\ifcsname #1\endcsname\csname #1\endcsname\else\textbf{?}\fi}
 \providecommand{\CresCI}[1]{\ensuremath{\Cres{#1}\;[\Cres{#1Lo},\,\Cres{#1Hi}]}}
 
@@ -42,6 +43,7 @@
 % then prints a bold ? for each number (\Cres).  booktabs: the generated t12 tables.
 \usepackage{booktabs}
 \IfFileExists{../artifacts/c3/macros_c3.tex}{\input{../artifacts/c3/macros_c3.tex}}{}
+\IfFileExists{../artifacts/c3/macros_c3_text.tex}{\input{../artifacts/c3/macros_c3_text.tex}}{} % ranges: scripts/c3_text_macros.py
 \title{C$^3$: Committed Confidence Calibration\\
   Selection Bias in Confidence-Based Token Commitment in Diffusion Language Models}
 
@@ -58,21 +60,21 @@
 % v1.1 regen: E1 claimed in all 7 k=4 decoder-state cells (COneConfirmedEOne counts both kinds of
 % state); native/ECE is now a macro (COneNativeRatioMin/Max).
 Masked diffusion language models at each step commit the tokens they are most confident in, but calibration is audited over random masks. On teacher-forced traces from LLaDA-8B, Dream-7B and a 110M model of our own, we
-audit calibration conditional on this selection (C1). In the states a confidence decoder
-visits, the gap between a committed token's confidence and its accuracy grows with the number
+audit calibration conditional on this selection (C1). In the states visited by a confidence decoder that ranks
+the whole answer, the gap between a committed token's confidence and its accuracy grows with the number
 of candidates it beat in all seven model and task arms (Holm-corrected, held-out documents),
 and on the tokens it commits while 32--63 positions are still masked, confidence exceeds
 accuracy by \Cres{COneNativeRatioMin} to \Cres{COneNativeRatioMax} times the random-mask calibration error (descriptive).
-We estimate that in the base models this growth is mostly ordinary miscalibration, with a winner's curse of a few thousandths at most, though more could go undetected; in the instruct models, with chat prompts on both tasks, it is mostly in the first steps, while over 90\% of the answer is masked, and a winner's curse is part of it; neither holds for LLaDA-8B-Instruct on web text (exploratory).
+We estimate that in the base models this growth is mostly ordinary miscalibration, with a winner's curse of a few thousandths at most, though more could go undetected; in the instruct models, with chat prompts on both tasks, it is mostly in the first steps, while over 90\% of the answer is masked, and a winner's curse is part of it; neither holds for LLaDA-8B-Instruct on web text (exploratory). When a decoder ranks only a block of 32, the gap's growth depends on how full the block is and whether it is the first (one model, exploratory).
 C2 computes the dependency and estimation errors of committing several tokens at once
 by using a JSON probe with a known joint distribution, showing that dependency dominates
 only for strongly coupled tokens committed several at a time, and on real text a proxy for it, the divergence between parallel and sequential distributions, peaks at high mask rates.
 C3 commits every position whose confidence after recalibration is at least $1-\alpha$, with no extra forward pass.
-Finally, in an exploratory matched-speed comparison on GSM8K it beats decoders that commit a fixed number of tokens per step by 5 to 8 points, but not a raw confidence threshold: recalibration gives the cutoff a meaning, not extra accuracy.
+Finally, in an exploratory matched-speed comparison on GSM8K it beats decoders that commit a fixed number of tokens per step by \Cres{CThreeTTwelveGsmFixedGainMinPts} to \Cres{CThreeTTwelveGsmFixedGainMaxPts} points, but not a raw confidence threshold: recalibration gives the cutoff a meaning, not extra accuracy.
 % abhiraj, 31 Oct (review): the C1 parenthetical is about k=4 decoder states: E2 add. 0.007..0.039,
 %   all above 0 (tables/c1/c1_sensitivity.tex); MBPP third term at m=32 0.087, 0.088 > E2 0.036,
 %   0.076 (tables/c1/c1_shared.tex).
-% Hand-typed from artifacts/c3/macros_c3.tex: CThreeTTwelveGsmMatchedDiff{Margin,TopK,PcSampler}SpeedTwo
+% From scripts/c3_text_macros.py, over CThreeTTwelveGsmMatchedDiff{Margin,TopK,PcSampler}SpeedTwo
 %   (0.053, 0.059, 0.082: 5 to 8 percentage points, intervals above 0) and ...ThresholdSpeedTwo
 %   (interval holds 0).  Fixed-count decoders: top-k, margin, PC-Sampler.
 \end{abstract}

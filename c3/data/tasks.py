@@ -33,6 +33,8 @@ fixed; HumanEval is here only for T12's pass@1.
 from __future__ import annotations
 
 import json
+import os
+import socket
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -54,7 +56,54 @@ TASKS = {
                      "4bb6404fdc6cacfda99d4ac4205087b89d32030c", 500),
     "humaneval": TaskSpec("openai/openai_humaneval", None, "test",
                           "7dce6050a7d6d172f3cc5c32aa97f52fa1a2e544", 164),
+    # Fitting data for T12 on the full test sets: calibrators, CRC budgets, OSDT schedules
+    # and speed knobs.  Same prompts and scoring as the test task; doc_ids index this split,
+    # so they collide with the test task's and only the task name tells them apart.
+    "gsm8k-train": TaskSpec("openai/gsm8k", "main", "train",
+                            "740312add88f781978c0658806c59bc2815b9866", 7473),
+    "mbpp-train": TaskSpec("google-research-datasets/mbpp", "full", "train+validation",
+                           "4bb6404fdc6cacfda99d4ac4205087b89d32030c", 464),
 }
+
+
+def base_task(task: str) -> str:
+    """The task whose prompt and scoring ``task`` uses: ``gsm8k-train`` -> ``gsm8k``."""
+    return task.removesuffix("-train")
+
+
+def fitted_on(task: str) -> str:
+    """The base task whose fitting data serves ``task``.  HumanEval has no training split,
+    so it takes MBPP's calibrators, schedules and knobs."""
+    return "mbpp" if task == "humaneval" else base_task(task)
+
+
+def load_split(manifest: str | Path, task: str | None) -> dict[int, int]:
+    """``{doc_id: half}`` of a split manifest, refused unless it is ``task``'s own.
+
+    The doc_ids of a task and its train split collide, so a manifest read against the other
+    one's data marks report-half problems as fit without any id looking wrong.  The
+    ``.meta.json`` beside the manifest names its task; without one it is refused too.
+    """
+    meta = Path(manifest).with_suffix(".meta.json")
+    named = json.loads(meta.read_text()).get("task") if meta.exists() else None
+    if task is None or named != task:
+        raise SystemExit(f"{manifest} is the split of {named or 'an unnamed task'} ({meta.name}), "
+                         f"the data is {task or 'unnamed'}: their doc_ids collide, so report-half "
+                         f"problems could be read as fit")
+    return {int(k): int(v) for k, v in json.loads(Path(manifest).read_text()).items()}
+
+
+def problem_key(task: str, rec: dict) -> str:
+    """The problem statement, lower-cased, punctuation and the word "python" dropped: MBPP
+    repeats problems across its splits as "Write a function ..." / "Write a python function
+    ..."."""
+    text = rec["question"] if base_task(task) == "gsm8k" else rec["text"]
+    return " ".join(w for w in re.sub(r"\W+", " ", text.lower()).split() if w != "python")
+
+
+def task_file(task: str) -> str:
+    """The JSONL name ``prepare_tasks.py`` writes and ``slurm/t12.sbatch`` reads."""
+    return f"{task}.jsonl" if task.endswith("-train") else f"{task}_test.jsonl"
 
 PROMPT_FORMATS = ("chat", "fewshot")
 
@@ -96,6 +145,7 @@ def strip_calculator(answer: str) -> str:
 
 def question_answer(task: str, rec: dict, strip_calc: bool = True) -> tuple[str, str]:
     """The (prompt text, reference answer) pair of one raw record."""
+    task = base_task(task)
     if task == "gsm8k":
         ans = rec["answer"]
         return rec["question"], strip_calculator(ans) if strip_calc else ans
@@ -134,9 +184,12 @@ def save_task(task: str, out: str | Path) -> dict:
     recs = load_task(task)
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    with out.open("w", encoding="utf-8") as fh:
+    # Two jobs may write it at once, from two nodes of a shared disk.
+    tmp = out.with_name(f"{out.name}.{socket.gethostname()}.{os.getpid()}.tmp")
+    with tmp.open("w", encoding="utf-8", newline="\n") as fh:   # one hash on every platform
         for r in recs:
             fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+    tmp.replace(out)
     spec = TASKS[task]
     return {"task": task, "path": spec.path, "config": spec.config, "split": spec.split,
             "revision": spec.revision, "n": len(recs), "file": out.name,
@@ -178,7 +231,7 @@ def format_documents(task: str, records: list[dict], tokenizer, max_answer_token
     if prompt_format not in PROMPT_FORMATS:
         raise ValueError(f"unknown prompt format {prompt_format!r}; known: {PROMPT_FORMATS}")
     if prompt_format == "fewshot":
-        if task != "gsm8k" or not strip_calc:
+        if base_task(task) != "gsm8k" or not strip_calc:
             raise ValueError("the few-shot prompt exists for gsm8k with calculator tags stripped")
     elif not getattr(tokenizer, "chat_template", None):
         raise ValueError(f"{task}: the tokenizer has no chat template; plan v2 runs tasks "
@@ -200,5 +253,5 @@ def format_documents(task: str, records: list[dict], tokenizer, max_answer_token
             doc_id=int(rec["doc_id"]), ids=prompt + answer,
             span=(len(prompt), len(prompt) + len(answer)), dataset=task,
             meta={"task_id": rec.get("task_id", rec["doc_id"]), "truncated": truncated, "prompt_format": prompt_format,
-                  "strip_calculator": bool(strip_calc and task == "gsm8k")}))
+                  "strip_calculator": bool(strip_calc and base_task(task) == "gsm8k")}))
     return docs

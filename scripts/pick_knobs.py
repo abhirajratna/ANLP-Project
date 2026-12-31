@@ -42,8 +42,11 @@ from pathlib import Path
 
 TARGETS = (2.0, 4.0, 8.0)
 TOLERANCE = 0.10
+SHARED = ("task", "model", "model_revision", "precision", "prompt", "gen_length", "block_length",
+          "task_jsonl_sha256", "manifest_sha256", "configs_sha256", "calibrator_sha256",
+          "calibrator_sha256_by_kind", "c3a_clamp", "osdt_schedule_sha256", "doc_ids_file_sha256")
 KNOB_FIELDS = ("policy", "k", "tau", "alpha", "gamma", "eps_kl", "history", "fallback", "lam",
-               "kappa", "eps", "beta")
+               "kappa", "eps", "beta", "adj")
 # Required in every calibration run: the prereg's seven decoders.  ADAPTIVE is the wider
 # set whose knob can be interpolated; an optional one is picked only when the run actually
 # calibrated it, so adding osdt here does not oblige a frozen prereg grid to carry it.
@@ -134,7 +137,7 @@ def _build(policy: str, x: tuple, template: dict) -> dict:
     if policy == "entropy_bounded":
         return {"gamma": _sig2(math.exp(x[0]))}
     if policy == "c3b":
-        return {"beta": _sig2(math.exp(x[0]))}
+        return {"beta": _sig2(math.exp(x[0])), **{k: template[k] for k in ("adj",) if k in template}}
     if policy == "osdt":
         return {"kappa": round(expit(x[0]), 3), "eps": _sig2(math.exp(x[1]))}
     return {"tau": round(expit(x[0]), 3), "eps_kl": _sig2(math.exp(x[1])),
@@ -145,7 +148,8 @@ def _knobs_of(policy: str, cfg: dict) -> dict:
     keys = {"threshold": ("tau",), "c3a": ("alpha",), "entropy_bounded": ("gamma",),
             "osdt": ("kappa", "eps"), "c3b": ("beta",),
             "klass": ("tau", "eps_kl", "history", "fallback")}[policy]
-    return {k: cfg[k] for k in keys}
+    return {**{k: cfg[k] for k in keys},
+            **({"adj": cfg["adj"]} if policy == "c3b" and "adj" in cfg else {})}
 
 
 def pick_for_target(policy: str, points: list[tuple], target: float,
@@ -202,12 +206,32 @@ def load_run(run_dir) -> tuple[dict, dict[str, list[dict]]]:
         half = json.loads(Path(m).read_text()).get("half")
         if half != "fit":
             sys.exit(f"{run}: meta half={half!r}; the knob calibration uses the fit half only")
+    named = {Path(m).name[:-len(".meta.json")] for m in metas}
+    lost = sorted(p.name for p in Path(run).glob("t12.shard*.jsonl") if p.stem not in named)
+    if lost:
+        sys.exit(f"{run}: {lost} have no meta.json, so their run is unknown")
     if (meta.get("prompt") or {}).get("format") != "chat":
         sys.exit(f"{run}: prompt {meta.get('prompt')}; the calibration must use the chat "
                  "prompt of the sweep")
     if not meta.get("manifest"):
         sys.exit(f"{run}: the meta names no split manifest, so the fit half cannot be verified")
-    split = json.loads(Path(meta["manifest"]).read_text())
+    # Shards of one calibration run share everything but their shard number.  Two that differ
+    # in a calibrator or an OSDT schedule would otherwise pool into one speed per setting.
+    for m in metas[1:]:
+        other = json.loads(Path(m).read_text())
+        diff = [f for f in SHARED if other.get(f) != meta.get(f)]
+        if diff:
+            sys.exit(f"{run}: {Path(m).name} differs from {Path(metas[0]).name} in {diff}; "
+                     "not shards of one run")
+    # c3.data.tasks.load_split, repeated because this script imports nothing: a task and its
+    # train split share doc_ids, so the manifest must be this task's own.
+    man = Path(meta["manifest"])
+    man_meta = man.with_suffix(".meta.json")
+    named = json.loads(man_meta.read_text()).get("task") if man_meta.exists() else None
+    if named != meta["task"]:
+        sys.exit(f"{run}: the manifest is the split of {named or 'an unnamed task'}, the run is "
+                 f"{meta['task']}; the fit half cannot be verified")
+    split = json.loads(man.read_text())
     by: dict[str, list[dict]] = defaultdict(list)
     for p in sorted(glob.glob(run + "/t12.shard*.jsonl")):
         for line in Path(p).read_text(encoding="utf-8").splitlines():
@@ -267,6 +291,8 @@ def build_grid(task: str, meas: dict, n_problems: int, meta: dict) -> dict:
     for pol in policies:
         if len(by_policy[pol]) < 2:
             sys.exit(f"{task}: {len(by_policy[pol])} calibrated {pol} settings; need at least 2")
+        if pol == "c3b" and len({cfg.get("adj", 0.0) for _, cfg in by_policy[pol]}) > 1:
+            sys.exit(f"{task}: c3b settings with different adj; one variant per calibration run")
         for slot, target in enumerate(TARGETS, 1):
             try:
                 knobs, info = pick_for_target(pol, by_policy[pol], target)
@@ -286,7 +312,7 @@ def build_grid(task: str, meas: dict, n_problems: int, meta: dict) -> dict:
                  "configurations. Look at the calibration table and decide by PR.")
     return {
         "what": (f"T12 report-half sweep grid for {task} (plan v2 T12; plan to the final, Parth "
-                 "5): LLaDA-8B-Instruct fp16, zero-shot chat prompt, gen_length 256, "
+                 f"5): {meta.get('model') or 'model not recorded'} {meta.get('precision')}, zero-shot chat prompt, gen_length 256, "
                  f"block_length 32, greedy. {len(configs) // 3} decoders x 3 speeds, target "
                  "tokens/step 2 / 4 / 8 "
                  "(speed 1 / 2 / 3). Knobs interpolated from FIT-half calibration runs of this "
@@ -297,7 +323,10 @@ def build_grid(task: str, meas: dict, n_problems: int, meta: dict) -> dict:
         "matching": MATCHING,
         "calibration": {"n_problems": n_problems, "run_id": meta.get("run_id"),
                         "configs_sha256": meta.get("configs_sha256"),
-                        "precision": meta.get("precision"),
+                        "precision": meta.get("precision"), "model": meta.get("model"),
+                        # run_t12 refuses the sweep if it is given other files than these.
+                        "calibrator_sha256_by_kind": meta.get("calibrator_sha256_by_kind"),
+                        "osdt_schedule_sha256": meta.get("osdt_schedule_sha256"),
                         "settings": {k: {f: m[f] for f in ("n", "tokens_per_step",
                                                            "mean_of_ratios", "ms_per_forward")}
                                      for k, m in meas.items()}},
@@ -350,7 +379,10 @@ def main(argv=None) -> int:
         out = Path(a.out_dir)
         out.mkdir(parents=True, exist_ok=True)
         for task, grid in grids.items():
-            path = out / f"t12_grid_{task}.json"
+            # LLaDA keeps the pre-registered names; another model must not overwrite them.
+            model = grid["calibration"]["model"]
+            tag = "" if model in (None, "llada-8b-instruct") else f"{model}_"
+            path = out / f"t12_grid_{tag}{task}.json"
             path.write_text(json.dumps(grid, indent=1) + "\n", encoding="utf-8", newline="\n")
             print(f"[pick_knobs] wrote {path}")
     else:

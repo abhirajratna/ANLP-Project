@@ -4,7 +4,12 @@
     python scripts/c3_decode_shift.py \\
         --trace mbpp=runs/traces/c1-llada-instruct-mbpp-v2/c1-llada-instruct-mbpp-v2.dataset.json \\
         --trace gsm8k=runs/traces/c1-llada-instruct-gsm8k/c1-llada-instruct-gsm8k.dataset.json \\
-        --out artifacts/c3/g1_decode_shift.json
+        --manifest mbpp=artifacts/split_manifest_mbpp.json \\
+        --manifest gsm8k=artifacts/split_manifest_gsm8k.json \\
+        --out artifacts/c3/g1_decode_shift_fit.json
+
+Only fit-half documents (``split == 0``) are read.  The first version of this artifact,
+g1_decode_shift.json, sampled both halves; deviation 30 records it.
 
 ``c3.decode.loop.decode`` takes ``b = the first block with any masked position``, scores
 ONLY that block's still-masked positions, and drains block b before block b+1 begins.
@@ -14,9 +19,8 @@ decoder that produced them committed wherever its confidence was highest, anywhe
 the span.
 
 So the rows the calibrator learns from are not the rows it will be asked to rank, and
-the two differ in a way no range check can see: every decode-time value of
-``log_dist_unmasked`` still lands inside the fitted ``feature_ranges``, so the clamp in
-``C3b.features`` never fires.  It is a density shift inside the support.
+the two differ in how their distances are distributed, which a check of the fitted range
+alone does not show.
 
 Two numbers are reported per task.
 
@@ -43,6 +47,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import numpy as np
 
 from c3.calibrators import distance_to_visible
+from c3.data.tasks import load_split
 from c3.provenance import collect as provenance, sha256_file
 from fit_c3b_calibrator import arm_filter
 
@@ -110,6 +115,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--trace", action="append", required=True, metavar="NAME=PATH")
+    ap.add_argument("--manifest", action="append", required=True, metavar="NAME=PATH",
+                    help="the task's split manifest, one per --trace; only its fit half is read")
     ap.add_argument("--arm", default="decoder:topk_conf:k2")
     ap.add_argument("--block-length", type=int, default=32)
     ap.add_argument("--commits-per-step", type=int, default=2,
@@ -119,16 +126,21 @@ def main() -> int:
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
-    from c3.assemble import read_trace_table
+    from c3.assemble import read_trace_table, trace_meta
 
     tasks, inputs = {}, []
+    manifests = dict(m.split("=", 1) for m in a.manifest)
     for spec in a.trace:
         if "=" not in spec:
             raise SystemExit(f"--trace wants NAME=PATH, got {spec!r}")
         name, path = spec.split("=", 1)
+        if name not in manifests:
+            raise SystemExit(f"no --manifest for {name}")
+        split = load_split(manifests[name], trace_meta(path).get("dataset"))
+        fit_docs = sorted(d for d, h in split.items() if h == 0)
         df = read_trace_table(path, columns=["doc_id", "state_id", "position", "ell",
                                              "span_start", "span_len", "doc_len"],
-                              filters=arm_filter(a.arm)).to_pandas()
+                              filters=arm_filter(a.arm) + [("doc_id", "in", fit_docs)]).to_pandas()
         missing = [c for c in ("span_start", "span_len", "doc_len") if c not in df.columns]
         if missing:
             raise SystemExit(f"{path} has no {missing}; read_trace_table skips names a "
@@ -152,10 +164,12 @@ def main() -> int:
                                "share_single_block": float(np.mean(blocks == 1))},
             "log_dist_unmasked": {"fit": describe(fit), "decode_replay": describe(dec)},
         }
-        inputs.append({"task": name, "path": path, "sha256": sha256_file(path)})
+        inputs.append({"task": name, "path": path, "sha256": sha256_file(path),
+                       "manifest": manifests[name], "manifest_sha256": sha256_file(manifests[name])})
 
     rec = {
         "what": "fit-time versus decode-time distribution of C3b's structural features",
+        "holdout": "fit half only (split == 0)",
         "arm": a.arm, "block_length": a.block_length,
         "commits_per_step": a.commits_per_step,
         "caveat": "The replay fixes the mask pattern only. It reuses each position's "

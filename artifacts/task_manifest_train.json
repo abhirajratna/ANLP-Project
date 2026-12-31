@@ -1,0 +1,42 @@
+{
+  "tasks": [
+    {
+      "task": "gsm8k-train",
+      "path": "openai/gsm8k",
+      "config": "main",
+      "split": "train",
+      "revision": "740312add88f781978c0658806c59bc2815b9866",
+      "n": 7473,
+      "file": "gsm8k-train.jsonl",
+      "sha256": "19b433be12f05614f701b55e0cd8f6936c2f983c92b2b6e955a832f603af1570"
+    },
+    {
+      "task": "mbpp-train",
+      "path": "google-research-datasets/mbpp",
+      "config": "full",
+      "split": "train+validation",
+      "revision": "4bb6404fdc6cacfda99d4ac4205087b89d32030c",
+      "n": 464,
+      "file": "mbpp-train.jsonl",
+      "sha256": "9a4411f50ac191c6782f96f990a6db97a389eb5a961f231b081dfdd5c3a99b14"
+    }
+  ],
+  "provenance": {
+    "git_commit": "7e888ed967a185660db6989d037d217a2b5d4712",
+    "git_dirty": true,
+    "python": "3.12.12",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "host": "HP-Victus-16",
+    "slurm_job_id": null,
+    "packages": {
+      "numpy": "2.6.0",
+      "scipy": "1.18.1",
+      "pandas": "3.1.2",
+      "pyarrow": "27.0.0",
+      "torch": "2.5.1+cpu",
+      "transformers": "4.46.3",
+      "accelerate": "1.15.0",
+      "matplotlib": "3.11.2"
+    }
+  }
+}

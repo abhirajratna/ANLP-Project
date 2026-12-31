@@ -1,0 +1,38 @@
+{
+  "task": "mbpp-train",
+  "seed": 20260917,
+  "n": 464,
+  "n_fit": 459,
+  "n_report": 0,
+  "revision": "4bb6404fdc6cacfda99d4ac4205087b89d32030c",
+  "records": "runs/corpus/tasks_v2/mbpp-train.jsonl",
+  "records_sha256": "9a4411f50ac191c6782f96f990a6db97a389eb5a961f231b081dfdd5c3a99b14",
+  "excluded_repeated_in_test": {
+    "1": 206,
+    "57": 351,
+    "72": 428,
+    "103": 237,
+    "271": 205
+  },
+  "test_records_sha256": "5ae0bb957231ad7887ed69b6cb6094220dc25214c63a84f0ec21ed18122037dc",
+  "split_function": "all fit",
+  "halves": "0 = fit, 1 = report",
+  "provenance": {
+    "git_commit": "7e888ed967a185660db6989d037d217a2b5d4712",
+    "git_dirty": true,
+    "python": "3.12.12",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "host": "HP-Victus-16",
+    "slurm_job_id": null,
+    "packages": {
+      "numpy": "2.6.0",
+      "scipy": "1.18.1",
+      "pandas": "3.1.2",
+      "pyarrow": "27.0.0",
+      "torch": "2.5.1+cpu",
+      "transformers": "4.46.3",
+      "accelerate": "1.15.0",
+      "matplotlib": "3.11.2"
+    }
+  }
+}

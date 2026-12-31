@@ -30,8 +30,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np
 
+from c3.data.tasks import TASKS
 from c3.traces.collect import PRESETS, CollectConfig, Document, collect, collect_shard
 from c3.traces.masks import DECODER_K, MASKS_PER_RATE, UNIFORM_RATES
+from c3.provenance import sha256_file
 from c3.traces.models import KNOWN_MODELS, build_model, parse_max_memory, set_deterministic
 from c3.util import hard_exit
 
@@ -48,7 +50,7 @@ def build_config(a) -> CollectConfig:
               decoder_states=a.decoder_states, min_masked=a.min_masked,
               include_uniform=not a.no_uniform, include_decoder=not a.no_decoder,
               include_uniform_matched=not a.no_uniform_matched, topk=a.topk,
-              batch_size=a.batch_size, seed=a.seed)
+              batch_size=a.batch_size, seed=a.seed, block_length=a.block_length)
     if a.preset:
         kw.update(PRESETS[a.preset]["config"])
         kw.update(batch_size=a.batch_size, seed=a.seed)
@@ -72,7 +74,7 @@ def main() -> int:
     ap.add_argument("--docs", default=None, help="calibration_docs.jsonl (raw text)")
     ap.add_argument("--dataset", default=None,
                     help="dataset label for --docs rows (default fineweb; e.g. timesplit)")
-    ap.add_argument("--task", default=None, choices=["gsm8k", "mbpp"],
+    ap.add_argument("--task", default=None, choices=sorted(t for t in TASKS if t != "humaneval"),
                     help="teacher-forced task documents instead of raw text")
     ap.add_argument("--task-jsonl", default=None,
                     help="scripts/prepare_tasks.py output (default: the pinned hub revision)")
@@ -80,6 +82,8 @@ def main() -> int:
                     help="fewshot (gsm8k only): four fixed training examples as plain text, the "
                          "same input for a base and an instruct checkpoint")
     ap.add_argument("--limit", type=int, default=None, help="first N documents only")
+    ap.add_argument("--doc-ids", default=None,
+                    help="JSON with the task documents to collect: a list, or {\"doc_ids\": [...]}")
     ap.add_argument("--max-tokens", type=int, default=256)
     ap.add_argument("--max-doc-tokens", type=int, default=None,
                     help="exclude (and record) documents whose whole sequence, prompt included, "
@@ -92,6 +96,9 @@ def main() -> int:
                     help="record only this many states per trajectory, spread evenly "
                          "(default: every state, as plan v2 requires)")
     ap.add_argument("--min-masked", type=int, default=1)
+    ap.add_argument("--block-length", type=int, default=None,
+                    help="decode the span block by block, as T12 does (32); needs --no-uniform "
+                         "and --no-uniform-matched, and adds the block columns")
     ap.add_argument("--no-uniform", action="store_true")
     ap.add_argument("--no-decoder", action="store_true")
     ap.add_argument("--no-uniform-matched", action="store_true")
@@ -127,6 +134,8 @@ def main() -> int:
         ap.error("give exactly one of --docs (raw text) or --task")
     if a.task_format != "chat" and a.task != "gsm8k":
         ap.error("--task-format fewshot needs --task gsm8k")
+    if a.doc_ids and not a.task:
+        ap.error("--doc-ids selects task documents; it needs --task")
     sharded = a.num_shards > 1 or a.resume
     if sharded and a.repeat > 1:
         ap.error("--repeat is for the 20-document floor run; do not combine it with sharding")
@@ -143,6 +152,13 @@ def main() -> int:
         from c3.data.tasks import format_documents, load_task
         docs = format_documents(a.task, load_task(a.task, a.task_jsonl), model.tokenizer,
                                 max_answer_tokens=a.max_tokens, prompt_format=a.task_format)
+        if a.doc_ids:
+            want = json.loads(Path(a.doc_ids).read_text())
+            want = {int(i) for i in (want["doc_ids"] if isinstance(want, dict) else want)}
+            lost = sorted(want - {d.doc_id for d in docs})
+            if lost:
+                ap.error(f"--doc-ids: {len(lost)} ids are not in {a.task} (first: {lost[:5]})")
+            docs = [d for d in docs if d.doc_id in want]
         docs = docs[:a.limit] if a.limit else docs
     else:
         # Each model is evaluated under its own tokeniser, so token counts per
@@ -168,6 +184,8 @@ def main() -> int:
     extra = {"preset": a.preset, "deterministic": det, "limit": a.limit,
              "source": a.task_jsonl or a.docs or a.task,
              "task_format": a.task_format if a.task else None,
+             "doc_ids_file": a.doc_ids,
+             "doc_ids_sha256": sha256_file(a.doc_ids) if a.doc_ids else None,
              "max_doc_tokens": a.max_doc_tokens, "excluded_too_long": too_long}
     outputs = []
     if sharded:

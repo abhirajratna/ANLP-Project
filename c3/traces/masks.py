@@ -150,6 +150,18 @@ POLICIES = {"topk_conf": topk_confidence}
 (threshold, entropy-bounded, margin, KLASS, PC-Sampler) join in c3.decode."""
 
 
+def active_block(mask: np.ndarray, start: int, block_length: int) -> tuple[int, np.ndarray]:
+    """``(b, eligible)``: the first block that still has a masked position, and its masked
+    positions as a boolean over the sequence.  Blocks are ``block_length`` long, counted from
+    ``start``, as ``c3.decode.loop`` counts them from the first generated slot."""
+    pos = np.flatnonzero(mask)
+    block = (pos - start) // block_length
+    b = int(block.min())
+    eligible = np.zeros(mask.size, dtype=bool)
+    eligible[pos[block == b]] = True
+    return b, eligible
+
+
 @dataclass
 class TrajectoryStep:
     """One recorded state of a trajectory, with what the decoder did there."""
@@ -174,6 +186,10 @@ class TeacherForcedTrajectory:
     policy's choice.  Keeping the forward pass outside lets several trajectories
     (one per k and policy) share batches, and means the state that is recorded
     is scored by the same forward pass that chose its commits.
+
+    With ``block_length`` the policy chooses among the active block's masked positions
+    only, as a block decoder does.  Every masked position is still recorded; those outside
+    the active block rank after all of its own, and are never committed.
     """
 
     length: int
@@ -181,6 +197,7 @@ class TeacherForcedTrajectory:
     policy: str = "topk_conf"
     min_masked: int = 1
     maskable: object = None
+    block_length: int | None = None
     mask: np.ndarray = field(init=False)
     steps: list = field(init=False, default_factory=list)
 
@@ -190,6 +207,11 @@ class TeacherForcedTrajectory:
         self.mask = maskable_mask(self.length, self.maskable).copy()
         self._prev_ell = np.full(self.length, np.nan)
         self._region = int(self.mask.sum())
+        self._start = int(np.flatnonzero(self.mask)[0]) if self._region else 0
+        if self.block_length is not None and self.min_masked != 1:
+            # The policy applies the floor to the positions it is shown, so a block would
+            # stop short of empty and the next one would never start.
+            raise ValueError("block_length needs min_masked == 1")
 
     @property
     def done(self) -> bool:
@@ -200,7 +222,16 @@ class TeacherForcedTrajectory:
         ell = np.asarray(stats["ell"], dtype=np.float64)
         if ell.size != pos.size:
             raise ValueError(f"stats cover {ell.size} positions, the state has {pos.size} masked")
-        order, n_commit = POLICIES[self.policy](stats, self.k, self.min_masked)
+        if self.block_length is None:
+            order, n_commit = POLICIES[self.policy](stats, self.k, self.min_masked)
+        else:
+            _, eligible = active_block(self.mask, self._start, self.block_length)
+            inside = np.flatnonzero(eligible[pos])
+            outside = np.flatnonzero(~eligible[pos])
+            mine, n_commit = POLICIES[self.policy](
+                {f: np.asarray(v)[inside] for f, v in stats.items()}, self.k, self.min_masked)
+            order = np.concatenate([inside[mine],
+                                    outside[np.argsort(-ell[outside], kind="stable")]])
         rank = np.empty(pos.size, dtype=np.int64)
         rank[order] = np.arange(1, pos.size + 1)
         state = MaskedState(mask=self.mask.copy(), kind="decoder", step=len(self.steps),

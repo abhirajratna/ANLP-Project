@@ -451,3 +451,223 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       Report halves of the instruct arms: 156% [124, 212] LLaDA GSM8K, 94% [87, 101] LLaDA MBPP, 90% [83, 98] Dream
       GSM8K, 101% [95, 108] Dream MBPP; fit halves 126%, 94%, 88%, 99%. The statements on the instruct models are for
       the arms' chat prompts: with the few-shot prompt LLaDA-8B-Instruct's curse on GSM8K is not detected.
+
+28. **Section 6: final fits use the official train splits (31 Dec 2026, before any G3 run).**
+    Deviation 26 reports the full test sets. Fitting on `split == 0` would then fit on part of
+    the reported data, so the calibrators, conformal budgets, OSDT schedules and speed knobs
+    of the final sweep are fitted on GSM8K train (7,473 problems) and MBPP train + validation
+    (459 of 464). Five MBPP problems are left out because the test split repeats their text;
+    `artifacts/split_manifest_mbpp-train.meta.json` lists them. The rule ignores case,
+    punctuation and the word "python"; problems that are only similar remain. HumanEval has no
+    training split and takes MBPP's fits. The fit-half (`split == 0`) results of G1 remain
+    development results. The policies were still designed on `split == 0`, so the `split == 1`
+    slice is reported beside every full-test number, as before.
+    *GSM8K subset.* The calibrators and conformal budgets use a fixed random draw of 1,500
+    GSM8K train problems (seed 20261231, `artifacts/c3/g3_fit_docs_gsm8k-train.json`), over
+    twice the 660 of the G1 fits. MBPP uses all 459.
+    *Conformal budgets.* The guarantee needs calibration and test problems to be exchangeable.
+    Train against test is an assumption, and it may fail: the instruct models may have been
+    tuned on GSM8K train, which would make the budget too loose on test. The guarantee is
+    therefore stated as conditional on exchangeability. Before the knobs are frozen, the
+    realised risk of each train-fitted budget is measured on `split == 0` of the test set. If
+    the lower end of its 95% document-bootstrap interval is above alpha, the budget is
+    recalibrated on `split == 0` alone, the calibrator stays as fitted on train, and the
+    guarantee is claimed for `split == 1` only. Both budgets and both risks are reported.
+    The risk is the loss the budget was calibrated with, on teacher-forced block-decoded
+    traces. C3a and C3b are both fitted on the active-block rows of the block-decoded train
+    traces; the calibrators frozen before G3 are not used in the final sweep. HumanEval has no such split, so MBPP's budget carries no guarantee there.
+    `scripts/c3b_budget_transfer.py` applies this rule; it was written before any G3 trace existed.
+    A recalibrated budget uses the documents that triggered it, so its guarantee is not exact given
+    the trigger; the trigger needs high losses there, which make the budget smaller. If no budget
+    can be recalibrated, that alpha has no budget and no guarantee. The check needs every
+    `split == 0` document in every arm, except those the collection recorded as too long or
+    non-finite, and at most 1% of them per arm (added 31 Dec 2026, before any trace was read by
+    the check): above that it refuses, because the missing documents could decide the outcome.
+    The token limit must be the one of the train traces. HumanEval takes the budget this rule gives MBPP, without a guarantee.
+    A table row may cite an alpha only with the beta and the scope of guarantee in the output of
+    that script; a recalibrated beta cites it on the `split == 1` slice, not on the full test set.
+    `scripts/add_crc_budgets.py` adds these budgets to the sweep as rows of their own, beside the
+    speed-matched ones, and its `claim()` returns the alphas and the scope a row may cite.
+
+29. **C1 inside the decoder's block (new, exploratory; 31 Dec 2026).** Written, and revised after parth's and
+    ojas's reviews, before any block-decoded trace was analysed (the last revision, 3aa0304, came two minutes after the
+    collection jobs started). C1 draws its pools from every masked position
+    of a state. A block decoder (section 6, blocks of 32) ranks only the masked positions of the first unfinished
+    block, so the field its winner beats is smaller, and C1's traces do not visit its states.
+    - *Data.* LLaDA-8B-Instruct, fp16, GSM8K test with the chat prompt, teacher-forced, decoded in blocks of 32
+      with k = 2, 4 and 8 (`scripts/collect_traces.py --block-length 32`), both halves. The documents are not new:
+      C1 has read their report half in other states.
+    - *Quantity.* On states with at least 16 eligible positions: E1 = Delta(16) - Delta(1), Delta = conf - agree, with
+      pools from the eligible positions (`block`), with pools from all masked positions of the same states (`span`),
+      and their paired difference. 16 replaces C1's 32 because only a block's first state has 32 eligible positions.
+      `scripts/c1_block.py`; exact pool expectations, 95% intervals from 10,000 document resamples.
+    - *Rule for E1.* k = 4 on the report half decides. The pooled block E1 is above 0, below 0, or its interval holds
+      0; in the last case the paper says that no change with the field is detected inside a block. The pooled value
+      mixes full blocks with half-empty ones, whose most confident positions are gone. So the paper says that
+      overconfidence grows (or falls) with the field inside a block only if E1 in full blocks (32 eligible) has the
+      same sign with an interval that excludes 0. Otherwise it says that the effect depends on how full the block is,
+      and gives E1 by fill (16-19, 20-23, 24-27, 28-31, 32). If the interval of the later blocks holds 0 or has the
+      other sign, the sentence says "in the first block only". The result goes into Section 4 or the limitations in
+      each case, with the span E1 beside it.
+    - *Rule for the difference.* If the interval of block minus span excludes 0, the paper says that the smaller field
+      shows less (or more) growth on the same states; otherwise it makes no comparison.
+    - *Rule for the whole winner's curse in the block.* E1 minus own miscalibration, with pi_hat(l) fitted on the
+      eligible rows of the fit half's states with at least 16 of them; intervals from 1,000 resamples with the refit.
+      It is above 0, below 0 or holds 0 only if the two knot sets, `spline` (9 knots) and `spline_tail` (deviation 24),
+      give the same of these three. If they differ, the paper says that the curse is not determined and prints both.
+      If E1 is above 0 and both knot sets put the curse below 0, or both hold 0, the paper says that the growth is own
+      miscalibration as far as we can tell; it does not say so when the curse is not determined. `decide()` in the
+      script applies these rules.
+    - *Not deciding.* k = 2 and 8 and the contrast at 32 are reported in the appendix. The contrast at 32 is given
+      once: teacher-forced block starts are the same states for every k. No Holm family. Deviation 27 found most of
+      this arm's E1 above a mask rate of 0.9, so we expect it mainly in the first block.
+    - *Order.* The fit half is analysed first. After that the code may change only to fix an error, which is then listed
+      here. The report half is run once. No decoding rule uses it; section 6 may use the fit half only. A group with
+      fewer than 20 documents is recorded as missing. A trace that lacks a document is refused, unless the collection
+      recorded it as too long or non-finite.
+    - *Limits.* One model and one task. A teacher-forced span ends with the reference answer, while a decode has 256
+      slots, so the states lack the blocks after the answer.
+    - *Outcome (31 Dec 2026).* The fit half was analysed first (commit bb9dbb5, job 158446) and committed before the
+      report half was run. The code did not change between them. The report half was run once (same commit, job 158462).
+      Report half, k = 4, pools from the block: E1 is -0.027 [-0.034, -0.020] over all states, 0.042 [0.026, 0.058] in
+      full blocks, and below 0 in each of the four other fill groups and in the later blocks. So the rule says "depends on
+      how full the block is". The span E1 is 0.050 [0.043, 0.057] and block minus span -0.077 [-0.083, -0.070]: the smaller
+      field shows less growth. The curse is -0.006 [-0.013, 0.001] and -0.007 [-0.014, 0.001]: it holds 0 with both knot
+      sets. The sentence on own miscalibration is not used, as the pooled E1 is not above 0. The fit half gives the same
+      E1 verdict. k = 2 and 8 also do; at k = 2 the curse is below 0 with both knot sets. Files:
+      `artifacts/c1/block/c1_block_llada_instruct_gsm8k_{fit,report}_v1.json`; Section 4.1 and the appendix table.
+      The full-block value mixes two opposite effects (found by ojas's agent in review of the result): Delta(32) - Delta(1) is
+      0.164 [0.130, 0.197] in the first block and -0.054 [-0.075, -0.033] in later full blocks (fit half 0.200 and -0.041).
+      The rule did not foresee this split, so the paper gives both values beside the rule's sentence.
+      The table script was changed after the report half was read, only to print more of the stored values: the curse for
+      k = 2 and 8, and the two rows of full blocks.
+
+30. **Section 6: C3b's G1 results, corrected after abhiraj's audit (31 Dec 2026, before any G3 run).**
+    (29 is abhiraj's, on block-decoded traces.) All numbers are from the fit half.
+    - **Report-half documents were read for a design argument.** `scripts/c3_decode_shift.py`
+      took no split manifest, so 80 of the 150 MBPP documents and 76 of the 150 GSM8K documents
+      behind `artifacts/c3/g1_decode_shift.json` are from `split == 1`. It read their mask
+      positions and the model's confidence, never `agree`. The argument was that C3b is fitted
+      on rows a block decoder never ranks. The script now requires the manifests; on the fit half
+      the share of such rows is 73.2% (MBPP) and 71.9% (GSM8K), against 70.6% and 73.8% before,
+      and the conclusion stands (`artifacts/c3/g1_decode_shift_fit.json`). The policies and
+      features were not changed by the rerun.
+    - **No G1 conformal budget may be used for decoding.** The frozen budgets were calibrated on
+      every masked row. On the active block, the only rows the decoder ranks, their risk exceeds
+      alpha: at alpha = 0.05 it is 0.076 on MBPP and 0.107 on GSM8K
+      (`scripts/c3b_active_block_audit.py`, `artifacts/c3/g1_active_block_{mbpp,gsm8k}_v2.json`).
+      Budgets recalibrated on the active block are far smaller, and are diagnostics too, because
+      these traces are not block-decoded. The final budgets are calibrated on block-decoded traces
+      (deviation 28).
+    - **The top-1 gain is established on MBPP only.** On the active block, C3b minus the model's own
+      order is +0.85 points [0.39, 1.37] on MBPP and +0.27 [-0.01, 0.57] on GSM8K (95% document
+      bootstrap, rankers held fixed). Its log-loss gain over C3a on the active block is
+      0.0013 [-0.0008, 0.0035] on MBPP, not established, and 0.0006 [0.00005, 0.0012] on GSM8K.
+    - **The active-block numbers above are a second version.** The first took a state's median ell
+      over the active block alone, while the decoder takes it over every masked position. Found
+      and fixed the same day, before any G3 trace was fitted (`PositionFrame.keep_state_median`; a
+      test compares every feature of the fit with those of `decode`). The first version gave 0.075,
+      +0.83 [0.37, 1.35], +0.26 [-0.01, 0.56], 0.0013 [-0.0010, 0.0037] and 0.0006
+      [-0.00002, 0.0012]. Only the last changes its reading: its interval now excludes 0.
+    - **Beta times the number of steps does not bound the expected wrong commits.** Every step
+      commits at least one position, even when that position alone costs more than beta. At
+      beta = 0.05 this is 66% (MBPP) and 67% (GSM8K) of the active-block steps.
+    - **Matched-speed rows carry no conformal guarantee.** Deviation 26 sets beta to match a speed.
+      Only rows run at a budget calibrated for an alpha fixed in advance may cite one, and every
+      alpha asked for is reported, also those without a guarantee.
+    - **The October report runs cannot be repeated from the current code.** `scripts/run_t12.py` now
+      refuses a C3a or C3b calibrator from traces without blocks outside the fit half. The October
+      sweep used such C3a calibrators, so `slurm/t12_report_ada.sh` and `scripts/jarvis_t12.sh` stop
+      there. To repeat them, use the commit in each run's provenance stamp.
+    - **Feature ranges.** The first step of a 256-token decode has `log_n_masked` = 5.545, above the
+      5.533 that MBPP's fit saw (GSM8K's reaches it). C3b runs unclamped, as its budgets are
+      calibrated; values outside the range are logged.
+    - **Two limits of the features.** `block_rel_pos` divides by the length of the last block, which
+      in a trace ends with the reference answer and in a decode at slot 256. The two structural
+      features were chosen on the whole fit half, including the documents that calibrate the G1
+      budgets; the final calibration uses train problems that played no part in that choice.
+
+31. **Section 6: calibration of the whole answer (new, exploratory; 31 Dec 2026, before any decode recorded the
+    confidences it needs).** Suggested by the co-PI review of G1. C1 and C2 measure single commits; this asks whether
+    a decoder's committed confidence says that its final answer is right.
+    - *Data.* The G3 sweep records. Each slot now keeps the log-odds of its token when it was committed, the step,
+      and pi_hat for C3a and C3b (`c3/decode/generate.py`). Earlier records lack them and cannot be used.
+    - *Confidence of an answer.* The geometric mean of its tokens' probabilities up to and including the first stop
+      token. The arithmetic mean goes into the appendix. `raw` is the model's own probability, for every decoder;
+      `own` is pi_hat for C3a and C3b.
+    - *Measures.* AUROC, Brier score and ECE (10 equal-mass bins) against the answer being right, with 95% intervals
+      from 10,000 resamples of problems; differences are paired. `c3/seqcal.py`, `scripts/seq_calibration.py`.
+    - *Reading.* AUROC decides whether one decoder's confidence separates right from wrong answers better than
+      another's; at equal speed, `raw` against `raw`. What the calibrator adds is `own` minus `raw` of the same
+      decoder. A difference counts only if its interval excludes 0; otherwise the paper says that none is detected.
+      `own` of C3b against `raw` of a baseline is not used as evidence for the commit rule, because it mixes the two.
+    - *Beside it (added after abhiraj's review, same day, still before any such decode).* The AUROC of the answer's
+      length alone, because the geometric mean may partly follow length, and the number of answers that never stop,
+      which are scored over all 256 slots. A problem that fails under one decoder is left out for all of them, so
+      accuracy here can differ from the table, which counts it as wrong; the number left out is reported.
+    - *Limits.* pi_hat estimates agreement with the reference token, not the answer being right, so a low ECE or Brier
+      score here would partly be a matter of scale, and a high one is not a failure of the token calibration. ECE is
+      biased upwards on few problems. No Holm family. The clean slice is `split == 1`, as for accuracy.
+
+32. **Section 6: C3b is developed further on train problems before the full sweep (31 Dec 2026, before any
+    block-decoded train trace or development decode existed).** Asked for in the co-PI review of G1: the G1 version
+    gains only +0.27 points [-0.01, 0.57] on GSM8K. The test sweep of deviation 28 waits for the choice below.
+    - *Step 1, features, without decoding.* On the block-decoded train traces, active block only, cross-fitted by
+      document inside the model half (`hash_halves`, `--conformal-seed` 2). The other half calibrates beta later
+      and is not read here, as deviation 30 promises. The same holds for MBPP's 459. (F0) the G1 features; (F1) F0 with the block features (`c3/calibrators.py` BLOCK_FEATURES, without `block_progress`) in place of
+      the features over all masked positions; (F2) F1 plus how much a position's prediction changed since the previous
+      step: the change of ell, whether the top token changed, and an indicator where there is no previous step
+      (the traces hold what this needs). Measured by log loss with 95% document-bootstrap intervals, by task; top-1
+      commit accuracy is reported too. F1 is taken unless F0 is better by an interval that excludes 0. The reason to
+      start from F1: F0 counts every masked position, at most the reference answer in a trace (median 90
+      tokens on GSM8K, 51 on MBPP, on split 0 of the test sets) but 256 at the start of a decode, and a comparison on traces cannot see that
+      shift. The features of the active block have one range in both. `block_progress` does not and is left out: a decode
+      fills blocks 0 to 7, while in a sample of 50 MBPP answers 20 reach block 2 and 1 reaches block 7 (abhiraj's
+      check of the features, which read no label). F2 replaces F1 only if its gain over F1
+      excludes 0; if F0 beats F1, F0 is taken and F2 is not considered. Each model and task chooses on its own train
+      traces, like the calibrators, which are fitted per model and task; step 2 uses LLaDA's choice on GSM8K.
+    - *Step 2, neighbours, by decoding.* With those features: no penalty; adj = 2; adj = 8 (`budget_greedy`). A position
+      costs (1 - pi_hat)(1 + adj) once a direct neighbour is chosen in the same step. On LLaDA-8B, FineWeb, C2's KL shift at
+      distance 1 is 0.047 nats. At matched confidence it is 0.0136 for all other commits (3.4 times) and 0.0052 for
+      those more than 16 away (9.0 times; `artifacts/c2/adjacency_llada-8b-base_fp16_main-kl-controls.json`). adj = 8 takes
+      the second ratio as it is; adj = 2 is a milder value near the first. A KL shift is not an error probability, so
+      neither is an estimate of the right penalty. Distance 2 also has a raised shift (0.029), which this rule ignores. That this shift causes C3a's loss at 8 tokens per step is a hypothesis.
+    - *Problems.* 500 GSM8K train problems that no calibrator or budget is fitted on (seed 20261232,
+      `artifacts/c3/g3_dev_docs_gsm8k-train.json`), LLaDA-8B-Instruct. Betas are set to 4 and 8 tokens per step from
+      speed alone, on the first 50. The speeds on all 500 are read before any answer is scored; a variant more
+      than 5% from its target gets a new beta and is decoded again, since a slower variant gains accuracy for
+      that reason alone. The realised speeds are reported. If the pilot shows that 500 cost too much, the number is lowered before any
+      accuracy is read. MBPP has no train problems left over; it takes GSM8K's adj. Dream takes LLaDA's.
+      The paper says that adj was not tuned for MBPP or Dream.
+    - *OSDT baseline* (added 31 Dec 2026, after the four schedules below existed and before any development decode).
+      OSDT takes its thresholds from the first problem of the data, as its paper does (arXiv:2511.02077), and
+      the paper argues that they are stable across inputs. Ours vary widely between blocks: LLaDA 0.12 to 0.97 on GSM8K and 0.11
+      to 0.86 on MBPP; Dream 0.17 to 1.00 and 0.08 to 0.27. So: (a) the schedule of the first problem of the fit split is the one
+      in the main table, whatever it scores. (b) Schedules are also made from the next four, so the five problems are
+      GSM8K train 0, 1, 2, 3, 4 and MBPP train 0, 2, 3, 4, 5 (1 is left out by deviation 28). None of the GSM8K five is a fitting or development problem of C3b.
+      The appendix prints all five schedules, the range of speeds each reaches, and each one's development accuracy with its
+      own knobs set to the target speeds, within the 5% above; at one fixed eps the spread in accuracy would mostly be a
+      spread in speed. No schedule is chosen by its score. (c) eps and kappa only lower a threshold, so a schedule may be unable to slow
+      down to a target. Then the table gives OSDT at the reachable speed nearest the target and claims no comparison
+      at the target; C3b and the threshold are also given at that speed, their knobs set by speed alone. The same holds for a target that is too fast.
+      The paper's settings are block thresholds from the lower quartile, with kappa 0.75 and eps 0.20 on GSM8K and 0.80 and 0.10 on HumanEval. It has
+      none for MBPP, where we take block and lower quartile as in both; kappa and eps come from our speed matching everywhere.
+    - *Choice.* The smallest adj whose accuracy, averaged over the two speeds, is at most 1.0 point below the highest of
+      the three. The accuracies compared are moved to the exact target speeds (added 31 Dec 2026, before any development
+      decode; abhiraj): two variants 5% either side of a target are 10% apart, worth about 1.6 points at the threshold's
+      October rate of 11.3 points per doubling from 4 to 8 tokens per step. The slope is accuracy per doubling of speed, the mean of the three C3b variants' own
+      between their two settings, recomputed in every resample. Raw accuracies are reported beside, with the adj they would give. Speeds are taken over the problems that every
+      decoded setting finished, at least 95% of the 500, or nothing is chosen; accuracy counts all 500. The resamples keep the
+      measured speeds fixed. A problem that fails (non-finite logits, out of memory) counts as wrong for the variant it failed
+      under, as in the final table; the number is reported. Threshold and
+      top-k are decoded beside them, and top-k with the same neighbour cost (adj = 8), to tell whether a gain
+      comes from C3b or from the penalty; it takes no part in the choice. With 500 problems a paired difference has a standard error of about 2
+      points, so this chooses a version and proves nothing: it is run once, and is not a test that must come out
+      significant. In abhiraj's simulation three equally good variants give adj > 0 in 36% to 45% of draws, so that
+      adj was chosen is no evidence that it helps.
+    - *Reporting.* Every variant is reported, also those that lose. The chosen one is run once on the full test sets
+      and reported whatever it shows; the G1 version is not run beside it there.
+    - *Guarantee.* The conformal loss is agreement with the reference token by token, on teacher-forced states, so it
+      does not see the damage neighbours do to each other. If adj > 0 is chosen, the budget is calibrated with
+      `budget_greedy`, whose committed sets are nested in beta, and the paper says what the guarantee leaves out. Until that is
+      written, `scripts/add_crc_budgets.py` adds plain-rule rows only.
