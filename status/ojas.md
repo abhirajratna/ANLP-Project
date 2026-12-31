@@ -1,6 +1,6 @@
 ---
 member: ojas
-updated: 2026-12-31T11:08:09Z
-branch: ojas/c2-dpar-paper
+updated: 2026-12-31T11:33:02Z
+branch: ojas/c2-dpar-wording
 ---
-c2-probe: reviewed #91 (PASS); #95 (D_par paper) waits on abhiraj's review
+c2-probe: #95 merged; #96 blocked (mbpp-train crash); wording PR open for abhiraj
