@@ -1,7 +1,7 @@
 # Gate G2 Checkpoint Packet — C1 2x2 Confound-Breaker + 2-Stage Bootstrap + C2 Full-KL Proxy
 
 - **Prepared by:** `abhiraj`
-- **Timestamp (UTC):** `2026-12-30T22:46:23Z`
+- **Timestamp (UTC):** `2026-12-31T10:16:45Z`
 - **Automated Gate Verdict:** **READY FOR ANTIGRAVITY SIGN-OFF**
 
 ## 1. Automated Verification Checks
@@ -10,9 +10,9 @@
 |---|---|---|
 | `git_branch` | **PASS** | on feature branch 'abhiraj/g2-integration' |
 | `holdout_split_integrity` | **PASS** | all split manifests intact |
-| `pytest_suite` | **PASS** |   Consider using tensor.detach() first. (Triggered internally at /pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:836.)     assert float(a) == float(b)  -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html 720 passed, 7 skipped, 2 warnings in 58.91s |
+| `pytest_suite` | **PASS** |   Consider using tensor.detach() first. (Triggered internally at /pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:836.)     assert float(a) == float(b)  -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html 724 passed, 7 skipped, 2 warnings in 69.33s (0:01:09) |
 | `c1_2x2_confound_breaker` | **PASS** | found 4 factorial artifact(s) |
-| `c2_sequential_parallel_kl_proxy` | **PASS** | found 6 KL-proxy artifact(s) |
+| `c2_sequential_parallel_kl_proxy` | **PASS** | found 10 KL-proxy artifact(s) |
 
 ## 2. Live Paper & C3 Code Audit Snapshot
 
@@ -32,7 +32,7 @@ verify holdout integrity and statistical validity, and either APPROVE advancing 
 
 ## 4. Key Empirical & Scientific Summary
 
-**What to inspect:** branch `abhiraj/g2-integration` at b5fba1d plus this packet. It merges #90 (5ab1a18, which contains #86 and #87), #88 (ba0f2c0) and #92 (1f2cee5). It is for review only: the PRs are merged one by one, not this branch.
+**What to inspect:** branch `abhiraj/g2-integration` at 5067c59 plus this packet. Apart from the packet its files are those of #90 at cb94901, which contains `main` with #86, #87, #88, #92 and #93. Since the first packet (3d92e2d) only comments, two sentences, one overwrite guard and #93 (KL by distance between commits) were added; no C1 number changed.
 
 Sign: Delta = confidence minus accuracy, positive = overconfident. E1 = Delta(32) - Delta(1). All 2x2, mask-rate and curse results are exploratory and carry no claims.
 
@@ -54,7 +54,7 @@ Sign: Delta = confidence minus accuracy, positive = overconfident. E1 = Delta(32
 - On the probe, D_par tracks the exact dependency error better than disagreement for `ft110m-v3-visible` only (gain in Spearman 0.41 [0.25, 0.59]; for `ft110m-v3` 0.15 [-0.21, 0.34]).
 - abhiraj recomputed the 8B means, their intervals and both gains from the per-state files with separate code; they match.
 
-**Checks:** 720 passed, 7 skipped, with the versions pinned in `pyproject.toml`. An internal audit (Claude, not Gemini) of the new C1 results found no error in the numbers; its wording points are fixed.
+**Checks:** 724 passed, 7 skipped, with the versions pinned in `pyproject.toml`. An internal audit (Claude, not Gemini) of the new C1 results found no error in the numbers; its wording points are fixed.
 
 **Open points for Antigravity**
 1. Is it right to keep the interaction in the appendix, given that it changes sign above 0.9?
