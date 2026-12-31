@@ -379,8 +379,8 @@ def budget_greedy(p: np.ndarray, positions: np.ndarray, beta: float,
     A position's cost is ``(1 - pi_hat) * (1 + adj)`` if a direct neighbour (distance 1) was
     chosen before it in the same step, else ``1 - pi_hat``.  The cheapest position goes next, so
     a neighbour is put off, not only charged more.  Tokens committed in earlier steps do not
-    count: the model has seen those.  C2 finds that parallel commits at distance 1 shift each
-    other's distribution most.
+    count: the model has seen those.  The reason is C2's KL shift, on LLaDA-8B-Base decoding raw
+    text without blocks: it is largest for a commit next to an earlier one of the same step.
 
     beta only decides where the sequence stops, never its order, so the sets committed at
     growing beta are nested, which the conformal calibration of beta needs.

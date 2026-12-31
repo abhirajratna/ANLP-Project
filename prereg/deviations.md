@@ -607,7 +607,8 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       start from F1: F0 counts every masked position, at most the reference answer in a trace (median 90
       tokens on GSM8K, 51 on MBPP, on split 0 of the test sets) but 256 at the start of a decode, and a comparison on traces cannot see that
       shift. The features of the active block have one range in both. F2 replaces F1 only if its gain over F1
-      excludes 0.
+      excludes 0; if F0 beats F1, F0 is taken and F2 is not considered. Each model and task chooses on its own train
+      traces, like the calibrators, which are fitted per model and task; step 2 uses LLaDA's choice on GSM8K.
     - *Step 2, neighbours, by decoding.* With those features: no penalty; adj = 2; adj = 8 (`budget_greedy`). A position
       costs (1 - pi_hat)(1 + adj) once a direct neighbour is chosen in the same step. On LLaDA-8B, FineWeb, C2's KL shift at
       distance 1 is 0.047 nats. At matched confidence it is 0.0136 for all other commits (3.4 times) and 0.0052 for
@@ -621,7 +622,9 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       that reason alone. The realised speeds are reported. If the pilot shows that 500 cost too much, the number is lowered before any
       accuracy is read. MBPP has no train problems left over; it takes GSM8K's adj. Dream takes LLaDA's.
       The paper says that adj was not tuned for MBPP or Dream.
-    - *Choice.* The highest accuracy averaged over the two speeds; within one point, the smaller adj. Threshold and
+    - *Choice.* The smallest adj whose accuracy, averaged over the two speeds, is at most 1.0 point below the highest of
+      the three. A problem that fails (non-finite logits, out of memory) counts as wrong for the variant it failed
+      under, as in the final table; the number is reported. Threshold and
       top-k are decoded beside them, and top-k with the same neighbour cost (adj = 8), to tell whether a gain
       comes from C3b or from the penalty; it takes no part in the choice. With 500 problems a paired difference has a standard error of about 2
       points, so this chooses a version and proves nothing: it is run once, and is not a test that must come out

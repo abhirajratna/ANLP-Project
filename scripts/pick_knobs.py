@@ -44,7 +44,7 @@ TARGETS = (2.0, 4.0, 8.0)
 TOLERANCE = 0.10
 SHARED = ("task", "model", "model_revision", "precision", "prompt", "gen_length", "block_length",
           "task_jsonl_sha256", "manifest_sha256", "configs_sha256", "calibrator_sha256",
-          "calibrator_sha256_by_kind", "c3a_clamp", "osdt_schedule_sha256")
+          "calibrator_sha256_by_kind", "c3a_clamp", "osdt_schedule_sha256", "doc_ids_file_sha256")
 KNOB_FIELDS = ("policy", "k", "tau", "alpha", "gamma", "eps_kl", "history", "fallback", "lam",
                "kappa", "eps", "beta", "adj")
 # Required in every calibration run: the prereg's seven decoders.  ADAPTIVE is the wider
