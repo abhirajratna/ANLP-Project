@@ -387,18 +387,19 @@ class C3b:
         sum_{j <= n} (1 - pi_hat_(j))  <=  beta,
 
     the expected number of wrong tokens in this step.  Those same ten positions cost
-    0.30 together, so beta = 0.25 stops at eight.  The budget is additive over a
-    decode -- expected wrong commits <= beta x steps -- which a per-token threshold
-    gives no handle on, and it tightens exactly where C3a is loosest: wide steps
+    0.30 together, so beta = 0.25 stops at eight.  It tightens exactly where C3a is loosest: wide steps
     early in a block, where many mediocre positions each clear 1 - alpha.
 
     At least one position is always committed; otherwise a step whose cheapest
-    position already costs more than beta would stall the decode forever.
+    position already costs more than beta would stall the decode forever.  A forced step
+    spends more than its budget, so beta x steps does NOT bound the expected wrong commits
+    of a decode: the bound is beta x steps plus what the forced commits cost above beta.
+    ``fit_c3b_calibrator.budget_realisation`` reports the share of forced steps.
     """
 
     beta: float
     calibrator: object = field(default=None, repr=False)
-    clamp: bool = True
+    clamp: bool = False     # unclamped is what the conformal budget was calibrated with
     log: list | None = field(default=None, repr=False)
     name: str = "c3b"
 

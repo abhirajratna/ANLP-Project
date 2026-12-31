@@ -475,3 +475,39 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     guarantee is claimed for `split == 1` only. Both budgets and both risks are reported.
     The risk is the loss the budget was calibrated with, on teacher-forced block-decoded
     traces. HumanEval has no such split, so MBPP's budget carries no guarantee there.
+
+30. **Section 6: C3b's G1 results, corrected after abhiraj's audit (31 Dec 2026, before any G3 run).**
+    (29 is abhiraj's, on block-decoded traces.) All numbers are from the fit half.
+    - **Report-half documents were read for a design argument.** `scripts/c3_decode_shift.py`
+      took no split manifest, so 80 of the 150 MBPP documents and 76 of the 150 GSM8K documents
+      behind `artifacts/c3/g1_decode_shift.json` are from `split == 1`. It read their mask
+      positions and the model's confidence, never `agree`. The argument was that C3b is fitted
+      on rows a block decoder never ranks. The script now requires the manifests; on the fit half
+      the share of such rows is 73.2% (MBPP) and 71.9% (GSM8K), against 70.6% and 73.8% before,
+      and the conclusion stands (`artifacts/c3/g1_decode_shift_fit.json`). The policies and
+      features were not changed by the rerun.
+    - **No G1 conformal budget may be used for decoding.** The frozen budgets were calibrated on
+      every masked row. On the active block, the only rows the decoder ranks, their risk exceeds
+      alpha: at alpha = 0.05 it is 0.075 on MBPP and 0.107 on GSM8K
+      (`scripts/c3b_active_block_audit.py`, `artifacts/c3/g1_active_block_{mbpp,gsm8k}.json`).
+      Budgets recalibrated on the active block are far smaller, and are diagnostics too, because
+      these traces are not block-decoded. The final budgets are calibrated on block-decoded traces
+      (deviation 28).
+    - **The top-1 gain is established on MBPP only.** On the active block, C3b minus the model's own
+      order is +0.83 points [0.37, 1.35] on MBPP and +0.26 [-0.01, 0.56] on GSM8K (95% document
+      bootstrap, rankers held fixed). Its log-loss gain over C3a on the active block is not
+      established on either task: 0.0013 [-0.0010, 0.0037] on MBPP and 0.0006 [-0.00002, 0.0012]
+      on GSM8K.
+    - **Beta times the number of steps does not bound the expected wrong commits.** Every step
+      commits at least one position, even when that position alone costs more than beta. At
+      beta = 0.05 this is 66% of the active-block steps on both tasks.
+    - **Matched-speed rows carry no conformal guarantee.** Deviation 26 sets beta to match a speed.
+      Only rows run at a budget calibrated for an alpha fixed in advance may cite one, and every
+      alpha asked for is reported, also those without a guarantee.
+    - **Feature ranges.** The first step of a 256-token decode has `log_n_masked` = 5.545, above the
+      5.533 that MBPP's fit saw (GSM8K's reaches it). C3b runs unclamped, as its budgets are
+      calibrated; values outside the range are logged.
+    - **Two limits of the features.** `block_rel_pos` divides by the length of the last block, which
+      in a trace ends with the reference answer and in a decode at slot 256. The two structural
+      features were chosen on the whole fit half, including the documents that calibrate the G1
+      budgets; the final calibration uses train problems that played no part in that choice.

@@ -4,7 +4,14 @@
     python scripts/c3_g1_benchmark.py \\
         --fit artifacts/c3/llada-8b-instruct_fp16_c3b-gsm8k.json \\
         --fit artifacts/c3/llada-8b-instruct_fp16_c3b-mbpp.json \\
-        --out artifacts/c3/g1_fithalf_benchmark.json
+        --audit artifacts/c3/g1_active_block_gsm8k.json \\
+        --audit artifacts/c3/g1_active_block_mbpp.json \\
+        --out artifacts/c3/g1_fithalf_benchmark_v2.json
+
+``--audit`` takes the output of ``scripts/c3b_active_block_audit.py``.  The frozen budgets
+hold their alpha on the rows they were calibrated on and not on the active block, the only
+rows a block decoder ranks, so no budget here may be used for decoding (deviation 30).
+g1_fithalf_benchmark.json, without the audit, called them usable; it is superseded.
 
 Every number here comes from a ``--fit`` artifact's own ``dev_check``, which is computed
 on the fit half alone (``split == 0``), re-split by ``hash_halves(., 1)`` into dev-fit
@@ -58,23 +65,23 @@ def summarise(rec: dict) -> dict:
         "converged": chk["converged"], "constant_features": chk.get("constant_features", []),
         "rankers": {},
         "budget_realisation": chk["budget_realisation"],
-        # Only the levels that carry a guarantee are quotable.  A level is usable when
-        # some grid budget cleared the bound, or -- for the floor fallback -- when every
-        # document clears alpha there, which is the theorem's own side condition and is
-        # not implied by "achieved".  Unusable levels are kept, separated, so the reason
-        # survives rather than the row quietly vanishing.
+        # A level holds on the trace rows when some grid budget cleared the bound, or --
+        # for the floor fallback -- when every document clears alpha there, which is the
+        # theorem's own side condition and is not implied by "achieved".  The others are
+        # kept, separated, so the reason survives rather than the row quietly vanishing.
+        # Neither kind is a decode-time budget: see `decode_budget`.
         # Two different conformal calibrations live in the artifact and they do not agree:
         # dev_check.crc is the inner development one (the fit half re-split again, so a
         # few dozen documents), while crc.levels is the frozen split-conformal budget the
         # decoder would actually use (the whole calibration half).  Reporting only the
         # first would quote a beta_hat nothing ships.  Both are kept, and `crc` is the
-        # frozen one, because that is the quotable number.
-        "crc": {"usable": [c for c in frozen if c.get("usable")],
-                "not_usable": [c for c in frozen if not c.get("usable")],
+        # frozen one.
+        "crc": {"holds_on_trace_rows": [c for c in frozen if c.get("usable")],
+                "no_guarantee": [c for c in frozen if not c.get("usable")],
                 "source": "crc.levels -- the frozen split-conformal budget",
                 "n_calibration_docs": (frozen[0].get("n_units") if frozen else None)},
-        "crc_dev": {"usable": [c for c in chk["crc"] if c.get("usable")],
-                    "not_usable": [c for c in chk["crc"] if not c.get("usable")],
+        "crc_dev": {"holds_on_trace_rows": [c for c in chk["crc"] if c.get("usable")],
+                    "no_guarantee": [c for c in chk["crc"] if not c.get("usable")],
                     "source": "dev_check.crc -- development only, a smaller inner split"},
     }
     for r in RANKERS:
@@ -115,6 +122,30 @@ def deltas(task: dict) -> dict:
 def pp(x) -> str:
     """A top-1 delta as points, for a sentence."""
     return f"{100.0 * float(x):+.2f}"
+
+
+def pp_ci(g: dict) -> str:
+    """A top-1 gain with its 95% document-bootstrap interval, in points."""
+    return f"{pp(g['value'])} [{pp(g['ci'][0])}, {pp(g['ci'][1])}]"
+
+
+def add_audit(task: dict, audit: dict) -> None:
+    """Attach the active-block audit of a task's own frozen budgets."""
+    frozen = {c["alpha"]: c["beta_hat"]
+              for c in task["crc"]["holds_on_trace_rows"] + task["crc"]["no_guarantee"]}
+    got = {b["alpha"]: b["beta_hat"] for b in audit["budget"]}
+    if frozen != got:
+        raise SystemExit(f"the audit is of other budgets: {got}, this fit has {frozen}")
+    task["decode_budget"] = {
+        "usable": [], "why": "calibrated on rows a block decoder does not rank; the traces "
+        "are not block-decoded, so the active-block refit is a diagnostic as well",
+        "levels": audit["budget"]}
+    task["top1_gain_over_ell"] = {k: v["top1_gain_over_ell"] for k, v in audit["dev"].items()}
+    task["log_loss_gain_over_c3a"] = {k: v["log_loss_gain_over_c3a"]
+                                      for k, v in audit["dev"].items()}
+    task["budget_realisation_audit"] = {k: v["budget_realisation"]
+                                        for k, v in audit["dev"].items()}
+    task["first_step"] = audit["first_step"]
 
 
 def findings(tasks: dict, no_struct: dict, active: dict) -> list:
@@ -165,20 +196,36 @@ def findings(tasks: dict, no_struct: dict, active: dict) -> list:
             + " over all rows. The headline gain is therefore substantially carried by "
               "rows no decoder ranks; see decode_consistency.")
         out.append(
-            "The budget overshoot is itself largely an artefact of the same mismatch. At "
-            "beta = 0.05 the realised/predicted ratio goes "
+            "At beta = 0.05 the ratio of realised to predicted errors goes "
             + ", ".join(
                 f"{tasks[t]['budget_realisation'][0]['ratio']:.2f} -> "
                 f"{active[t]['budget_realisation'][0]['ratio']:.2f} on {t}"
                 for t in order if t in active and tasks[t].get("budget_realisation")
                 and active[t].get("budget_realisation"))
-            + " when the fit is restricted, so the population, not the calibrator, is "
-              "what the budget was missing. Gemini Carbon reports that adding spline "
-              "tail knots at p98/p99/p998 does not move GSM8K's ratio; that check was "
-              "run on another machine and is not reproduced by this artifact.")
+            + " when the fit and the check are restricted to the active block.")
     for t in order:
-        bad = tasks[t]["crc"]["not_usable"]
-        good = tasks[t]["crc"]["usable"]
+        g = tasks[t]["top1_gain_over_ell"]
+        lo = g["active_block"]["ci"][0]
+        out.append(
+            f"Top-1 gain of C3b over ell on {t}, points with 95% intervals over documents: "
+            f"{pp_ci(g['all_rows'])} on all rows, {pp_ci(g['active_block'])} on the active "
+            f"block" + ("." if lo > 0 else ", where the interval includes 0: no gain is "
+                        "established on the rows a decoder ranks."))
+        broke = [b for b in tasks[t]["decode_budget"]["levels"]
+                 if b["usable_as_calibrated"] and b["alpha_exceeded_on_active_block"]]
+        if broke:
+            out.append(
+                f"On {t} the frozen budgets do not hold on the active block: "
+                + ", ".join(f"alpha={b['alpha']:g} (beta_hat={b['beta_hat']:.4f}) has risk "
+                            f"{b['risk_active_block']:.3f}" for b in broke)
+                + ". None of them may be used for decoding.")
+        f = tasks[t]["budget_realisation_audit"]["active_block"][0]
+        out.append(
+            f"On {t}, {f['forced_share']:.0%} of active-block steps at beta = {f['beta']:g} "
+            f"are forced commits whose one position already costs more than beta, so beta "
+            f"times steps does not bound the expected wrong commits.")
+        bad = tasks[t]["crc"]["no_guarantee"]
+        good = tasks[t]["crc"]["holds_on_trace_rows"]
         if bad:
             out.append(
                 f"On {t}, conformal risk control carries no guarantee at alpha in "
@@ -188,7 +235,8 @@ def findings(tasks: dict, no_struct: dict, active: dict) -> list:
                 + (" of documents respectively exceed alpha" if len(bad) > 1 else
                    " of documents exceed alpha")
                 + ", so the theorem's pointwise side condition fails and 'achieved' "
-                  "would have hidden it). Usable levels: "
+                  "would have hidden it). Levels that hold on the trace rows, not for "
+                  "decoding: "
                 + (", ".join(f"alpha={c['alpha']:g} -> beta_hat={c['beta_hat']:.4f}"
                              for c in good) if good else "none."))
     return out
@@ -205,6 +253,8 @@ def main() -> int:
     ap.add_argument("--fit-active-block", action="append", default=[],
                     help="the same fit with --active-block-only, which keeps only the "
                          "rows a sequential block decoder would score")
+    ap.add_argument("--audit", action="append", required=True,
+                    help="output of c3b_active_block_audit.py, one per --fit")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
@@ -247,6 +297,17 @@ def main() -> int:
         name, s = load(path, want_active=True)
         active[name] = s
 
+    audits = {}
+    for path in a.audit:
+        aud = json.loads(Path(path).read_text())
+        audits[aud["task"]] = aud
+        inputs.append({"path": path, "sha256": sha256_file(path), "task": aud["task"],
+                       "audit_of": aud["inputs"]["fit"]["sha256"]})
+    if set(audits) != set(tasks):
+        raise SystemExit(f"--audit covers {sorted(audits)}, --fit {sorted(tasks)}")
+    for name in tasks:
+        add_audit(tasks[name], audits[name])
+
     rec = {
         "what": "G1 fit-half benchmark: C3b (per-position ranker + step-risk budget + "
                 "conformal calibration) against C3a and against the model's own order, "
@@ -267,10 +328,9 @@ def main() -> int:
                     "anywhere in it. So the rows the calibrator is fitted on are not the "
                     "rows it will be asked to rank.",
             "measured_by": "scripts/c3_decode_shift.py",
-            "why_the_clamp_misses_it": "Every decode-time value of log_dist_unmasked "
-                    "falls inside the fitted feature_ranges, so the clamp in "
-                    "C3b.features never fires. This is a density shift inside the "
-                    "support, which a range guard cannot see.",
+            "range_check": "log_n_masked at the first step of a 256-slot decode against "
+                    "the fitted feature_ranges is in each task's first_step. A range "
+                    "check does not see the shift in how the distances are distributed.",
             "remedy_here": "--active-block-only keeps each state's lowest masked block. "
                     "It does not reproduce block decoding -- earlier blocks are not "
                     "fully committed in a trace -- so it bounds the effect rather than "
@@ -307,10 +367,10 @@ def main() -> int:
         print(f"[g1] {name}: top-1 commit {t['rankers']['ell']['top1_commit_acc']:.4f} -> "
               f"{t['rankers']['c3b']['top1_commit_acc']:.4f} "
               f"({d['top1_commit_acc']:+.4f}), AUC {d['within_state_auc']:+.4f}")
-        for c in t["crc"]["not_usable"]:
+        for c in t["crc"]["no_guarantee"]:
             print(f"[g1] {name}: alpha={c['alpha']:g} carries NO guarantee "
                   f"({c['floor_frac_above_alpha']:.0%} of documents exceed alpha at the "
-                  f"floor budget); excluded from the usable levels")
+                  f"floor budget)")
     print(f"[g1] -> {out}")
     return 0
 

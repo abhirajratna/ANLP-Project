@@ -134,10 +134,8 @@ def active_block_mask(df, block_length: int) -> np.ndarray:
     commits land anywhere in it.  So a fit over all trace rows estimates the structural
     coefficients mostly from rows no decoder ever ranks -- on these traces about 71%
     (MBPP) and 74% (GSM8K) of them -- and from a different distance distribution:
-    median log1p(distance) 2.83/2.94 in the trace against 1.61 under a replayed block
-    decode.  Every decode-time value still lands inside the fitted range, so the
-    ``feature_ranges`` clamp in ``C3b.features`` does not fire: this is a density shift
-    inside the support, which a range guard cannot see.
+    see artifacts/c3/g1_decode_shift_fit.json for the distances.  This is a shift of density
+    mostly inside the fitted support, which the ``feature_ranges`` check cannot see.
 
     Keeping only the lowest masked block of each state does not reproduce block decoding
     -- earlier blocks are not fully committed in a trace -- but it removes the rows that
@@ -285,6 +283,29 @@ def top_k_commit_accuracy(score: np.ndarray, rows: FitRows, ks=(1, 2, 4, 8)) -> 
     return out
 
 
+def top1_gain(score: np.ndarray, base: np.ndarray, rows: FitRows, counts: np.ndarray,
+              codes: np.ndarray) -> dict:
+    """Top-1 commit accuracy of ``score`` minus that of ``base``, over the states, with a
+    paired document bootstrap.  Both rankers are held fixed, so refitting is not in the
+    interval."""
+    order = np.argsort(rows.pos.state_id, kind="stable")
+    s, y, d = rows.pos.state_id[order], rows.pos.agree[order], rows.pos.doc_id[order]
+    start = np.flatnonzero(np.r_[True, s[1:] != s[:-1]])
+    group = np.repeat(np.arange(start.size), np.diff(np.r_[start, s.size]))
+
+    def hit(v):
+        # The first row in (state, score descending, stored order) is the first commit.
+        o = np.lexsort((np.arange(s.size), -np.asarray(v, np.float64)[order], group))
+        return y[o][start]
+
+    doc = np.searchsorted(codes, d[start])
+    diff = np.bincount(doc, hit(score) - hit(base), codes.size)
+    n = np.bincount(doc, minlength=codes.size).astype(np.float64)
+    return {"value": float(diff.sum() / n.sum()),
+            "ci": list(percentile_ci((counts @ diff) / (counts @ n))),
+            "n_states": int(start.size), "n_docs": int((n > 0).sum())}
+
+
 def budget_realisation(p: np.ndarray, rows: FitRows, betas) -> list:
     """Replay C3b's rule on every fit state: does the budget it spends match the errors?
 
@@ -298,6 +319,9 @@ def budget_realisation(p: np.ndarray, rows: FitRows, betas) -> list:
     prefix is drawn from exactly that tail -- so a tail misfit lands squarely in the
     budget while barely moving a pooled ECE.  ``realised / predicted`` above 1 means
     the budget is spending risk it has not accounted for.
+
+    ``forced_share`` is the share of steps whose cheapest position alone costs more than
+    beta.  It is committed all the same, so the predicted errors per step can exceed beta.
     """
     from c3.decode.policies import budget_prefix
 
@@ -307,17 +331,19 @@ def budget_realisation(p: np.ndarray, rows: FitRows, betas) -> list:
     groups = np.split(np.arange(s.size), np.flatnonzero(np.diff(s)) + 1)
     out = []
     for beta in betas:
-        predicted = realised = committed = 0.0
+        predicted = realised = committed = forced = 0.0
         for sl in groups:
             o, n, spent = budget_prefix(q[sl], beta)
             predicted += spent
             realised += float((1.0 - y[sl][o[:n]]).sum())
             committed += n
+            forced += float(spent > beta)
         n_states = len(groups)
         out.append({"beta": float(beta),
                     "predicted_errors_per_step": predicted / n_states,
                     "realised_errors_per_step": realised / n_states,
                     "ratio": float(realised / predicted) if predicted > 0 else float("nan"),
+                    "forced_share": forced / n_states,
                     "mean_commit": committed / n_states, "n_states": n_states})
     return out
 
@@ -395,13 +421,15 @@ def dev_check(rows: FitRows, position_features, field_features, knots: int,
     # The comparison the AUC hides; see top_k_commit_accuracy.
     out["commit_accuracy"] = {"ell": top_k_commit_accuracy(te.pos.ell, te),
                               **{k: arms[k]["commit_acc"] for k in arms}}
-    # What beta actually buys, which is neither of the above.
     p_te = c3b.predict_arrays(te.pos.ell, te.features(names))
+    out["commit_accuracy"]["c3b_top1_gain_over_ell"] = top1_gain(p_te, te.pos.ell, te,
+                                                                 counts, codes)
+    # What beta actually buys, which is neither of the above.
     out["budget_realisation"] = budget_realisation(p_te, te, betas)
     # Conformal risk control, honestly split: calibrate beta on dev-fit, measure what it
     # delivers on dev-eval.  Calibrating and scoring on the same documents would let the
     # budget chase the very errors it is meant to bound.
-    out["crc"] = crc_dev(c3b, tr, names, p_te, te, alphas, grid, seed=3)
+    out["crc"] = crc_dev(c3b, tr, names, te, alphas, grid, seed=3)
     return out
 
 
@@ -410,7 +438,7 @@ def crc_grid(lo: float = 0.005, hi: float = 4.0, n: int = 60) -> np.ndarray:
     return np.geomspace(lo, hi, n)
 
 
-def crc_dev(cal, tr: FitRows, names, p_eval, ev: FitRows, alphas, grid, seed: int) -> list:
+def crc_dev(cal, tr: FitRows, names, ev: FitRows, alphas, grid, seed: int) -> list:
     """Calibrate beta without letting the calibrator see the documents it is calibrated on.
 
     ``cal`` was fitted on ``tr``, so scoring it on all of ``tr`` would be in-sample: the
@@ -419,7 +447,8 @@ def crc_dev(cal, tr: FitRows, names, p_eval, ev: FitRows, alphas, grid, seed: in
     is therefore sub-split, a calibrator refitted on one part and beta calibrated on the
     other -- the same shape the frozen artifact uses.
 
-    ``realised_on_dev_eval`` is the honest number here.  ``risk_on_calibration`` and
+    ``realised_on_dev_eval`` is the honest number here; it scores the same sub-split fit the
+    budget was calibrated for.  ``risk_on_calibration`` and
     ``bound`` describe the calibration documents.  ``achieved`` False means no grid
     budget cleared the bound, and the floor returned then carries a guarantee only if
     ``floor_risk_max <= alpha``; both travel with the result.
@@ -438,7 +467,8 @@ def crc_dev(cal, tr: FitRows, names, p_eval, ev: FitRows, alphas, grid, seed: in
 
     L_cal, _ = budget_loss_matrix(p_cal, sub_cal.pos.agree, sub_cal.pos.state_id,
                                   sub_cal.pos.doc_id, grid)
-    L_ev, _ = budget_loss_matrix(p_eval, ev.pos.agree, ev.pos.state_id,
+    p_ev = inner.predict_arrays(ev.pos.ell, ev.features(names))
+    L_ev, _ = budget_loss_matrix(p_ev, ev.pos.agree, ev.pos.state_id,
                                  ev.pos.doc_id, grid)
     out = []
     for alpha in alphas:
