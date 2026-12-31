@@ -245,6 +245,12 @@ def profile_osdt_file(model, record: dict, prompt_ids, run: dict, out, tau: floa
     return d
 
 
+def profile_paths(out, n: int) -> list[Path]:
+    """Where the schedules of the first ``n`` problems go: ``out``, then ``<out>_p2``, ``_p3``, ..."""
+    out = Path(out)
+    return [out] + [out.with_name(f"{out.stem}_p{j}{out.suffix}") for j in range(2, n + 1)]
+
+
 def build_policy(cfg: dict, calibrators: dict | None = None, log_freq=None,
                  clamp: bool = False, osdt: dict | None = None):
     name = cfg["policy"]
@@ -469,6 +475,8 @@ def main() -> int:
         raise SystemExit("give exactly one of --configs (a sweep) or --profile-osdt")
     if a.profile_osdt and a.task == "humaneval":
         raise SystemExit("HumanEval has no fitting data: profile OSDT on mbpp-train")
+    if a.profile_osdt and (not a.limit or a.num_shards != 1):
+        raise SystemExit("--profile-osdt writes one schedule per problem: give --limit, unsharded")
     if a.profile_osdt and a.half != "fit":
         raise SystemExit("--profile-osdt needs --half fit: it sets the policy's thresholds")
     if a.prompt == "lmeval" and a.task not in LMEVAL:
@@ -536,10 +544,14 @@ def main() -> int:
             "pc_sampler_variant": "full" if log_freq is not None else "position-only",
             "deterministic": det, "provenance": provenance(with_gpu=True)}
     if a.profile_osdt:
-        d = profile_osdt_file(model, records[0], prompts[int(records[0]["doc_id"])], meta,
-                              a.profile_osdt)
-        print(f"[t12] OSDT schedule from problem {d['doc_id']}: {d['schedule']} -> "
-              f"{a.profile_osdt}", flush=True)
+        # One schedule per selected problem (--limit): the first is the baseline's, the others show
+        # how much it depends on the problem (deviation 32).  A schedule that exists is kept.
+        for rec, path in zip(records, profile_paths(a.profile_osdt, len(records))):
+            if path.exists():
+                print(f"[t12] {path} exists: kept", flush=True)
+                continue
+            d = profile_osdt_file(model, rec, prompts[int(rec["doc_id"])], meta, path)
+            print(f"[t12] OSDT schedule from problem {d['doc_id']}: {d['schedule']} -> {path}", flush=True)
         return 0
     osdt = None
     if a.osdt_schedule:

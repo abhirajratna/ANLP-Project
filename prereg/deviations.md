@@ -624,6 +624,19 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       that reason alone. The realised speeds are reported. If the pilot shows that 500 cost too much, the number is lowered before any
       accuracy is read. MBPP has no train problems left over; it takes GSM8K's adj. Dream takes LLaDA's.
       The paper says that adj was not tuned for MBPP or Dream.
+    - *OSDT baseline* (added 31 Dec 2026, after the four schedules below existed and before any development decode).
+      OSDT takes its thresholds from the first problem of the data, as its paper does (arXiv:2511.02077), and
+      the paper argues that they are stable across inputs. Ours vary widely between blocks: LLaDA 0.12 to 0.97 on GSM8K and 0.11
+      to 0.86 on MBPP; Dream 0.17 to 1.00 and 0.08 to 0.27. So: (a) the schedule of the first problem of the fit split is the one
+      in the main table, whatever it scores. (b) Schedules are also made from the next four, so the five problems are
+      GSM8K train 0, 1, 2, 3, 4 and MBPP train 0, 2, 3, 4, 5 (1 is left out by deviation 28). None of the GSM8K five is a fitting or development problem of C3b.
+      The appendix prints all five schedules, the range of speeds each reaches, and each one's development accuracy with its
+      own knobs set to the target speeds, within the 5% above; at one fixed eps the spread in accuracy would mostly be a
+      spread in speed. No schedule is chosen by its score. (c) eps and kappa only lower a threshold, so a schedule may be unable to slow
+      down to a target. Then the table gives OSDT at the reachable speed nearest the target and claims no comparison
+      at the target; C3b and the threshold are also given at that speed, their knobs set by speed alone. The same holds for a target that is too fast.
+      The paper's settings are block thresholds from the lower quartile, with kappa 0.75 and eps 0.20 on GSM8K and 0.80 and 0.10 on HumanEval. It has
+      none for MBPP, where we take block and lower quartile as in both; kappa and eps come from our speed matching everywhere.
     - *Choice.* The smallest adj whose accuracy, averaged over the two speeds, is at most 1.0 point below the highest of
       the three. A problem that fails (non-finite logits, out of memory) counts as wrong for the variant it failed
       under, as in the final table; the number is reported. Threshold and

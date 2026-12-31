@@ -3,6 +3,7 @@
 # official train splits.  Submits and returns; run one stage, look at it, then the next.
 #
 #   bash slurm/submit_g3.sh osdt             # OSDT schedules; also writes the train task files
+#   bash slurm/submit_g3.sh osdt5            # the next four problems' schedules (deviation 32)
 #   bash slurm/submit_g3.sh pilot            # 20 documents per arm, to compare with decode()
 #   bash slurm/submit_g3.sh collect          # LLaDA then Dream, GSM8K train (1,500) + MBPP train
 #   bash slurm/submit_g3.sh test             # split == 0 of the test sets, for deviation 28's check
@@ -55,10 +56,11 @@ trace() {   # trace <run> <model> <task> [limit]
 }
 
 case "${1:-}" in
-osdt)
+osdt|osdt5)
+    n=1; [ "$1" = osdt5 ] && n=5
     for m in $MODELS; do for t in $TASKS; do t="$t-train";
-        submit "g3-osdt-$m-$t" --job-name="c3-osdt-$t" \
-            --export="ALL,C3_MODEL=$m,C3_TASK=$t,C3_HALF=fit,C3_LIMIT=1,C3_TAG=g3-osdt-$m-$t,C3_PROFILE_OSDT=$PERSIST/t12/osdt_${m}_$t.json" \
+        submit "g3-$1-$m-$t" --job-name="c3-osdt-$t" \
+            --export="ALL,C3_MODEL=$m,C3_TASK=$t,C3_HALF=fit,C3_LIMIT=$n,C3_TAG=g3-$1-$m-$t,C3_PROFILE_OSDT=$PERSIST/t12/osdt_${m}_$t.json" \
             slurm/t12.sbatch
     done; done
     ;;
@@ -77,7 +79,7 @@ merge)
         slurm/merge_validate.sbatch
     ;;
 *)
-    sed -n '2,16p' "$0"
+    sed -n '2,17p' "$0"
     exit 2
     ;;
 esac
