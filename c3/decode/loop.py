@@ -140,8 +140,10 @@ def decode(model, x_init, policy, block_length: int | None = None, max_steps: in
                                                    int(blocks[b].size), b, len(blocks))
             every = None
             if needs_state or needs_change:
+                # The same topk as above: torch.topk breaks ties differently for another k, and the
+                # traces hold this one's top token.
                 every = stats if eligible.sum() == masked.sum() else position_stats(
-                    lg, masked[None, :], mask_id, topk=1, chunk=256)
+                    lg, masked[None, :], mask_id, topk=topk, chunk=256)
             if needs_change:
                 # Over every masked position: a block's first step looks back at what its slots
                 # predicted while the previous block was being filled.

@@ -2,7 +2,8 @@
 """Which features does C3b's final version use?  Step 1 of deviation 32.
 
     python scripts/c3b_feature_choice.py --traces <block-decoded gsm8k-train traces>.dataset.json \\
-        --manifest artifacts/split_manifest_gsm8k-train.json --out artifacts/c3/g3_feature_choice_gsm8k.json
+        --manifest artifacts/split_manifest_gsm8k-train.json \\
+        --doc-ids artifacts/c3/g3_fit_docs_gsm8k-train.json --out artifacts/c3/g3_feature_choice_gsm8k.json
 
 Compares, on the active block of a train split's block-decoded traces:
 
@@ -28,6 +29,7 @@ import numpy as np
 
 from fit_c3b_calibrator import (ARMS, load_fit_rows, refuse_overwrite, require_active_block, scores,
                                 top1_gain)
+from c3b_budget_transfer import check_coverage
 from c3.assemble import trace_meta
 from c3.calibrators import (BLOCK_FEATURES, CHANGE_FEATURES, DECODE_FEATURES, POSITION_FEATURES,
                             STRUCTURAL_FEATURES, PositionLogistic, pool_weights)
@@ -67,6 +69,8 @@ def main(argv=None) -> int:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--traces", required=True)
     ap.add_argument("--manifest", required=True)
+    ap.add_argument("--doc-ids", default=None, help="the collection's problem list, if it had one; "
+                    "every problem of the list (else of the manifest) must be in the traces")
     ap.add_argument("--arms", nargs="+", default=list(ARMS))
     ap.add_argument("--folds", type=int, default=5)
     ap.add_argument("--n-boot", type=int, default=10_000)
@@ -84,8 +88,14 @@ def main(argv=None) -> int:
         raise SystemExit(f"{a.traces} is not block-decoded")
     require_active_block(a.traces, True, block)
     docs = np.array(sorted(load_split(a.manifest, task)), np.int64)
+    if a.doc_ids:
+        d = json.loads(Path(a.doc_ids).read_text())
+        if d.get("task") != task or set(d["doc_ids"]) - set(docs.tolist()):
+            raise SystemExit(f"{a.doc_ids} is not a list of {task} problems in the manifest")
+        docs = np.array(sorted(d["doc_ids"]), np.int64)
     model_half = docs[hash_halves(docs, a.conformal_seed) == 0]
 
+    missing = check_coverage(a.traces, a.arms, model_half.tolist(), meta)
     position = [f for f in SETS["F2"][0] if f not in STRUCTURAL_FEATURES]
     rows = load_fit_rows(a.traces, a.arms, model_half, position, STRUCTURAL_FEATURES, block,
                          active_block_only=True, block_features=BLOCK_FEATURES)
@@ -95,9 +105,11 @@ def main(argv=None) -> int:
     counts = doc_boot_counts(codes.size, a.n_boot, label="c3b-feature-choice")
     print(f"[features] {task}: {len(rows):,} active-block rows of {codes.size} documents", flush=True)
 
-    p, s, converged = {}, {}, {}
+    p, s = {}, {}
     for name, (pos, state) in SETS.items():
-        p[name], converged[name] = cross_fit(rows, folds, pos, state)
+        p[name], converged = cross_fit(rows, folds, pos, state)
+        if not converged:
+            raise SystemExit(f"a fit of {name} did not converge, so the comparison does not decide")
         s[name] = scores(p[name], rows, counts, codes)
     gain, compare = {}, {}
     for x, y in (("F0", "F1"), ("F2", "F1"), ("F2", "F0")):
@@ -112,8 +124,9 @@ def main(argv=None) -> int:
                     for k, v in SETS.items()},
            "log_loss": {k: v["log_loss"]["value"] for k, v in s.items()},
            "commit_accuracy": {k: v["commit_acc"] for k, v in s.items()},
-           "converged": converged, "comparisons": compare,
-           "n_docs": int(codes.size), "n_model_half": int(model_half.size), "folds": a.folds,
+           "comparisons": compare,
+           "n_docs": int(codes.size), "n_model_half": int(model_half.size),
+           "missing_docs": missing, "doc_ids_file": a.doc_ids, "folds": a.folds,
            "conformal_seed": a.conformal_seed, "n_boot": a.n_boot, "arms": list(a.arms),
            "holdout": "model half of the train split only; the half that calibrates beta is not read",
            "inputs": {k: {"path": v, "sha256": sha256_file(v)} for k, v in

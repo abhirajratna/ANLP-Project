@@ -61,6 +61,49 @@ def test_the_script_never_uses_the_calibration_half(tmp_path):
         F.main([*args, "--out", str(tmp_path / "c.json")])
 
 
+def test_a_partial_trace_does_not_choose(tmp_path):
+    path, man = _toy(tmp_path)
+    df = pd.read_parquet(path)
+    ids = np.arange(40)[hash_halves(np.arange(40), 2) == 0]
+    df[df["doc_id"] != ids[3]].to_parquet(path, index=False)
+    args = ["--traces", str(path), "--manifest", str(man), "--n-boot", "50", "--folds", "2",
+            "--arms", "decoder:topk_conf:k2", "--out", str(tmp_path / "a.json")]
+    with pytest.raises(SystemExit, match="lacks 1 of"):
+        F.main(args)
+    listed = tmp_path / "ids.json"                    # the collection never asked for that one
+    listed.write_text(json.dumps({"task": "gsm8k-train", "doc_ids": [int(i) for i in range(40) if i != ids[3]]}))
+    F.main([*args, "--doc-ids", str(listed)])
+    assert json.loads((tmp_path / "a.json").read_text())["n_docs"] == ids.size - 1
+    listed.write_text(json.dumps({"task": "gsm8k", "doc_ids": [0]}))
+    with pytest.raises(SystemExit, match="not a list of"):
+        F.main([*args[:-1], str(tmp_path / "b.json"), "--doc-ids", str(listed)])
+
+
+def test_tied_tokens_do_not_look_like_a_changed_prediction():
+    """The previous top token must come from the same tie-break as the current one."""
+    torch = pytest.importorskip("torch")
+    from c3.decode.loop import decode
+    from c3.decode.policies import TopKConfidence
+
+    class Tied:
+        mask_token_id, input_device, name = 255, None, "tied"    # at 64 tokens torch hides it
+
+        def logits(self, t):
+            z = torch.full((1, t.shape[1], 256), -5.0)
+            z[..., 10:40] = 5.0                       # thirty equal best tokens, the same at every step
+            return z
+
+    class Spy(TopKConfidence):
+        needs_change, seen = True, []
+
+        def select(self, stats, ctx):
+            self.seen.append(np.asarray(stats["top1_changed"]))
+            return super().select(stats, ctx)
+
+    decode(Tied(), np.full(24, 255), Spy(2), block_length=8)
+    assert np.concatenate(Spy.seen).sum() == 0
+
+
 def test_a_trace_that_skips_steps_has_no_change_feature():
     df = pd.DataFrame({"doc_id": 0, "position": [5, 5, 5], "step": [0, 1, 2], "ell": [1., 2., 4.],
                        "delta_ell": [np.nan, 1., 2.], "top1": [7, 7, 8]})

@@ -58,6 +58,7 @@ ARMS = ("decoder:topk_conf:k2", "decoder:topk_conf:k4", "decoder:topk_conf:k8")
 BASE_COLUMNS = ["doc_id", "state_id", "position", "ell", "conf", "agree", "mask_kind",
                 "policy", "k", "mask_rate", "n_masked", "step"]
 EPS = 1e-6
+GEN_LENGTH = 256         # the slots of a decode (run_t12.py --gen-length)
 
 
 def arm_filter(arm: str) -> list:
@@ -243,7 +244,7 @@ def refuse_overwrite(out) -> None:
 def load_fit_rows(path: str, arms, fit_docs, position_features,
                   structural=(), block_length: int = 32,
                   active_block_only: bool = False, block_features=(),
-                  gen_length: int = 256) -> FitRows:
+                  gen_length: int = GEN_LENGTH) -> FitRows:
     import pandas as pd
 
     from c3.calibrators import CHANGE_FEATURES
@@ -736,7 +737,10 @@ def main() -> int:
         "structural_features": list(a.structural_features),
         "block_length": int(a.block_length),
         "active_block_only": bool(a.active_block_only),
-        "state_features_over": "every masked position of the state, as c3.decode.loop has them",
+        "state_features_over": {f: "active block" if f in BLOCK_FEATURES else "every masked position"
+                                for f in a.field_features},
+        # block_progress counts blocks of this many slots; run_t12.py refuses another length.
+        "gen_length": GEN_LENGTH,
         "field_features": list(a.field_features),
         "arms": list(a.arms), "weights": "pool (calibrators.pool_weights)",
         "n_fit_docs": n_docs, "n_fit_positions": int(len(rows)),
