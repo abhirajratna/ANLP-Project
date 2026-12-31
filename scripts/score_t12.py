@@ -63,10 +63,35 @@ def _prompt_format(meta: dict | None) -> str | None:
     return p.get("format") if isinstance(p, dict) else p
 
 
+def run_identity(meta: dict) -> dict:
+    """``RUN_FIELDS`` of ``meta``, plus the per-kind calibrator digests when they are what
+    tells two runs apart.
+
+    A run given several calibrators -- one C3a, one C3b -- has no single calibrator, so
+    ``run_t12.calibrator_meta`` leaves ``calibrator_sha256`` None and records
+    ``calibrator_sha256_by_kind`` instead.  Two such runs differing ONLY in their
+    calibrators would then hash alike, and ``read_records`` would take them for one run and
+    keep whichever record for a (config, doc_id) it saw first -- silently, since the
+    completions usually differ and at most a warning is printed.  That is exactly the
+    comparison G3 needs (a C3b fitted on block-decoded traces against one fitted with
+    --active-block-only), so the digests go into the identity.
+
+    Only when ``calibrator_sha256`` is None, so that every run key written before this
+    stays the key it was.
+    """
+    ident = {f: meta.get(f) for f in RUN_FIELDS}
+    if ident.get("calibrator_sha256") is None and meta.get("calibrator_sha256_by_kind"):
+        ident["calibrator_sha256_by_kind"] = meta["calibrator_sha256_by_kind"]
+    # Present only when the run had a schedule, so no earlier run key moves.
+    if meta.get("osdt_schedule_sha256"):
+        ident["osdt_schedule_sha256"] = meta["osdt_schedule_sha256"]
+    return ident
+
+
 def run_info(meta: dict | None, rec: dict, shard: Path) -> tuple[str, dict]:
     """(run key, description) of one record; see the module docstring."""
     if meta is not None:
-        ident = {f: meta.get(f) for f in RUN_FIELDS}
+        ident = run_identity(meta)
         key = hashlib.sha256(json.dumps(ident, sort_keys=True, default=str).encode()).hexdigest()
         return key[:12], {"model": meta.get("model"), "precision": meta.get("precision"),
                           "half": meta.get("half"), "prompt_format": _prompt_format(meta),

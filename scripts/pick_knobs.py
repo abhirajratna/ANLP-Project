@@ -13,9 +13,11 @@ Input: one ``run_t12.py`` output directory per task, run with ``prereg/t12_cal.j
   aggregate tokens per forward pass.  It is not the mean of per-problem ratios (those
   differ by ~10% at tau 0.9).  Only problems every configuration of the run finished count.
 * topk_conf, margin and pc_sampler are exact: k = 2, 4, 8 tokens per step (block 32).
-* threshold, entropy_bounded, klass and c3a: the knob is interpolated so that the speed is
-  2, 4 and 8 tokens per step, linearly in log(speed) against logit(tau) / logit(alpha) /
-  log(gamma) / (logit(tau), log(eps_kl)) along the calibrated path, between the first pair
+* threshold, entropy_bounded, klass, c3a, osdt and c3b: the knob is interpolated so that the
+  speed is 2, 4 and 8 tokens per step, linearly in log(speed) against logit(tau) /
+  logit(alpha) / log(gamma) / (logit(tau), log(eps_kl)) / (logit(kappa), log(eps)) /
+  log(beta) along the calibrated path,
+  between the first pair
   of neighbouring settings that crosses the target.  The picks are therefore monotone in the
   target.  Knobs follow speed only, never fit-half accuracy.
 * A target above the fastest calibrated setting is served by that setting if it is within
@@ -40,8 +42,13 @@ from pathlib import Path
 
 TARGETS = (2.0, 4.0, 8.0)
 TOLERANCE = 0.10
-KNOB_FIELDS = ("policy", "k", "tau", "alpha", "gamma", "eps_kl", "history", "fallback", "lam")
-ADAPTIVE = ("threshold", "entropy_bounded", "klass", "c3a")
+KNOB_FIELDS = ("policy", "k", "tau", "alpha", "gamma", "eps_kl", "history", "fallback", "lam",
+               "kappa", "eps", "beta")
+# Required in every calibration run: the prereg's seven decoders.  ADAPTIVE is the wider
+# set whose knob can be interpolated; an optional one is picked only when the run actually
+# calibrated it, so adding osdt here does not oblige a frozen prereg grid to carry it.
+ADAPTIVE_REQUIRED = ("threshold", "entropy_bounded", "klass", "c3a")
+ADAPTIVE = ADAPTIVE_REQUIRED + ("osdt", "c3b")
 SPEED_METRIC = ("tokens/step of a configuration = gen_length * N / sum(n_forward) over its N "
                 "problems (aggregate, not the mean of per-problem ratios)")
 MATCHING = ("for each C3a setting and task, each baseline at its setting whose tokens/step "
@@ -83,9 +90,21 @@ def _sig2(x: float) -> float:
     return float(f"{x:.2g}")
 
 
+def _osdt_cut(cfg: dict) -> float:
+    """OSDT's effective cutoff from its knobs: min(tau, kappa) (1 - eps), with tau <- kappa.
+
+    The schedule's own tau is per block and comes from Phase 1, so the only part a grid
+    controls is the cap and the slack; the cap binds wherever the profiled tau exceeds it.
+    """
+    if not 0.0 < cfg["eps"] < 1.0:
+        raise ValueError(f"OSDT eps must be in (0, 1) to be swept in log space, got {cfg['eps']!r}")
+    return cfg["kappa"] * (1.0 - cfg["eps"])
+
+
 def _axis(policy: str, cfg: dict) -> float:
     return {"threshold": lambda: -cfg["tau"], "klass": lambda: -cfg["tau"],
-            "entropy_bounded": lambda: cfg["gamma"], "c3a": lambda: cfg["alpha"]}[policy]()
+            "entropy_bounded": lambda: cfg["gamma"], "c3a": lambda: cfg["alpha"],
+            "osdt": lambda: -_osdt_cut(cfg), "c3b": lambda: cfg["beta"]}[policy]()
 
 
 def _coords(policy: str, cfg: dict) -> tuple:
@@ -95,6 +114,15 @@ def _coords(policy: str, cfg: dict) -> tuple:
         return (logit(cfg["alpha"]),)
     if policy == "entropy_bounded":
         return (math.log(cfg["gamma"]),)
+    if policy == "c3b":
+        # The budget is a a sum of (1 - pi_hat) over the committed prefix, so it is a
+        # positive scale, not a probability: log, not logit.  C3b refuses beta <= 0.
+        if not cfg["beta"] > 0.0:
+            raise ValueError(f"C3b beta must be > 0 to be swept in log space, got {cfg['beta']!r}")
+        return (math.log(cfg["beta"]),)
+    if policy == "osdt":
+        _osdt_cut(cfg)                                                      # validates eps
+        return (logit(cfg["kappa"]), math.log(cfg["eps"]))
     return (logit(cfg["tau"]), math.log(cfg["eps_kl"]))                      # klass
 
 
@@ -105,12 +133,17 @@ def _build(policy: str, x: tuple, template: dict) -> dict:
         return {"alpha": round(expit(x[0]), 3)}
     if policy == "entropy_bounded":
         return {"gamma": _sig2(math.exp(x[0]))}
+    if policy == "c3b":
+        return {"beta": _sig2(math.exp(x[0]))}
+    if policy == "osdt":
+        return {"kappa": round(expit(x[0]), 3), "eps": _sig2(math.exp(x[1]))}
     return {"tau": round(expit(x[0]), 3), "eps_kl": _sig2(math.exp(x[1])),
             "history": template["history"], "fallback": template["fallback"]}
 
 
 def _knobs_of(policy: str, cfg: dict) -> dict:
     keys = {"threshold": ("tau",), "c3a": ("alpha",), "entropy_bounded": ("gamma",),
+            "osdt": ("kappa", "eps"), "c3b": ("beta",),
             "klass": ("tau", "eps_kl", "history", "fallback")}[policy]
     return {k: cfg[k] for k in keys}
 
@@ -226,8 +259,12 @@ def build_grid(task: str, meas: dict, n_problems: int, meta: dict) -> dict:
     by_policy = defaultdict(list)
     for m in meas.values():
         by_policy[m["config"]["policy"]].append((m["tokens_per_step"], m["config"]))
-    picks, chosen = [], {p: [] for p in ADAPTIVE}
-    for pol in ADAPTIVE:
+    # An optional adaptive policy counts only when the run calibrated it.  One lone setting
+    # is a malformed grid, not an opt-out, so it still falls into the check below.
+    optional = [p for p in ADAPTIVE if p not in ADAPTIVE_REQUIRED and by_policy[p]]
+    policies = list(ADAPTIVE_REQUIRED) + optional
+    picks, chosen = [], {p: [] for p in policies}
+    for pol in policies:
         if len(by_policy[pol]) < 2:
             sys.exit(f"{task}: {len(by_policy[pol])} calibrated {pol} settings; need at least 2")
         for slot, target in enumerate(TARGETS, 1):
@@ -240,7 +277,7 @@ def build_grid(task: str, meas: dict, n_problems: int, meta: dict) -> dict:
             slots[config_key(cfg)] = slot
             picks.append({"policy": pol, "speed": slot, "target_tokens_per_step": target,
                           "config_key": config_key(cfg), "knobs": knobs, **info})
-    for pol in ADAPTIVE:
+    for pol in policies:
         configs += chosen[pol]
     keys = [config_key(c) for c in configs]
     if len(set(keys)) != len(keys):
@@ -250,7 +287,8 @@ def build_grid(task: str, meas: dict, n_problems: int, meta: dict) -> dict:
     return {
         "what": (f"T12 report-half sweep grid for {task} (plan v2 T12; plan to the final, Parth "
                  "5): LLaDA-8B-Instruct fp16, zero-shot chat prompt, gen_length 256, "
-                 "block_length 32, greedy. 7 decoders x 3 speeds, target tokens/step 2 / 4 / 8 "
+                 f"block_length 32, greedy. {len(configs) // 3} decoders x 3 speeds, target "
+                 "tokens/step 2 / 4 / 8 "
                  "(speed 1 / 2 / 3). Knobs interpolated from FIT-half calibration runs of this "
                  "task only (scripts/pick_knobs.py)."),
         "status": "calibrated", "task": task, "half_used_for_calibration": "fit",

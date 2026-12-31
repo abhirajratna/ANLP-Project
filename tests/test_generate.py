@@ -221,12 +221,12 @@ def test_the_completion_stops_at_the_first_stop_token_and_keeps_every_id():
     assert g["n_forward"] == 4                              # every slot of a block clears 0.5
 
 
-def _sweep(tmp_path, model, configs, meta=None, calibrator=None, **kw):
+def _sweep(tmp_path, model, configs, meta=None, calibrators=None, **kw):
     tok = ChatTok()
     recs = _recs(3)
     prompts = {r["doc_id"]: task_prompt("gsm8k", r, tok) for r in recs}
     return run_t12.run_sweep(model, tok, recs, prompts, configs, tmp_path / "out", "t12.shard0of1",
-                             meta or _meta(), calibrator=calibrator, **kw)
+                             meta or _meta(), calibrators=calibrators, **kw)
 
 
 def test_sweep_is_problem_major_resumes_and_refuses_a_different_run(tmp_path):
@@ -279,8 +279,202 @@ def test_c3a_runs_through_the_sweep_and_logs_every_step(tmp_path):
     from test_c3a_policy import _calibrator
 
     path = _sweep(tmp_path, ToyDiffusionLM(noise_dispersion=0.3), [{"policy": "c3a", "alpha": 0.3}],
-                  calibrator=_calibrator())
+                  calibrators={"context_logistic": _calibrator()})
     for r in _read(path):
         steps = r["c3a_steps"]
         assert len(steps) == r["n_forward"] and sum(s["n_commit"] for s in steps) == 16
         assert steps[0]["mask_rate"] == 1.0 and steps[0]["log_n_masked"] == pytest.approx(np.log(16))
+
+
+# --------------------------------------------------------------------------- #
+# C3a and C3b in one run: one calibrator per kind
+# --------------------------------------------------------------------------- #
+
+def _calibrator_files(tmp_path):
+    """A saved calibrator of each kind, as the two fit scripts write them."""
+    from c3.calibrators import PositionLogistic
+    from test_c3a_policy import _calibrator
+
+    rng = np.random.default_rng(4)
+    ell, margin = rng.normal(0, 3, 1200), rng.uniform(0, 1, 1200)
+    agree = (rng.uniform(size=1200) < 1 / (1 + np.exp(-(0.5 * ell + 2 * (margin - 0.5))))) * 1.0
+    pos = PositionLogistic(position_features=("margin",), field_features=()).fit(
+        ell, agree, {"margin": margin})
+    paths = []
+    for name, cal in (("a.json", _calibrator()), ("b.json", pos)):
+        (tmp_path / name).write_text(json.dumps({"calibrator": cal.to_dict()}))
+        paths.append(str(tmp_path / name))
+    return paths
+
+
+def test_each_calibrated_policy_gets_the_calibrator_of_its_kind(tmp_path):
+    from c3.calibrators import ContextLogistic, PositionLogistic
+
+    a, b = _calibrator_files(tmp_path)
+    for paths in ([a, b], [b, a]):                       # the order of the flags is irrelevant
+        cals = run_t12.load_calibrators(paths)
+        c3a = run_t12.build_policy({"policy": "c3a", "alpha": 0.1}, cals)
+        c3b = run_t12.build_policy({"policy": "c3b", "beta": 0.1}, cals)
+        assert isinstance(c3a.calibrator, ContextLogistic)
+        assert isinstance(c3b.calibrator, PositionLogistic)
+
+
+def test_two_calibrators_of_one_kind_are_refused_naming_both(tmp_path):
+    a, _ = _calibrator_files(tmp_path)
+    copy = tmp_path / "a_again.json"
+    copy.write_text(Path(a).read_text())
+    with pytest.raises(SystemExit) as exc:
+        run_t12.load_calibrators([a, str(copy)])
+    assert a in str(exc.value) and str(copy) in str(exc.value)
+
+
+@pytest.mark.parametrize("policy,have,kind,script", [
+    ("c3b", 0, "position_logistic", "fit_c3b_calibrator.py"),
+    ("c3a", 1, "context_logistic", "fit_c3a_calibrator.py")])
+def test_a_missing_kind_is_refused_naming_the_fit_script(tmp_path, policy, have, kind, script):
+    cals = run_t12.load_calibrators([_calibrator_files(tmp_path)[have]])
+    knob = {"c3a": "alpha", "c3b": "beta"}[policy]
+    with pytest.raises(SystemExit) as exc:
+        run_t12.build_policy({"policy": policy, knob: 0.1}, cals)
+    msg = str(exc.value)
+    assert policy in msg and kind in msg and script in msg
+
+
+def test_every_calibrated_policy_has_a_kind_and_an_unmapped_one_is_refused(tmp_path, monkeypatch):
+    from c3.decode.policies import CALIBRATED
+
+    assert set(CALIBRATED) <= set(run_t12.CALIBRATOR_KIND)
+    cals = run_t12.load_calibrators(_calibrator_files(tmp_path))
+    monkeypatch.delitem(run_t12.CALIBRATOR_KIND, "c3b")
+    with pytest.raises(SystemExit, match="CALIBRATOR_KIND"):
+        run_t12.build_policy({"policy": "c3b", "beta": 0.1}, cals)
+
+
+def _run_main(tmp_path, monkeypatch, configs, calibrator_paths):
+    """run_t12.main() on the CPU toy; returns the meta it wrote."""
+    import c3.data.tasks
+    import c3.traces.models
+
+    def build(*args, **kw):
+        model = c3.traces.models.ToyDiffusionLM(noise_dispersion=0.3)
+        model.tokenizer = ChatTok()
+        return model
+
+    monkeypatch.setattr(c3.data.tasks, "load_task", lambda task, path=None: _recs(1))
+    monkeypatch.setattr(c3.traces.models, "build_model", build)
+    monkeypatch.setattr(c3.traces.models, "set_deterministic", lambda seed: {})
+    grid = tmp_path / "grid.json"
+    grid.write_text(json.dumps(configs))
+    argv = ["run_t12.py", "--task", "gsm8k", "--half", "all", "--configs", str(grid),
+            "--gen-length", "16", "--block-length", "8", "--out-dir", str(tmp_path / "out")]
+    for p in calibrator_paths:
+        argv += ["--calibrator", p]
+    monkeypatch.setattr(sys, "argv", argv)
+    assert run_t12.main() == 0
+    assert all(r["error"] is None for r in _read(tmp_path / "out" / "t12.shard0of1.jsonl"))
+    return json.loads((tmp_path / "out" / "t12.shard0of1.meta.json").read_text())
+
+
+def test_one_calibrator_still_writes_a_string_digest(tmp_path, monkeypatch):
+    pytest.importorskip("torch")
+    a, _ = _calibrator_files(tmp_path)
+    meta = _run_main(tmp_path, monkeypatch, [{"policy": "c3a", "alpha": 0.3}], [a])
+    digest = run_t12.sha256_file(a)
+    assert isinstance(digest, str) and meta["calibrator_sha256"] == digest
+    assert meta["calibrator"] == a
+    assert meta["calibrator_sha256_by_kind"] == {"context_logistic": digest}
+
+
+def test_one_run_scores_c3a_and_c3b_and_records_both_digests(tmp_path, monkeypatch):
+    pytest.importorskip("torch")
+    a, b = _calibrator_files(tmp_path)
+    meta = _run_main(tmp_path, monkeypatch,
+                     [{"policy": "c3a", "alpha": 0.3}, {"policy": "c3b", "beta": 0.3}], [a, b])
+    assert meta["calibrator_sha256"] is None and meta["calibrator"] is None
+    assert meta["calibrator_sha256_by_kind"] == {"context_logistic": run_t12.sha256_file(a),
+                                                 "position_logistic": run_t12.sha256_file(b)}
+    assert meta["calibrator_by_kind"] == {"context_logistic": a, "position_logistic": b}
+
+
+def test_resume_compares_the_digests_by_kind_and_accepts_an_older_meta(tmp_path):
+    path = tmp_path / "t12.shard0of1.meta.json"
+    two = {"context_logistic": "x", "position_logistic": "y"}
+    run_t12.open_run(path, _meta(calibrator_sha256_by_kind=two), False)
+    with pytest.raises(SystemExit, match="calibrator_sha256_by_kind"):    # both digests None
+        run_t12.open_run(path, _meta(calibrator_sha256_by_kind={**two, "position_logistic": "z"}),
+                         False)
+    path.unlink()
+    run_t12.open_run(path, _meta(calibrator_sha256="x"), False)           # no by-kind key
+    new = _meta(calibrator_sha256="x", calibrator_sha256_by_kind={"context_logistic": "x"})
+    assert len(run_t12.open_run(path, new, False)["starts"]) == 2
+    with pytest.raises(SystemExit, match="calibrator_sha256"):
+        run_t12.open_run(path, _meta(calibrator_sha256="w",
+                                     calibrator_sha256_by_kind={"context_logistic": "w"}), False)
+
+
+# --------------------------------------------------------------------------- #
+# OSDT: Phase 1 to a file, the file into the sweep
+# --------------------------------------------------------------------------- #
+
+def _osdt_run(**over):
+    run = {"model": "toy", "model_revision": None, "precision": "fp32", "task": "gsm8k",
+           "gen_length": 16, "block_length": 8, "prompt": {"format": "chat", "fewshot": 0}}
+    return {**run, **over}
+
+
+def _profiled(tmp_path, doc_id=0):
+    from c3.traces.models import ToyDiffusionLM
+
+    rec = _recs(3)[doc_id]
+    path = tmp_path / "osdt.json"
+    written = run_t12.profile_osdt_file(ToyDiffusionLM(noise_dispersion=0.3), rec,
+                                        task_prompt("gsm8k", rec, ChatTok()), _osdt_run(), path)
+    return path, written
+
+
+def test_a_profiled_schedule_survives_the_file_with_integer_blocks(tmp_path):
+    """JSON makes the block keys strings.  Left so, OSDT.schedule.get(0) misses at every
+    block and the policy is the static tau again, with no error."""
+    pytest.importorskip("torch")
+    path, written = _profiled(tmp_path)
+    got = run_t12.load_osdt_schedule(path, _osdt_run())
+    assert sorted(got["schedule"]) == [0, 1]                       # 16 tokens, blocks of 8
+    assert {str(k): v for k, v in got["schedule"].items()} == written["schedule"]
+    policy = run_t12.build_policy({"policy": "osdt", "kappa": 1.0, "eps": 0.0}, osdt=got)
+
+    class Ctx:
+        block, block_step = 1, 0
+    assert policy.tau_eff(Ctx) == pytest.approx(got["schedule"][1])
+
+
+@pytest.mark.parametrize("field,value", [("precision", "fp16"), ("task", "mbpp"),
+                                         ("block_length", 32), ("model", "other")])
+def test_a_schedule_from_another_setting_is_refused(tmp_path, field, value):
+    pytest.importorskip("torch")
+    path, _ = _profiled(tmp_path)
+    with pytest.raises(SystemExit, match=field):
+        run_t12.load_osdt_schedule(path, _osdt_run(**{field: value}))
+
+
+def test_a_schedule_profiled_on_a_report_problem_is_refused(tmp_path):
+    pytest.importorskip("torch")
+    path, _ = _profiled(tmp_path, doc_id=1)
+    manifest = tmp_path / "split.json"
+    manifest.write_text(json.dumps({"0": 0, "1": 1, "2": 0}))
+    with pytest.raises(SystemExit, match="fit half"):
+        run_t12.load_osdt_schedule(path, _osdt_run(), manifest)
+    manifest.write_text(json.dumps({"0": 1, "1": 0, "2": 1}))
+    assert run_t12.load_osdt_schedule(path, _osdt_run(), manifest)["doc_id"] == 1
+
+
+def test_osdt_runs_through_the_sweep_and_is_refused_without_a_schedule(tmp_path):
+    pytest.importorskip("torch")
+    from c3.traces.models import ToyDiffusionLM
+
+    cfg = [{"policy": "osdt", "kappa": 0.75, "eps": 0.2}]
+    with pytest.raises(SystemExit, match="--osdt-schedule"):
+        _sweep(tmp_path, ToyDiffusionLM(), cfg)
+    assert not (tmp_path / "out").exists(), "a refused grid must not open a run"
+    sched = run_t12.load_osdt_schedule(_profiled(tmp_path)[0], _osdt_run())
+    recs = _read(_sweep(tmp_path, ToyDiffusionLM(noise_dispersion=0.3), cfg, osdt=sched))
+    assert [r["error"] for r in recs] == [None] * 3 and all(r["n_committed"] == 16 for r in recs)

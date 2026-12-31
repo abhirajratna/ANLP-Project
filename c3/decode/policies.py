@@ -64,6 +64,9 @@ class StepContext:
     gen_start: int = 0                    # first position of the generated region
     kl_history: dict = field(default_factory=dict)   # position -> recent KLs, newest last
     state: dict | None = None             # decode-time field features (policies with needs_state)
+    block: int = 0                        # index of the active block (0 when undivided)
+    block_step: int = 0                   # steps taken so far inside the active block
+    block_state: dict | None = None       # active-block field features (needs_block_state)
 
 
 def _stable_order(key: np.ndarray) -> np.ndarray:
@@ -128,15 +131,142 @@ class KLASS:
     def select(self, stats, ctx):
         conf = np.asarray(stats["conf"], dtype=np.float64)
         stable = np.zeros(conf.size, dtype=bool)
+        # The reference gates on the step within the block (llada_klass.py:
+        # ``if step >= kl_history_length - 1``), so a block that opens with its history
+        # already full still spends one warm-up step before it may commit in parallel.
+        warm = int(getattr(ctx, "block_step", self.history)) >= self.history - 1
         for j, pos in enumerate(ctx.positions):
             kl = ctx.kl_history.get(int(pos), [])
-            stable[j] = (len(kl) >= self.history and all(v < self.eps_kl for v in kl[-self.history:])
+            stable[j] = (warm and len(kl) >= self.history
+                         and all(v < self.eps_kl for v in kl[-self.history:])
                          and conf[j] > self.tau)
         by_conf = _stable_order(stats["ell"])
         if stable.any():
             order = np.concatenate([by_conf[stable[by_conf]], by_conf[~stable[by_conf]]])
             return order, int(stable.sum())
         return by_conf, min(self.fallback, by_conf.size)
+
+
+_OSDT_STATS = {"mean": None, "q1": 0.25, "q2": 0.5, "median": 0.5, "q3": 0.75}
+
+
+def osdt_schedule(profile, mode: str = "block", mu: str = "q1") -> dict:
+    """OSDT's one-shot ``Calibrate``: a threshold per block, or per step within a block.
+
+    ``profile`` is what the single profiling generation recorded: an iterable of
+    ``(block, block_step, conf)``, ``conf`` being the eligible positions' confidences at
+    that step.  Returns ``{block: tau}`` for ``mode="block"`` and ``{block: [tau, ...]}``,
+    indexed by step within the block, for ``mode="step_block"``.
+
+    The paper names mean, q1, q2 (median) and q3 as the statistic but gives no formula,
+    so we take it over the group's pooled confidences with numpy's linear quantiles.  Its
+    fifth option, "min-whisker", is undefined there and is not implemented.
+    """
+    if mu not in _OSDT_STATS:
+        raise ValueError(f"unknown OSDT statistic {mu!r}; use one of {sorted(_OSDT_STATS)}")
+    q = _OSDT_STATS[mu]
+
+    def stat(vals):
+        a = np.concatenate([np.asarray(v, dtype=np.float64).ravel() for v in vals])
+        return float(a.mean()) if q is None else float(np.quantile(a, q))
+
+    groups: dict = {}
+    for block, block_step, conf in profile:
+        key = int(block) if mode == "block" else (int(block), int(block_step))
+        groups.setdefault(key, []).append(conf)
+    if mode == "block":
+        return {b: stat(v) for b, v in groups.items()}
+    if mode != "step_block":
+        raise ValueError(f"unknown OSDT mode {mode!r}; use 'block' or 'step_block'")
+    out: dict = {}
+    for (b, s), v in sorted(groups.items()):
+        out.setdefault(b, {})[s] = stat(v)
+    return {b: [d[s] for s in sorted(d)] for b, d in out.items()}
+
+
+class OSDTProfiler:
+    """Wraps a policy and records every eligible position's confidence per step.
+
+    OSDT's Phase 1 calibrates on the confidence vector over all eligible masked slots.
+    ``DecodeResult.steps[s].conf`` is *not* that vector -- it holds only the positions the
+    step committed, which are the ones that cleared the static threshold -- so calibrating
+    on it would put every quantile at or above that threshold and collapse the schedule to
+    a constant.  Use this wrapper, or ``profile_osdt``, instead.
+    """
+
+    def __init__(self, inner):
+        self.inner = inner
+        self.name = f"profile[{getattr(inner, 'name', 'policy')}]"
+        self.records: list[tuple[int, int, np.ndarray]] = []
+        for attr in ("needs_kl", "needs_state"):
+            if getattr(inner, attr, False):
+                setattr(self, attr, True)
+
+    def select(self, stats, ctx):
+        self.records.append((int(getattr(ctx, "block", 0)), int(getattr(ctx, "block_step", 0)),
+                             np.asarray(stats["conf"], dtype=np.float64).copy()))
+        return self.inner.select(stats, ctx)
+
+
+def profile_osdt(model, x_init, tau: float = 0.9, mode: str = "block", mu: str = "q1",
+                 **decode_kw) -> dict:
+    """OSDT Phase 1: one static-threshold generation, then ``Calibrate``.
+
+    ``tau`` is the static cutoff the profiling run decodes with (Fast-dLLM's 0.9 in the
+    paper).  Profile on a *fitting* prompt: calibrating on a held-out one would tune the
+    schedule on the data the policy is later scored against.
+    """
+    from .loop import decode
+
+    prof = OSDTProfiler(Threshold(tau=tau))
+    decode(model, x_init, prof, **decode_kw)
+    return osdt_schedule(prof.records, mode=mode, mu=mu)
+
+
+@dataclass
+class OSDT:
+    """One-shot dynamic thresholding (Shen and Ro, arXiv:2511.02077, Algorithm 1).
+
+    One profiling generation gives a threshold per block or per step within a block
+    (``osdt_schedule``); every later prompt of the same task reuses it.  At decode time
+    the stored threshold is capped and relaxed,
+
+        tau_eff = min(tau, kappa) * (1 - eps)
+
+    and every eligible position with ``conf > tau_eff`` is committed -- strict, as in the
+    paper -- or the single most confident one when none clears it.
+
+    Choices the paper leaves open: past the end of a step-block table we hold its last
+    value, and a block with no entry falls back to ``tau``.  Its GSM8K configuration is
+    mode="block", mu="q1", kappa=0.75, eps=0.20.
+    """
+
+    schedule: dict | None = None     # block -> tau, or block -> [tau indexed by block_step]
+    tau: float = 0.9                 # used for a block the profile never saw
+    kappa: float = 0.75
+    eps: float = 0.2
+    name: str = "osdt"
+
+    def tau_eff(self, ctx) -> float:
+        if self.schedule is None:
+            # Without Phase 1 this is a static cutoff at min(tau, kappa) (1 - eps) wearing
+            # OSDT's name, which would quietly turn the dynamic baseline into another
+            # Threshold row.  run_t12's build_policy constructs policies straight from a
+            # grid entry, so refusing here is what stops that reaching a results table.
+            raise ValueError(
+                "OSDT has no profiled schedule: run Phase 1 first (policies.profile_osdt, "
+                "on a fit-split prompt).  A bare tau is a static threshold, not OSDT.")
+        entry = self.schedule.get(int(getattr(ctx, "block", 0)))
+        if isinstance(entry, (list, tuple, np.ndarray)):
+            entry = (entry[min(int(getattr(ctx, "block_step", 0)), len(entry) - 1)]
+                     if len(entry) else None)
+        tau = self.tau if entry is None else float(entry)
+        return min(tau, self.kappa) * (1.0 - self.eps)
+
+    def select(self, stats, ctx):
+        conf = np.asarray(stats["conf"], dtype=np.float64)
+        order = _stable_order(stats["ell"])
+        return order, max(1, int(np.sum(conf > self.tau_eff(ctx))))
 
 
 @dataclass
@@ -217,10 +347,142 @@ class C3a:
         return _stable_order(stats["ell"]), n
 
 
+def budget_prefix(p: np.ndarray, beta: float) -> tuple[np.ndarray, int, float]:
+    """C3b's rule: ``(order, n, spent)`` for the largest n with
+
+        sum_{j <= n} (1 - pi_hat_(j))  <=  beta,
+
+    at least one.  1 - pi_hat >= 0, so the running cost is non-decreasing and
+    ``searchsorted`` finds n directly.
+
+    Factored out because the fit-half diagnostic replays it to compare the budget a
+    step spends against the errors it actually makes.  If the two implementations
+    drifted apart, that check would be validating a rule the decoder does not use.
+    """
+    p = np.asarray(p, dtype=np.float64)
+    order = _stable_order(p)
+    spent = np.cumsum(1.0 - p[order])
+    n = max(1, int(np.searchsorted(spent, beta, side="right")))
+    return order, n, float(spent[n - 1])
+
+
+@dataclass
+class C3b:
+    """Rank by pi_hat per position, and commit while the step's expected errors fit ``beta``.
+
+    Two changes from C3a, which this keeps separate so the ablation can tell them apart.
+
+    *The order.*  C3a ranks by ell because its calibrator cannot do better: every
+    position of a step gets the same field features, so within a step c_hat is a
+    function of ell alone.  ``PositionLogistic`` adds per-position terms (margin,
+    entropy) that differ across the positions of one step, so pi_hat can put a
+    position with a clean single rival ahead of one with the same conf and a long
+    tail.  The order is pi_hat's.
+
+    *The count.*  C3a commits every position with c_hat >= 1 - alpha, a per-token
+    rule under which the positions of a step never interact: ten at c_hat = 0.97 all
+    go, and the step is expected to commit 0.3 wrong tokens.  C3b instead spends a
+    budget, committing the largest n with
+
+        sum_{j <= n} (1 - pi_hat_(j))  <=  beta,
+
+    the expected number of wrong tokens in this step.  Those same ten positions cost
+    0.30 together, so beta = 0.25 stops at eight.  The budget is additive over a
+    decode -- expected wrong commits <= beta x steps -- which a per-token threshold
+    gives no handle on, and it tightens exactly where C3a is loosest: wide steps
+    early in a block, where many mediocre positions each clear 1 - alpha.
+
+    At least one position is always committed; otherwise a step whose cheapest
+    position already costs more than beta would stall the decode forever.
+    """
+
+    beta: float
+    calibrator: object = field(default=None, repr=False)
+    clamp: bool = True
+    log: list | None = field(default=None, repr=False)
+    name: str = "c3b"
+
+    def __post_init__(self) -> None:
+        if not self.beta > 0:
+            raise ValueError(f"beta must be positive, got {self.beta}")
+
+    def _used(self) -> list:
+        return list(getattr(self.calibrator, "used", ()) or ())
+
+    @property
+    def needs_state(self) -> bool:
+        """Only ask the loop for the region-wide features if the fit actually used one."""
+        from ..frame import FIELD_FEATURES
+        return any(n in FIELD_FEATURES for n in self._used())
+
+    @property
+    def needs_block_state(self) -> bool:
+        from ..calibrators import BLOCK_FEATURES
+        return any(n in BLOCK_FEATURES for n in self._used())
+
+    @property
+    def needs_structural(self) -> bool:
+        """Where the slots sit.  On the MBPP fit half these are what the ranking is
+        actually made of: margin and entropy take top-1 commit accuracy from 0.8383 to
+        0.8406, and adding these takes it to 0.8737."""
+        from ..calibrators import STRUCTURAL_FEATURES
+        return any(n in STRUCTURAL_FEATURES for n in self._used())
+
+    def features(self, stats, ctx) -> tuple[dict, list]:
+        """(every feature the calibrator wants, the names outside its fit range).
+
+        A name present in ``stats`` is per-position and is taken from there; anything
+        else is a per-state feature and comes from the step's state, the block's state
+        last so a block feature wins a name collision.
+        """
+        state = {}
+        if getattr(ctx, "state", None):
+            state.update(ctx.state)
+        if getattr(ctx, "block_state", None):
+            state.update(ctx.block_state)
+        ranges = getattr(self.calibrator, "feature_ranges", None) or {}
+        feats, outside = {}, []
+        for name in self._used():
+            if name in stats:
+                v = np.asarray(stats[name], dtype=np.float64)
+            elif name in state:
+                v = np.float64(state[name])
+            else:
+                raise ValueError(f"C3b's calibrator needs {name!r}, which is neither a "
+                                 f"per-position statistic of this step nor in its state")
+            r = ranges.get(name)
+            if r is not None and (np.any(v < r["min"]) or np.any(v > r["max"])):
+                outside.append(name)
+                if self.clamp:
+                    v = np.clip(v, r["min"], r["max"])
+            feats[name] = v
+        return feats, outside
+
+    def calibrated(self, stats, ctx) -> tuple[np.ndarray, list]:
+        """(pi_hat for every eligible position, the features outside the fit range)."""
+        if self.calibrator is None:
+            raise ValueError("C3b needs a fitted calibrator")
+        feats, outside = self.features(stats, ctx)
+        p = self.calibrator.predict_arrays(np.asarray(stats["ell"], dtype=np.float64), feats)
+        if not np.all(np.isfinite(p)):
+            raise ValueError("C3b's calibrator returned a non-finite pi_hat")
+        return p, outside
+
+    def select(self, stats, ctx):
+        p, outside = self.calibrated(stats, ctx)
+        order, n, spent = budget_prefix(p, self.beta)
+        if self.log is not None:
+            self.log.append({"step": int(ctx.step), "block": int(getattr(ctx, "block", 0)),
+                             "n_eligible": int(p.size), "n_commit": n,
+                             "spent": spent, "budget": float(self.beta),
+                             "outside": outside})
+        return order, n
+
+
 POLICIES = {"topk_conf": TopKConfidence, "margin": Margin, "threshold": Threshold,
-            "entropy_bounded": EntropyBounded, "klass": KLASS, "pc_sampler": PCSampler,
-            "c3a": C3a}
-CALIBRATED = ("c3a",)
+            "entropy_bounded": EntropyBounded, "klass": KLASS, "osdt": OSDT,
+            "pc_sampler": PCSampler, "c3a": C3a, "c3b": C3b}
+CALIBRATED = ("c3a", "c3b")
 
 
 def unigram_log_freq(token_arrays, vocab_size: int, smoothing: float = 1.0) -> np.ndarray:

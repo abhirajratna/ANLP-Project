@@ -79,6 +79,7 @@ def decode(model, x_init, policy, block_length: int | None = None, max_steps: in
     """Decode every masked slot of ``x_init`` (one sequence) with ``policy``."""
     import torch
 
+    from ..calibrators import block_field_features, structural_features
     from ..traces.models import check_finite_logits
 
     x = np.array(x_init, dtype=np.int64, copy=True)
@@ -91,9 +92,12 @@ def decode(model, x_init, policy, block_length: int | None = None, max_steps: in
     gen = torch.Generator().manual_seed(int(seed))
     needs_kl = bool(getattr(policy, "needs_kl", False))
     needs_state = bool(getattr(policy, "needs_state", False))
+    needs_block_state = bool(getattr(policy, "needs_block_state", False))
+    needs_structural = bool(getattr(policy, "needs_structural", False))
     region_size = int(region.sum())
     prev_logp: dict[int, object] = {}
     kl_history: dict[int, list] = {}
+    block_steps: dict[int, int] = {}      # block -> steps already taken in it (OSDT's schedule)
     res = DecodeResult(tokens=x)
     cap = max_steps if max_steps is not None else int(region.sum()) + 1
 
@@ -116,7 +120,21 @@ def decode(model, x_init, policy, block_length: int | None = None, max_steps: in
             stats = position_stats(lg, eligible[None, :], mask_id,
                                    true_ids=None if ref is None else ref[None, :], topk=topk,
                                    chunk=256)
-            state = None
+            if needs_structural:
+                # Per-position, like everything else position_stats returns, but read off
+                # the canvas instead of the logits: how far the slot is from any token
+                # already decided, and where it falls in the block being filled.  The
+                # whole canvas is passed, not the block -- a slot at a block's first
+                # position is anchored by the committed end of the block before it, and a
+                # block-sized view would call it unanchored.  No forward pass is involved.
+                stats.update(structural_features(x == mask_id, positions,
+                                                 int(blocks[b][0]), int(blocks[b][-1]) + 1))
+            state = block_state = None
+            if needs_block_state:
+                # block_mask_rate is the share of the ACTIVE BLOCK still masked, which the
+                # region-wide mask_rate cannot express under block decoding.
+                block_state = block_field_features(stats["ell"], int(positions.size),
+                                                   int(blocks[b].size), b, len(blocks))
             if needs_state:
                 # The field features the calibrator was fitted on: over every masked
                 # position of the generated region (the traces have no blocks), with
@@ -124,27 +142,43 @@ def decode(model, x_init, policy, block_length: int | None = None, max_steps: in
                 every = stats if eligible.sum() == masked.sum() else position_stats(
                     lg, masked[None, :], mask_id, topk=1, chunk=256)
                 state = state_field_features(every["ell"], int(masked.sum()), region_size)
-            if needs_kl or sample:
+            if sample:
                 z = lg[0, torch.as_tensor(positions, device=lg.device)].float()
                 if 0 <= mask_id < z.shape[-1]:
                     z[:, mask_id] = float("-inf")
             if needs_kl:
-                logp = torch.log_softmax(z, dim=-1)
-                for j, pos in enumerate(positions.tolist()):
+                # Every masked position, not just the active block's: the reference keeps
+                # p_prev and kl_history for the whole sequence, so a block's positions
+                # arrive with history already accumulated and need one warm-up step
+                # rather than two.  Costs memory (one log-prob row per masked position),
+                # no extra forward pass.
+                kl_pos = np.flatnonzero(masked)
+                zk = lg[0, torch.as_tensor(kl_pos, device=lg.device)].float()
+                if 0 <= mask_id < zk.shape[-1]:
+                    zk[:, mask_id] = float("-inf")
+                logp = torch.log_softmax(zk, dim=-1)
+                for j, pos in enumerate(kl_pos.tolist()):
                     if pos in prev_logp:
                         old = prev_logp[pos]
-                        # KL(p_prev || p_now), full vocabulary (KLASS Eq. 6).  The mask
-                        # token is -inf in both, and 0 * (-inf - -inf) would make it NaN.
-                        p_old = old.exp()
-                        terms = torch.where(p_old > 0, p_old * (old - logp[j]),
-                                            torch.zeros_like(p_old))
+                        # KL(p_now || p_prev), full vocabulary (KLASS Eq. 6).  This is the
+                        # direction the official implementation uses -- llada_klass.py
+                        # computes p_curr * (log p_curr - log p_prev) -- and KL is not
+                        # symmetric, so the order decides which positions read as stable.
+                        # The mask token is -inf in both, and 0 * (-inf - -inf) would be NaN.
+                        now = logp[j]
+                        p_now = now.exp()
+                        terms = torch.where(p_now > 0, p_now * (now - old),
+                                            torch.zeros_like(p_now))
                         kl = float(terms.sum().clamp_min(0.0))
                         kl_history.setdefault(pos, []).append(kl)
                     prev_logp[pos] = logp[j].clone()
         res.n_forward += 1
 
+        block_step = block_steps.get(b, 0)
         ctx = StepContext(step=step, positions=positions, gen_start=gen_start,
-                          kl_history=kl_history, state=state)
+                          kl_history=kl_history, state=state, block=b, block_step=block_step,
+                          block_state=block_state)
+        block_steps[b] = block_step + 1
         order, n_commit = policy.select(stats, ctx)
         n_commit = max(1, min(int(n_commit), positions.size))
         chosen = np.asarray(order[:n_commit], dtype=np.int64)

@@ -90,6 +90,63 @@ def test_klass_interpolates_tau_and_eps_along_the_path():
     assert knobs["history"] == 2 and knobs["fallback"] == 1
 
 
+OSDT_CAL = [{"policy": "osdt", "kappa": 0.95, "eps": 0.01},
+            {"policy": "osdt", "kappa": 0.6, "eps": 0.2}]
+
+
+def test_a_run_without_osdt_still_produces_the_prereg_seven(tmp_path):
+    """osdt is optional: the frozen prereg grid does not calibrate it, and must still work."""
+    g = make_run(tmp_path, "cal-gsm8k", "gsm8k", cal_configs())
+    grid = pk.pick_runs([g])["gsm8k"]
+    assert len(grid["configs"]) == 21
+    assert not [c for c in grid["configs"] if c["policy"] == "osdt"]
+    assert "7 decoders" in grid["what"]
+
+
+def test_osdt_is_picked_when_a_run_calibrated_it(tmp_path):
+    g = make_run(tmp_path, "cal-gsm8k", "gsm8k", cal_configs() + OSDT_CAL)
+    grid = pk.pick_runs([g])["gsm8k"]
+    picked = [c for c in grid["configs"] if c["policy"] == "osdt"]
+    assert len(picked) == 3                               # one per speed
+    assert all(set(c) == {"policy", "kappa", "eps"} for c in picked)
+    assert len(grid["configs"]) == 24
+    assert "8 decoders" in grid["what"]
+    # Faster speeds get a lower effective cutoff.
+    cuts = [pk._osdt_cut(c) for c in picked]
+    assert cuts == sorted(cuts, reverse=True)
+
+
+def test_one_lone_osdt_setting_is_an_error_not_a_silent_opt_out(tmp_path):
+    g = make_run(tmp_path, "cal-gsm8k", "gsm8k", cal_configs() + OSDT_CAL[:1])
+    with pytest.raises(SystemExit, match="osdt"):
+        pk.pick_runs([g])
+
+
+def test_osdt_interpolates_the_cap_and_the_slack_along_the_path():
+    pts = [(2.0, {"policy": "osdt", "kappa": 0.9, "eps": 0.01}),
+           (8.0, {"policy": "osdt", "kappa": 0.5, "eps": 0.2})]
+    knobs, _ = pk.pick_for_target("osdt", pts, 4.0)
+    assert knobs["kappa"] == pytest.approx(0.75, abs=1e-3)
+    assert knobs["eps"] == pytest.approx(0.045, rel=0.05)      # geometric midpoint
+    assert set(knobs) == {"kappa", "eps"}
+
+
+def test_osdt_picks_get_more_aggressive_with_the_target():
+    pts = [(2.0, {"policy": "osdt", "kappa": 0.95, "eps": 0.01}),
+           (4.0, {"policy": "osdt", "kappa": 0.8, "eps": 0.05}),
+           (8.0, {"policy": "osdt", "kappa": 0.6, "eps": 0.2})]
+    cuts = [pk._osdt_cut(pk.pick_for_target("osdt", pts, t)[0]) for t in (2.0, 4.0, 8.0)]
+    assert cuts == sorted(cuts, reverse=True)      # a faster target means a lower cutoff
+
+
+def test_an_osdt_slack_outside_the_unit_interval_is_refused():
+    # eps = 0 cannot be swept in log space, and a schedule relaxed by 100% commits
+    # everything; both mean a malformed grid rather than a usable setting.
+    for bad in (0.0, 1.0, -0.1):
+        with pytest.raises(ValueError):
+            pk._osdt_cut({"kappa": 0.8, "eps": bad})
+
+
 def test_target_far_outside_the_calibrated_range_is_refused():
     pts = tau_points((2.0, 0.9), (4.0, 0.8))
     with pytest.raises(pk.OutOfRange):
@@ -129,7 +186,9 @@ def path_nfes(klass_top):
     (klass_top = the fastest of klass's six)."""
     nfes = [128, 96, 64, 48, 32, 24, 16, 12, 8]
     return {"threshold": nfes[:8], "entropy_bounded": nfes, "c3a": nfes[:8],
-            "klass": nfes[:5] + [klass_top]}
+            "klass": nfes[:5] + [klass_top],
+            "osdt": [128, 32],            # optional: 2 and 8 tokens/step, bracketing the targets
+            "c3b": [128, 32]}             # likewise, with beta rather than a cap
 
 
 def make_run(root, name, task, configs, scale=1.0, klass_top=24, half="fit",
@@ -300,3 +359,53 @@ def test_grid_loads_through_run_t12_and_keys_agree(tmp_path):
     assert set(grid["speed_of_config"]) == {run_t12.config_key(c) for c in loaded}
     # the calibration grid itself loads too, and is what --half fit runs
     assert len(run_t12.load_configs(CAL)) == 32
+
+
+# --- c3b: the step-risk budget ---------------------------------------------------
+# C3b's knob is beta, the budget a step may spend: sum over the committed prefix of
+# (1 - pi_hat).  Larger beta commits more per step, so unlike tau it runs the same way
+# as speed.  It is a positive scale, not a probability, so it is swept in log(beta).
+
+C3B_CAL = [{"policy": "c3b", "beta": 0.05}, {"policy": "c3b", "beta": 2.0}]
+
+
+def test_c3b_beta_increases_with_speed_and_is_geometric():
+    pts = [(2.0, {"policy": "c3b", "beta": 0.05}), (8.0, {"policy": "c3b", "beta": 3.2})]
+    picks = [pk.pick_for_target("c3b", pts, t)[0]["beta"] for t in (2.0, 4.0, 8.0)]
+    assert picks == sorted(picks)
+    assert picks[0] == pytest.approx(0.05, rel=0.05) and picks[-1] == pytest.approx(3.2, rel=0.05)
+    assert picks[1] == pytest.approx(math.sqrt(0.05 * 3.2), rel=0.05)   # log(beta), not beta
+
+
+def test_a_non_positive_beta_is_refused_rather_than_swept():
+    """log(0) is -inf and a negative budget has no meaning; C3b itself rejects beta <= 0."""
+    for bad in (0.0, -0.5):
+        with pytest.raises(ValueError, match="beta"):
+            pk._coords("c3b", {"policy": "c3b", "beta": bad})
+
+
+def test_a_run_without_c3b_still_produces_the_prereg_seven(tmp_path):
+    """c3b is optional, exactly as osdt is: a frozen prereg grid must not be obliged to
+    carry it."""
+    g = make_run(tmp_path, "cal-gsm8k", "gsm8k", cal_configs())
+    grid = pk.pick_runs([g])["gsm8k"]
+    assert not [c for c in grid["configs"] if c["policy"] == "c3b"]
+    assert len(grid["configs"]) == 21
+
+
+def test_c3b_is_picked_when_a_run_calibrated_it(tmp_path):
+    g = make_run(tmp_path, "cal-gsm8k", "gsm8k", cal_configs() + C3B_CAL)
+    grid = pk.pick_runs([g])["gsm8k"]
+    picked = [c for c in grid["configs"] if c["policy"] == "c3b"]
+    assert len(picked) == 3
+    assert all(set(c) == {"policy", "beta"} for c in picked)
+    assert [c["beta"] for c in picked] == sorted(c["beta"] for c in picked)
+    assert len(grid["configs"]) == 24
+
+
+def test_c3b_and_osdt_can_both_be_picked_in_one_run(tmp_path):
+    g = make_run(tmp_path, "cal-gsm8k", "gsm8k", cal_configs() + OSDT_CAL + C3B_CAL)
+    grid = pk.pick_runs([g])["gsm8k"]
+    assert len(grid["configs"]) == 27
+    for p in ("osdt", "c3b"):
+        assert len([c for c in grid["configs"] if c["policy"] == p]) == 3

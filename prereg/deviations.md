@@ -390,7 +390,36 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       of 32 are right 48% of the time and all masked positions 32%, and winners are right more often in
       each of the seven bands from 0.3 to 0.999. (The edges give 117 to 119 bins, not 60: two
       sets of 60-quantiles, merged.)
-
+26. **Section 6 (decoding) expanded beyond the frozen grid, for the v2 manuscript.** The
+    pre-registered T12 grid (`prereg/t12_cal.json`) stands unchanged and every arm in it is
+    still run and reported. Four things are added around it, none of which alters a frozen
+    choice.
+    (a) *KLASS was computing the KL backwards.* The reference implementation
+    (`shkim0116/KLASS`, `src/model/llada_klass.py`) accumulates `p_curr * (log p_curr -
+    log p_prev)`, i.e. `KL(p_now || p_prev)`; ours had the arguments the other way round,
+    and KL is not symmetric, so the stability test was reading the wrong positions. Fixed
+    at `0f1f274`, with the history kept for the whole sequence and one warm-up step per
+    block at `2d2e871`. On a scripted case isolating the gate the two directions give 0.208
+    and 0.034. Every KLASS number produced before the fix is withdrawn, not corrected: they
+    are regenerated in the unified sweep, and none is quoted anywhere in v2.
+    (b) *OSDT added as a baseline* (Shen & Ro, arXiv:2511.02077, Algorithm 1), with its
+    threshold schedule profiled on fit-split data only. It is an addition to the comparison
+    set, not a replacement for a pre-registered arm; `prereg/t12_cal.json` is untouched, and
+    the code keeps the pre-registered seven mandatory while OSDT is calibrated only when
+    present (`scripts/pick_knobs.py`, `ADAPTIVE_REQUIRED`). An unprofiled OSDT refuses to
+    run rather than silently degrading to a static threshold.
+    (c) *C3++ added*: a per-position ranker (`C3b`) over statistics the step's own forward
+    pass already yields, a cumulative step-risk budget `sum_{j<=n} (1 - pi_hat_(j)) <= beta`,
+    and a conformal calibration of beta (`c3/crc.py`). All design, fitting and knob choice
+    is on `split == 0` only.
+    (d) *Full official test splits.* v2 reports GSM8K-test (1319), MBPP-test (500) and
+    HumanEval (164) in full, rather than the truncated runs the original schedule forced,
+    so the numbers are directly comparable to published results. Because the policies were
+    designed on `split == 0`, which is part of those test sets, every full-test table also
+    reports the `split == 1` slice (GSM8K 659, MBPP 250) as the clean check.
+    The reason for all four is that the work is now held to conference rather than course
+    standards; none of them touches the fit/report split, the sign convention
+    (Delta = conf - agree) or any pre-registered estimator.
 27. **C1: mask rate, reported and used in the 2x2 (new, exploratory).** Written before the run of the
     second point. (26 is parth's, on section 6.)
     - **Deviation 22 was computed but left out of the paper.** Its results
