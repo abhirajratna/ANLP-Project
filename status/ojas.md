@@ -1,6 +1,6 @@
 ---
 member: ojas
-updated: 2026-12-31T12:50:06Z
-branch: ojas/c2-dpar-wording
+updated: 2026-12-31T13:00:31Z
+branch: ojas/c2-instruct-dpar
 ---
-c2-probe: #100 and #101 passed; #98 waits on ojas's approval to merge
+c2-probe: adding LLaDA-8B-Instruct GSM8K/MBPP documents to T10 (code only; Ada unreachable from here)
