@@ -37,6 +37,8 @@ def roots(tmp_path_factory):
 
 def test_merge_takes_each_number_from_the_right_run(roots, tmp_path):
     M.main(["--published", str(roots / "pub"), "--rerun", str(roots / "re"), "--out", str(tmp_path)])
+    with pytest.raises(SystemExit, match="not empty"):
+        M.main(["--published", str(roots / "pub"), "--rerun", str(roots / "re"), "--out", str(tmp_path)])
     res = json.loads((tmp_path / "c1/A/results.json").read_text())
     corr = json.loads((roots / "re/corrected/A/results.json").read_text())["by_mask_kind"]["uniform"]
     r = res["by_mask_kind"]["uniform"]

@@ -1,11 +1,11 @@
-"""E2: the field effect -- the real winner's curse (plan v2 T6, Prop. 2).
+"""E2: the field effect -- the real winner's curse (plan v2 T6; the paper's prop:split).
 
 For winners of pools of size m, with pi(l) the ordinary calibration curve and
 pi(l, s) the context-aware one:
 
     Delta(m) = E_m[c - pi(l)]            ordinary miscalibration seen through selection
              + E_m[pi(l) - pi(l, s)]     the field term
-             + E_m[pi(l, s) - a]         zero in expectation under Prop. 1
+             + E_m[pi(l, s) - a]         zero in expectation under the paper's prop:select
 
 Each term is computed on the same winners with the same document weights and
 the same resamples, so the three add up to Delta(m) exactly, point estimate and
@@ -63,7 +63,7 @@ def decompose(pools: AnalysisFrame | None, pos: PositionFrame, pi_own: np.ndarra
               pi_ctx: np.ndarray, codes: np.ndarray, counts: np.ndarray,
               pos_mask: np.ndarray | None = None, exact_m1: bool = True, method: str = "mc",
               pool_sizes=POOL_SIZES, min_state_size: int = 1) -> FieldDecomposition:
-    """The Prop. 2 decomposition of Delta(m), term by term.
+    """The decomposition (prop:split) of Delta(m), term by term.
 
     ``method="exact"`` uses the closed-form expectation over all pools
     (``pools`` may then be None); ``"mc"`` the drawn pools.
@@ -91,9 +91,9 @@ def icc_residuals(pos: PositionFrame, pi_ctx: np.ndarray, codes: np.ndarray,
                   alpha: float = 0.05) -> dict:
     """ICC(1) of the residuals a - pi_hat(l, s) within masked states (T6(4)).
 
-    Prop. 1 assumes positions are independent given the state; residual
-    correlation within a state is the direct symptom of shared errors (the
-    "misreading" scenario).  One-way ANOVA with unequal group sizes (the k0
+    Correctness correlated between the positions of a state.  Descriptive: it neither
+    implies nor excludes residual selection, which is about what the other *scores* say
+    of a token's correctness (prop:select and its proof).  One-way ANOVA with unequal group sizes (the k0
     correction); the document bootstrap reweights whole documents, and each
     state inherits its document's weight.
     """
