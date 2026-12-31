@@ -16,7 +16,7 @@ N, GEN = 80, 256
 
 
 @pytest.fixture
-def bench(tmp_path):
+def bench(tmp_path, monkeypatch):
     """run(name, configs, speed, right=..., docs=...) writes a run_t12 output directory."""
     docs = list(range(N))
     man = tmp_path / "split.json"
@@ -24,6 +24,8 @@ def bench(tmp_path):
     (tmp_path / "split.meta.json").write_text(json.dumps({"task": "gsm8k-train"}))
     ids = tmp_path / "ids.json"
     ids.write_text(json.dumps({"task": "gsm8k-train", "doc_ids": docs}))
+    monkeypatch.setattr(D, "DOC_IDS", ids)
+    monkeypatch.setattr(D, "SPEED_N", 20)
     task = tmp_path / "task.jsonl"
     task.write_text("".join(json.dumps({"doc_id": d, "task": "gsm8k-train", "question": "q", "prompt": "q",
                                         "answer": "so #### 7"}) + "\n" for d in range(7473)))
@@ -32,7 +34,8 @@ def bench(tmp_path):
         out = tmp_path / name
         out.mkdir()
         meta = {"half": "fit", "task": "gsm8k-train", "model": "m", "prompt": {"format": "chat"}, "gen_length": GEN,
-                "manifest": str(man), "doc_ids": docs, "doc_ids_file": str(ids), "doc_ids_file_sha256": "x",
+                "manifest": str(man), "doc_ids": docs, "configs": configs,
+                "doc_ids_file_sha256": hashlib.sha256(ids.read_bytes()).hexdigest(),
                 "limit": limit, "task_jsonl_sha256": hashlib.sha256(task.read_bytes()).hexdigest(),
                 "configs_sha256": name, **over}
         (out / "t12.shard0of1.meta.json").write_text(json.dumps(meta))
@@ -96,13 +99,14 @@ def test_the_choice_and_a_failed_problem_counts_as_wrong(bench):
     c = grid["configs"][4]
     assert D.variant(c) == ("c3b", 8.0)
     run = bench("scored", grid["configs"], _speed, right=lambda c, d: d % 2 == 0 or c.get("adj") == 8.0,
-                fail={(K.config_key(c), d) for d in range(8)})
+                fail={(K.config_key(c), d) for d in range(4)})
     res = D.choose([run], bench.task, 50)
     acc = {(r["policy"], r["adj"]): r for r in res["rows"]}
     assert res["chosen_adj"] == 8.0 and acc["c3b", 0.0]["accuracy"]["value"] == .5
-    assert acc["c3b", 8.0]["by_speed"]["4"]["accuracy"]["value"] == pytest.approx(72 / 80)
-    assert acc["c3b", 8.0]["by_speed"]["4"]["n_failed"] == 8 and acc["c3b", 8.0]["by_speed"]["8"]["n_failed"] == 0
-    assert acc["c3b", 8.0]["minus_c3b_adj0"]["value"] == pytest.approx(.45)
+    assert acc["c3b", 8.0]["by_speed"]["4"]["accuracy"]["value"] == pytest.approx(76 / 80)
+    assert acc["c3b", 8.0]["by_speed"]["4"]["n_failed"] == 4 and acc["c3b", 8.0]["by_speed"]["8"]["n_failed"] == 0
+    assert acc["c3b", 8.0]["minus_c3b_adj0"]["value"] == pytest.approx(.475)
+    assert res["n_finished_by_every_setting"] == 76
 
 
 @pytest.mark.parametrize("acc,want", [((.60, .609, .605), 0.0), ((.60, .605, .611), 2.0), ((.60, .60, .62), 8.0),
@@ -138,8 +142,13 @@ def test_accuracies_are_moved_to_the_exact_speed_along_one_slope():
 def test_a_failed_problem_leaves_every_settings_speed():
     r = {"a": {d: {"n_forward": 64, "policy": "topk_conf", "k": 4} for d in range(4)},
          "b": {d: {"n_forward": 64 if d else 640, "policy": "topk_conf", "k": 4} for d in range(4)}}
+    for i in range(4, 40):
+        r["a"][i] = r["b"][i] = r["b"][1]
     del r["a"][0]
-    assert D.matched(r, range(4), GEN)[1] == {"a": 4, "b": 4}
+    assert D.matched(r, range(40), GEN)[1] == {"a": 4, "b": 4}
+    del r["a"][1], r["a"][2]
+    with pytest.raises(SystemExit, match="only 37 of 40"):
+        D.matched(r, range(40), GEN)
 
 
 def test_a_calibrator_without_the_chosen_features_is_refused(tmp_path):
@@ -160,3 +169,13 @@ def test_a_calibrator_without_the_chosen_features_is_refused(tmp_path):
         D.check_features(meta_bad, bad, step1)
     with pytest.raises(SystemExit, match="not the C3b calibrator of the runs"):
         D.check_features(meta, bad, step1)
+
+
+def test_an_unfinished_speed_run_and_another_problem_list_are_refused(bench):
+    small = bench("small", SMALL, _speed, docs=list(range(20)), limit=20)
+    log = small / "t12.shard0of1.jsonl"
+    log.write_text("".join(log.read_text().splitlines(keepends=True)[:-3]))
+    with pytest.raises(SystemExit, match="unfinished settings"):
+        D.make_grid(small)
+    with pytest.raises(SystemExit, match="not a run on the development problems"):
+        D.make_grid(bench("fit", SMALL, _speed, docs=list(range(20)), limit=20, doc_ids_file_sha256="fit docs"))

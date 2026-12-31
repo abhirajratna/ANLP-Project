@@ -641,7 +641,9 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       the three. The accuracies compared are moved to the exact target speeds (added 31 Dec 2026, before any development
       decode; abhiraj): two variants 5% either side of a target are 10% apart, worth about 1.6 points at the threshold's
       October rate of 11.3 points per doubling from 4 to 8 tokens per step. The slope is accuracy per doubling of speed, the mean of the three C3b variants' own
-      between their two settings, recomputed in every resample. Raw accuracies are reported beside, with the adj they would give. A problem that fails (non-finite logits, out of memory) counts as wrong for the variant it failed
+      between their two settings, recomputed in every resample. Raw accuracies are reported beside, with the adj they would give. Speeds are taken over the problems that every
+      decoded setting finished, at least 95% of the 500, or nothing is chosen; accuracy counts all 500. The resamples keep the
+      measured speeds fixed. A problem that fails (non-finite logits, out of memory) counts as wrong for the variant it failed
       under, as in the final table; the number is reported. Threshold and
       top-k are decoded beside them, and top-k with the same neighbour cost (adj = 8), to tell whether a gain
       comes from C3b or from the penalty; it takes no part in the choice. With 500 problems a paired difference has a standard error of about 2

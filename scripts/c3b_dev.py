@@ -21,7 +21,8 @@ that decides, so each C3b accuracy is moved to its exact target along one slope:
 doubling of speed, averaged over the three variants (recomputed in every resample).  Then: the smallest
 adj whose adjusted accuracy, averaged over the two speeds, is at most 1.0 point below the highest of the
 three.  Raw values are reported beside, with the adj they would give.  A failed problem counts as wrong,
-and speeds are taken over the problems that every setting finished.  The other rows take no part.
+and speeds are taken over the problems that every setting finished, at least 95% of them.  The other
+rows take no part.
 """
 from __future__ import annotations
 
@@ -38,7 +39,10 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import pick_knobs as K  # noqa: E402
 
 TARGETS = (4.0, 8.0)
+SPEED_N = 50                 # problems of the speed run
 WITHIN = 0.05                # of the target speed
+FINISHED = 0.95              # of the problems, by every setting, for a speed to count
+DOC_IDS = ROOT / "artifacts" / "c3" / "g3_dev_docs_gsm8k-train.json"
 SLACK = 0.010                # accuracy an adj may lose to the highest and still be taken
 ADJ = (0.0, 2.0, 8.0)
 VARIANTS = [("c3b", a) for a in ADJ] + [("threshold", 0.0), ("topk_conf", 0.0), ("topk_conf", 8.0)]
@@ -57,21 +61,25 @@ def setting(var, knob: float) -> dict:
 
 
 def read(dirs) -> tuple[dict, dict]:
-    """(meta, {config key: {doc_id: record}}) of runs that differ in their grid only."""
-    meta, recs = None, {}
+    """(meta, {config key: {doc_id: record}}) of runs on the development problems that differ in their
+    grid only.  ``meta["commits"]`` lists the code versions."""
+    from c3.provenance import sha256_file
+
+    meta, recs, commits = None, {}, set()
     for d in dirs:
         m, by = K.load_run(d)
         diff = [f for f in SAME if meta and m.get(f) != meta.get(f)]
         if diff:
             raise SystemExit(f"{d} differs from {dirs[0]} in {diff}")
         meta = meta or m
-        if not m.get("doc_ids_file_sha256") or not str(m["task"]).endswith("-train"):
-            raise SystemExit(f"{d}: not a run on the development problems (run_t12.py --doc-ids)")
+        if m.get("doc_ids_file_sha256") != sha256_file(DOC_IDS):
+            raise SystemExit(f"{d}: not a run on the development problems (run_t12.py --doc-ids {DOC_IDS.name})")
+        commits |= {r.get("git_commit") for rs in by.values() for r in rs}
         for key, rs in by.items():
             if key in recs:
                 raise SystemExit(f"{d}: {key} was decoded in an earlier run too")
             recs[key] = {int(r["doc_id"]): r for r in rs}
-    return meta, recs
+    return {**meta, "commits": sorted(map(str, commits))}, recs
 
 
 def speed(recs: dict, docs, gen_length: int) -> float:
@@ -98,11 +106,18 @@ def interpolate(var, points, target: float) -> float:
                      f"{[(x, round(y, 2)) for x, y in sorted(points)]}")
 
 
+def finished(recs: dict, docs) -> set:
+    """The problems every setting finished; refused below 95%, where speeds would rest on a remnant."""
+    done = set(docs).intersection(*(set(r) for r in recs.values()))
+    if len(done) < FINISHED * len(docs):
+        raise SystemExit(f"only {len(done)} of {len(docs)} problems were finished by every setting; failures: "
+                         f"{ {k: n for k, r in recs.items() if (n := len(set(docs) - set(r)))} }")
+    return done
+
+
 def matched(full: dict, docs, gen_length: int) -> tuple[dict, dict]:
     """({(variant, target): config key} within 5%, {config key: speed}); the nearest where two are."""
-    done = set(docs).intersection(*(set(r) for r in full.values()))
-    if not done:
-        raise SystemExit("no problem was finished by every setting")
+    done = finished(full, docs)
     v = {key: speed(r, done, gen_length) for key, r in full.items()}
     got = {}
     for var in VARIANTS:
@@ -113,17 +128,20 @@ def matched(full: dict, docs, gen_length: int) -> tuple[dict, dict]:
     return got, v
 
 
-def every_problem(dirs, full: dict) -> list[int]:
-    """The problems of the runs' list; refused unless each setting has a record, failed or not, for each."""
+def every_problem(dirs, limit: int | None = None) -> list[int]:
+    """The development problems (the first ``limit``); refused unless each setting of the runs' grids has
+    a record, failed or not, for each."""
     want = None
     have: dict[str, set] = {}
     for d in dirs:
         ids: set[int] = set()
         for m in Path(d).glob("t12.shard*.meta.json"):
             meta = json.loads(m.read_text())
-            if meta.get("limit"):
-                raise SystemExit(f"{d}: ran with --limit {meta['limit']}, not on every development problem")
+            if meta.get("limit") != limit:
+                raise SystemExit(f"{d}: ran with --limit {meta.get('limit')}, expected {limit}")
             ids |= {int(i) for i in meta["doc_ids"]}
+            for c in meta["configs"]:
+                have.setdefault(K.config_key(c), set())
         if want is not None and ids != want:
             raise SystemExit(f"{d}: other problems than {dirs[0]} (a missing shard?)")
         want = ids
@@ -134,9 +152,9 @@ def every_problem(dirs, full: dict) -> list[int]:
                 except json.JSONDecodeError:
                     continue
                 have.setdefault(r["config"], set()).add(int(r["doc_id"]))
-    listed = json.loads(Path(meta["doc_ids_file"]).read_text())["doc_ids"]
-    if want != {int(i) for i in listed}:
-        raise SystemExit(f"{len(want)} problems in the runs, {len(listed)} in {meta['doc_ids_file']}: a shard is missing")
+    listed = sorted(int(i) for i in json.loads(DOC_IDS.read_text())["doc_ids"])[:limit]
+    if want != set(listed):
+        raise SystemExit(f"{len(want)} problems in the runs, {len(listed)} in {DOC_IDS.name}: a shard is missing")
     short = {k: len(want - v) for k, v in have.items() if want - v}
     if short:
         raise SystemExit(f"unfinished settings (problems left): {short}")
@@ -147,7 +165,7 @@ def make_grid(speed_run, full_runs=()) -> tuple[dict, dict]:
     """(grid for run_t12, {setting: speed on every problem})."""
     meta, small = read([speed_run])
     gen = int(meta["gen_length"])
-    docs50 = set.intersection(*(set(r) for r in small.values()))
+    docs50 = finished(small, every_problem([speed_run], SPEED_N))
     points = {v: [] for v in VARIANTS if v[0] in KNOB}
     for r in small.values():
         c = config_of(r)
@@ -158,7 +176,7 @@ def make_grid(speed_run, full_runs=()) -> tuple[dict, dict]:
         diff = [f for f in SAME if m2.get(f) != meta.get(f)]
         if diff:
             raise SystemExit(f"{full_runs[0]} differs from {speed_run} in {diff}")
-        docs = every_problem(full_runs, full)
+        docs = every_problem(full_runs)
         done, speeds = matched(full, docs, gen)
     configs = []
     for var in VARIANTS:
@@ -227,7 +245,7 @@ def choose(dirs, task_jsonl, n_boot: int = 10_000) -> dict:
     from c3.stats import doc_boot_counts, percentile_ci
 
     meta, full = read(dirs)
-    docs = every_problem(dirs, full)
+    docs = every_problem(dirs)
     got, speeds = matched(full, docs, int(meta["gen_length"]))
     lost = [f"{v[0]} adj={v[1]:g} at {t:g}" for v in VARIANTS for t in TARGETS if (v, t) not in got]
     if lost:
@@ -277,7 +295,10 @@ def choose(dirs, task_jsonl, n_boot: int = 10_000) -> dict:
             "rule": f"smallest adj within {SLACK:g} of the highest accuracy at the exact target speed, averaged over the two",
             "accuracy_per_doubling": {"value": float(slope), "ci": list(percentile_ci(slopes))},
             "note": "a choice between versions, not a test", "task": meta["task"], "model": meta["model"],
-            "n_docs": len(docs), "rows": rows,
+            "n_docs": len(docs), "n_finished_by_every_setting": len(finished(full, docs)), "commits": meta["commits"],
+            "raw": "accuracy and minus_c3b_adj0 are at the measured speeds, up to 5% from the target; at_target is at "
+                   "the exact ones (C3b only), so a raw difference to another policy includes the speed gap",
+            "rows": rows,
             "off_target": {k: s for k, s in speeds.items() if k not in got.values()},
             "calibrator_sha256_by_kind": meta.get("calibrator_sha256_by_kind"),
             "doc_ids_file_sha256": meta["doc_ids_file_sha256"], "n_boot": n_boot,
