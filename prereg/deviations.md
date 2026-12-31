@@ -474,6 +474,30 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     recalibrated on `split == 0` alone, the calibrator stays as fitted on train, and the
     guarantee is claimed for `split == 1` only. Both budgets and both risks are reported.
 
+29. **C1 inside the decoder's block (new, exploratory; 31 Dec 2026).** Written before any block-decoded
+    trace was collected. C1 draws its pools from every masked position of a state. A block decoder (section 6,
+    blocks of 32) ranks only the masked positions of the first unfinished block, so the field its winner beats is
+    smaller, and C1's traces do not visit its states.
+    - *Data.* LLaDA-8B-Instruct, fp16, GSM8K test with the chat prompt, teacher-forced, decoded in blocks of 32
+      with k = 2, 4 and 8 (`scripts/collect_traces.py --block-length 32`), both halves. The documents are not new:
+      C1 has read their report half in other states.
+    - *Quantity.* On states with at least 16 eligible positions: E1 = Delta(16) - Delta(1), Delta = conf - agree, with
+      pools from the eligible positions (`block`), with pools from all masked positions of the same states (`span`),
+      and their paired difference. 16 replaces C1's 32 because only a block's first state has 32 eligible positions.
+      `scripts/c1_block.py`; exact pool expectations, 10,000 document resamples, 95% intervals.
+    - *Rule.* k = 4 on the report half decides. If the interval of the block E1 is above 0, the paper says that
+      overconfidence grows with the field inside a block too; if it holds 0, that this growth is not detected inside a
+      block; if it is below 0, that it reverses. The result goes into Section 4 or the limitations in each case, with
+      the span E1 and the difference beside it. The whole winner's curse in the block (pi_hat(l) from the fit half's
+      eligible rows, interval with the refit) is read by the same rule, and only if both sets of knots agree.
+    - *Not deciding.* k = 2 and 8, the contrast at 32, and the split into first block and later blocks are reported
+      in the appendix. Deviation 27 found most of this arm's E1 above a mask rate of 0.9, so we expect it mainly in
+      the first block.
+    - *Order.* The fit half is analysed first. After that the code may change only to fix an error, which is then listed
+      here. The report half is run once. No decoding rule uses it; section 6 may use the fit half only.
+    - *Limits.* One model and one task. A teacher-forced span ends with the reference answer, while a decode has 256
+      slots, so the states lack the blocks after the answer.
+
 30. **Section 6: C3b's G1 results, corrected after abhiraj's audit (31 Dec 2026, before any G3 run).**
     (29 is abhiraj's, on block-decoded traces.) All numbers are from the fit half.
     - **Report-half documents were read for a design argument.** `scripts/c3_decode_shift.py`
