@@ -5,9 +5,10 @@
 #   bash slurm/submit_g3.sh osdt             # OSDT schedules; also writes the train task files
 #   bash slurm/submit_g3.sh pilot            # 20 documents per arm, to compare with decode()
 #   bash slurm/submit_g3.sh collect          # LLaDA then Dream, GSM8K train (1,500) + MBPP train
+#   bash slurm/submit_g3.sh test             # split == 0 of the test sets, for deviation 28's check
 #   bash slurm/submit_g3.sh merge <run>
 #   DRY_RUN=1 bash slurm/submit_g3.sh collect          # print the sbatch lines only
-#   C3_MODELS=llada-8b-instruct bash slurm/submit_g3.sh collect
+#   C3_MODELS=llada-8b-instruct C3_TASKS=mbpp bash slurm/submit_g3.sh test
 #
 # Every submission is appended to logs/g3_jobs.txt.  fp16 over two 2080 Ti, as in C1.
 # Traces: teacher-forced, blocks of 32, k = 2, 4, 8, decoder states only.  Fit them with
@@ -16,17 +17,21 @@ set -euo pipefail
 USER="${USER:-$(id -un)}"
 cd "${C3_REPO:-/home2/$USER/c3}"
 mkdir -p logs
+# sbatch exports this environment, so a leftover setting would change a run silently.
+unset C3_LIMIT C3_NUM_SHARDS C3_PRESET C3_REPEAT C3_DOCS C3_BATCH_SIZE C3_MODEL_PATH C3_MODEL_REMOTE \
+    C3_CONFIGS C3_CALIBRATOR C3_OSDT_SCHEDULE C3_PROMPT C3_FEWSHOT C3_MERGE_ARGS C3_CORPUS
 LOG="${C3_JOBS_LOG:-logs/g3_jobs.txt}"
 PERSIST="${C3_PERSIST:-/home2/$USER/c3-runs}"
 T="$PERSIST/corpus/tasks"
 MODELS="${C3_MODELS:-llada-8b-instruct dream-7b-instruct}"
+TASKS="${C3_TASKS:-gsm8k mbpp}"
 COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 FP16="C3_PRECISION=fp16,C3_DEVICE_MAP=auto,C3_MAX_MEMORY=0=9GiB;1=9GiB"
 BLOCK="--block-length 32 --no-uniform --no-uniform-matched --on-nonfinite skip --max-doc-tokens 1024"
 
 submit() {   # submit <run> <sbatch args...>
     local run=$1 id; shift
-    set -- --account=research "$@"
+    set -- --account=research --exclude=gnode066,gnode069,gnode076 "$@"
     if [ -n "${DRY_RUN:-}" ]; then echo "DRY_RUN sbatch $*"; return 0; fi
     id=$(sbatch --parsable "$@")
     printf '%s\tjob=%s\trun=%s\tcommit=%s\tsbatch %s\n' "$(date -Is)" "$id" "$run" "$COMMIT" "$*" >> "$LOG"
@@ -34,29 +39,36 @@ submit() {   # submit <run> <sbatch args...>
 }
 
 trace() {   # trace <run> <model> <task> [limit]
-    local run=$1 model=$2 task=$3 limit=${4:-} extra=""
-    if [ -z "${DRY_RUN:-}" ] && [ ! -s "$T/$task.jsonl" ]; then
-        echo "[g3] FATAL: $T/$task.jsonl is missing; the osdt stage writes it"; exit 1
+    local run=$1 model=$2 task=$3 limit=${4:-} extra="" file
+    case "$task" in
+        gsm8k-train) file="$T/$task.jsonl"; extra=" --doc-ids artifacts/c3/g3_fit_docs_gsm8k-train.json" ;;
+        *-train) file="$T/$task.jsonl" ;;
+        *) file="$T/${task}_test.jsonl"; extra=" --doc-ids artifacts/c3/g3_split0_docs_$task.json" ;;
+    esac
+    if [ -z "${DRY_RUN:-}" ] && [ ! -s "$file" ]; then
+        echo "[g3] FATAL: $file is missing (the osdt stage writes the train files)"; exit 1
     fi
-    [ "$task" = gsm8k-train ] && extra=" --doc-ids artifacts/c3/g3_fit_docs_gsm8k-train.json"
     submit "$run" --gres=gpu:2 --cpus-per-task=11 --mem=32000M --job-name="c3-$run" \
-        --export="ALL,C3_RUN=$run,C3_MODEL=$model,C3_TASK=$task${limit:+,C3_LIMIT=$limit},$FP16,C3_EXTRA_ARGS=$BLOCK --merge-as none --task-jsonl $T/$task.jsonl$extra" \
+        --export="ALL,C3_RUN=$run,C3_MODEL=$model,C3_TASK=$task${limit:+,C3_LIMIT=$limit},$FP16,C3_EXTRA_ARGS=$BLOCK --merge-as none --task-jsonl $file$extra" \
         slurm/collect_traces.sbatch
 }
 
 case "${1:-}" in
 osdt)
-    for m in $MODELS; do for t in gsm8k-train mbpp-train; do
+    for m in $MODELS; do for t in $TASKS; do t="$t-train";
         submit "g3-osdt-$m-$t" --job-name="c3-osdt-$t" \
             --export="ALL,C3_MODEL=$m,C3_TASK=$t,C3_HALF=fit,C3_LIMIT=1,C3_TAG=g3-osdt-$m-$t,C3_PROFILE_OSDT=$PERSIST/t12/osdt_${m}_$t.json" \
             slurm/t12.sbatch
     done; done
     ;;
 pilot)
-    for m in $MODELS; do for t in gsm8k-train mbpp-train; do trace "g3pilot-$m-$t" "$m" "$t" 20; done; done
+    for m in $MODELS; do for t in $TASKS; do t="$t-train"; trace "g3pilot-$m-$t" "$m" "$t" 20; done; done
     ;;
 collect)
-    for m in $MODELS; do for t in gsm8k-train mbpp-train; do trace "g3-$m-$t" "$m" "$t"; done; done
+    for m in $MODELS; do for t in $TASKS; do t="$t-train"; trace "g3-$m-$t" "$m" "$t"; done; done
+    ;;
+test)
+    for m in $MODELS; do for t in $TASKS; do trace "g3test-$m-$t-split0" "$m" "$t"; done; done
     ;;
 merge)
     RUN="${2:?usage: submit_g3.sh merge <run>}"
@@ -64,7 +76,7 @@ merge)
         slurm/merge_validate.sbatch
     ;;
 *)
-    sed -n '2,15p' "$0"
+    sed -n '2,16p' "$0"
     exit 2
     ;;
 esac

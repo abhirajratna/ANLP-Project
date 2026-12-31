@@ -24,8 +24,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import numpy as np
 
-from fit_c3b_calibrator import load_fit_rows
-from c3.assemble import trace_meta
+from fit_c3b_calibrator import load_fit_rows, trace_design
+from c3.assemble import arm_filter, read_trace_table, trace_meta
 from c3.calibrators import PositionLogistic
 from c3.crc import budget_loss_matrix, crc_threshold
 from c3.data.tasks import base_task, load_split
@@ -44,8 +44,31 @@ def check_inputs(fit: dict, meta: dict) -> None:
         raise SystemExit(f"both must be block-decoded alike: fit {tr.get('block_length')}, traces {block}")
     diff = {k: (tr.get(k), meta.get(k)) for k in ("model", "revision", "precision")
             if tr.get(k) != meta.get(k)}
+    # A document's loss is a mean over its states, so other states make another loss.
+    was, now = tr.get("design"), trace_design(meta)
+    if was is None:
+        raise SystemExit("the fit does not record its traces' design; refit it")
+    diff.update({k: (was.get(k), now[k]) for k in now if was.get(k) != now[k]})
     if diff:
         raise SystemExit(f"the fit and the traces differ in (fit, traces): {diff}")
+
+
+def check_coverage(path, arms, want: list, meta: dict) -> dict:
+    """Every wanted document in every arm, except those the collection itself recorded as too
+    long or non-finite.  A part of the documents could turn the decision either way."""
+    excused = {int(x["doc_id"]) for x in meta.get("excluded_too_long") or []}
+    excused |= {int(d) for d in meta.get("doc_ids_failed") or []}
+    missing = {}
+    for arm in arms:
+        t = read_trace_table(path, columns=["doc_id"],
+                             filters=arm_filter(arm) + [("doc_id", "in", want)])
+        lost = set(want) - set(t.column("doc_id").unique().to_pylist())
+        if lost - excused:
+            raise SystemExit(f"{path}: {arm} lacks {len(lost - excused)} of {len(want)} split-0 "
+                             f"documents (first: {sorted(lost - excused)[:5]}) that the "
+                             f"collection does not record as excluded or failed")
+        missing[arm] = sorted(lost)
+    return missing
 
 
 def transfer(L: np.ndarray, grid: np.ndarray, levels: list, counts: np.ndarray) -> list:
@@ -59,6 +82,7 @@ def transfer(L: np.ndarray, grid: np.ndarray, levels: list, counts: np.ndarray) 
         lo, hi = percentile_ci(draws)
         re = crc_threshold(L, grid, alpha=float(c["alpha"])).to_dict()
         fails = bool(c["usable"] and lo > c["alpha"])
+        none = fails and not re["usable"]
         out.append({
             "alpha": c["alpha"],
             "train": {"beta_hat": c["lambda"], "usable": c["usable"], "risk_on_calibration": c["risk"],
@@ -66,10 +90,10 @@ def transfer(L: np.ndarray, grid: np.ndarray, levels: list, counts: np.ndarray) 
             "recalibrated_on_split0": {"beta_hat": re["lambda"], "usable": re["usable"],
                                        "risk": re["risk"], "bound": re["bound"]},
             "decision": ("no guarantee on train" if not c["usable"] else
-                         "recalibrated" if fails else "train budget kept"),
+                         "no budget, no guarantee" if none else "recalibrated" if fails else "train budget kept"),
             "beta": (None if not c["usable"] else
-                     (re["lambda"] if re["usable"] else None) if fails else c["lambda"]),
-            "guarantee": (None if not c["usable"] or (fails and not re["usable"]) else
+                     None if none else re["lambda"] if fails else c["lambda"]),
+            "guarantee": (None if not c["usable"] or none else
                           "split == 1 only" if fails else
                           "conditional on train and test problems being exchangeable")})
     return out
@@ -91,6 +115,7 @@ def main(argv=None) -> int:
     check_inputs(fit, meta)
     split = load_split(a.manifest, meta["dataset"])
     want = sorted(d for d, h in split.items() if h == 0)
+    missing = check_coverage(a.traces, fit["arms"], want, meta)
     cal = PositionLogistic.from_dict(fit["calibrator"])
     structural = tuple(fit["structural_features"])
     rows = load_fit_rows(a.traces, fit["arms"], want,
@@ -108,7 +133,7 @@ def main(argv=None) -> int:
            "rule": "recalibrate on split == 0 when the 95% interval of the risk lies above alpha "
                    "(deviation 28)",
            "n_docs": int(docs.size), "n_split0": len(want),
-           "missing_docs": sorted(set(want) - set(docs.tolist())),
+           "missing_docs": missing,
            "n_boot": a.n_boot, "levels": levels,
            "note": "A risk above alpha whose interval includes alpha keeps the train budget; both "
                    "are printed so that a reader can see it. A recalibrated budget uses the "

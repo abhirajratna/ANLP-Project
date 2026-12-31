@@ -477,7 +477,12 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     traces. HumanEval has no such split, so MBPP's budget carries no guarantee there.
     `scripts/c3b_budget_transfer.py` applies this rule; it was written before any G3 trace existed.
     A recalibrated budget uses the documents that triggered it, so its guarantee is not exact given
-    the trigger; the trigger needs high losses there, which make the budget smaller.
+    the trigger; the trigger needs high losses there, which make the budget smaller. If no budget
+    can be recalibrated, that alpha has no budget and no guarantee. The check needs every
+    `split == 0` document in every arm, except those the collection recorded as too long or
+    non-finite. HumanEval takes the budget this rule gives MBPP, without a guarantee.
+    A table row may cite an alpha only with the beta and the scope of guarantee in the output of
+    that script; a recalibrated beta cites it on the `split == 1` slice, not on the full test set.
 
 30. **Section 6: C3b's G1 results, corrected after abhiraj's audit (31 Dec 2026, before any G3 run).**
     (29 is abhiraj's, on block-decoded traces.) All numbers are from the fit half.
