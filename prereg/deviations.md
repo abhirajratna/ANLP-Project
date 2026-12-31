@@ -481,9 +481,13 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     the trigger; the trigger needs high losses there, which make the budget smaller. If no budget
     can be recalibrated, that alpha has no budget and no guarantee. The check needs every
     `split == 0` document in every arm, except those the collection recorded as too long or
-    non-finite. HumanEval takes the budget this rule gives MBPP, without a guarantee.
+    non-finite, and at most 1% of them per arm (added 31 Dec 2026, before any trace was read by
+    the check): above that it refuses, because the missing documents could decide the outcome.
+    The token limit must be the one of the train traces. HumanEval takes the budget this rule gives MBPP, without a guarantee.
     A table row may cite an alpha only with the beta and the scope of guarantee in the output of
     that script; a recalibrated beta cites it on the `split == 1` slice, not on the full test set.
+    `scripts/add_crc_budgets.py` adds these budgets to the sweep as rows of their own, beside the
+    speed-matched ones, and its `claim()` returns the alphas and the scope a row may cite.
 
 29. **C1 inside the decoder's block (new, exploratory; 31 Dec 2026).** Written, and revised after parth's and
     ojas's reviews, before any block-decoded trace was collected. C1 draws its pools from every masked position
@@ -556,6 +560,10 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     - **Matched-speed rows carry no conformal guarantee.** Deviation 26 sets beta to match a speed.
       Only rows run at a budget calibrated for an alpha fixed in advance may cite one, and every
       alpha asked for is reported, also those without a guarantee.
+    - **The October report runs cannot be repeated from the current code.** `scripts/run_t12.py` now
+      refuses a C3a or C3b calibrator from traces without blocks outside the fit half. The October
+      sweep used such C3a calibrators, so `slurm/t12_report_ada.sh` and `scripts/jarvis_t12.sh` stop
+      there. To repeat them, use the commit in each run's provenance stamp.
     - **Feature ranges.** The first step of a 256-token decode has `log_n_masked` = 5.545, above the
       5.533 that MBPP's fit saw (GSM8K's reaches it). C3b runs unclamped, as its budgets are
       calibrated; values outside the range are logged.
@@ -563,3 +571,21 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       in a trace ends with the reference answer and in a decode at slot 256. The two structural
       features were chosen on the whole fit half, including the documents that calibrate the G1
       budgets; the final calibration uses train problems that played no part in that choice.
+
+31. **Section 6: calibration of the whole answer (new, exploratory; 31 Dec 2026, before any decode recorded the
+    confidences it needs).** Suggested by the co-PI review of G1. C1 and C2 measure single commits; this asks whether
+    a decoder's committed confidence says that its final answer is right.
+    - *Data.* The G3 sweep records. Each slot now keeps the log-odds of its token when it was committed, the step,
+      and pi_hat for C3a and C3b (`c3/decode/generate.py`). Earlier records lack them and cannot be used.
+    - *Confidence of an answer.* The geometric mean of its tokens' probabilities up to and including the first stop
+      token. The arithmetic mean goes into the appendix. `raw` is the model's own probability, for every decoder;
+      `own` is pi_hat for C3a and C3b.
+    - *Measures.* AUROC, Brier score and ECE (10 equal-mass bins) against the answer being right, with 95% intervals
+      from 10,000 resamples of problems; differences are paired. `c3/seqcal.py`, `scripts/seq_calibration.py`.
+    - *Reading.* AUROC decides whether one decoder's confidence separates right from wrong answers better than
+      another's; at equal speed, `raw` against `raw`. What the calibrator adds is `own` minus `raw` of the same
+      decoder. A difference counts only if its interval excludes 0; otherwise the paper says that none is detected.
+      `own` of C3b against `raw` of a baseline is not used as evidence for the commit rule, because it mixes the two.
+    - *Limits.* pi_hat estimates agreement with the reference token, not the answer being right, so a low ECE or Brier
+      score here would partly be a matter of scale, and a high one is not a failure of the token calibration. ECE is
+      biased upwards on few problems. No Holm family. The clean slice is `split == 1`, as for accuracy.

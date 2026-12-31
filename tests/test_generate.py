@@ -192,6 +192,8 @@ def test_generation_fills_the_region_block_by_block(k):
     assert g["tokens_per_step"] == pytest.approx(k)
     assert len(g["generated_ids"]) == 32 and g["stop_index"] is None
     assert g["completion_ids"] == g["generated_ids"] and not g["stopped"]
+    assert np.bincount(g["commit_step"]).tolist() == [k] * (32 // k)
+    assert np.isfinite(g["commit_ell"]).all() and g["commit_pi"] is None
 
 
 def test_the_completion_stops_at_the_first_stop_token_and_keeps_every_id():
@@ -283,6 +285,11 @@ def test_c3a_runs_through_the_sweep_and_logs_every_step(tmp_path):
     for r in _read(path):
         steps = r["c3a_steps"]
         assert len(steps) == r["n_forward"] and sum(s["n_commit"] for s in steps) == 16
+        # The logged probability is the calibrator's at the logged ell and that step's state.
+        want = [float(_calibrator().predict_arrays(np.array([e]), {
+            k: v for k, v in steps[t].items() if k in ("median_ell", "mask_rate", "log_n_masked")})[0])
+            for e, t in zip(r["commit_ell"], r["commit_step"])]
+        assert r["commit_pi"] == pytest.approx(want, abs=1e-4)
         assert steps[0]["mask_rate"] == 1.0 and steps[0]["log_n_masked"] == pytest.approx(np.log(16))
 
 

@@ -24,13 +24,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import numpy as np
 
-from fit_c3b_calibrator import load_fit_rows, trace_design
+from fit_c3b_calibrator import load_fit_rows, refuse_overwrite, trace_design
 from c3.assemble import arm_filter, read_trace_table, trace_meta
 from c3.calibrators import PositionLogistic
 from c3.crc import budget_loss_matrix, crc_threshold
 from c3.data.tasks import base_task, load_split
 from c3.provenance import collect as provenance, sha256_file
 from c3.stats import doc_boot_counts, percentile_ci
+
+MAX_EXCUSED = 0.01      # share of the split-0 documents an arm may lack, even with a recorded reason
 
 
 def check_inputs(fit: dict, meta: dict) -> None:
@@ -67,6 +69,9 @@ def check_coverage(path, arms, want: list, meta: dict) -> dict:
             raise SystemExit(f"{path}: {arm} lacks {len(lost - excused)} of {len(want)} split-0 "
                              f"documents (first: {sorted(lost - excused)[:5]}) that the "
                              f"collection does not record as excluded or failed")
+        if len(lost) > MAX_EXCUSED * len(want):
+            raise SystemExit(f"{path}: {arm} lacks {len(lost)} of {len(want)} split-0 documents, all "
+                             f"recorded as excluded or failed, but more than {MAX_EXCUSED:.0%}")
         missing[arm] = sorted(lost)
     return missing
 
@@ -108,8 +113,7 @@ def main(argv=None) -> int:
     ap.add_argument("--n-boot", type=int, default=10_000)
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
-    if Path(a.out).exists():
-        raise SystemExit(f"{a.out} exists: artefacts are append-only, choose a new name")
+    refuse_overwrite(a.out)
 
     fit, meta = json.loads(Path(a.fit).read_text()), trace_meta(a.traces)
     check_inputs(fit, meta)
