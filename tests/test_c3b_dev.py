@@ -121,3 +121,42 @@ def test_a_part_of_the_problems_does_not_choose(bench):
     other = bench("other", grid["configs"], _speed, calibrator_sha256_by_kind={"position_logistic": "z"})
     with pytest.raises(SystemExit, match="calibrator_sha256_by_kind"):
         D.make_grid(small, [other])
+
+
+def test_accuracies_are_moved_to_the_exact_speed_along_one_slope():
+    """All six points lie on one line in log speed, so at the targets the variants are equal."""
+    v = [("c3b", a) for a in D.ADJ]
+    speeds = {(v[0], 4.): 3.8, (v[1], 4.): 4.0, (v[2], 4.): 4.2, (v[0], 8.): 7.6, (v[1], 8.): 8.0, (v[2], 8.): 8.4}
+    acc = {s: .9 - .113 * D.math.log2(x) for s, x in speeds.items()}
+    raw = {a: (acc[("c3b", a), 4.] + acc[("c3b", a), 8.]) / 2 for a in D.ADJ}
+    fair, slope = D.to_target(acc, speeds)
+    assert slope == pytest.approx(-.113) and raw[0.0] - raw[8.0] > .015
+    assert [fair[u, 4.] for u in v] == pytest.approx([.9 - .226] * 3)
+    assert [fair[u, 8.] for u in v] == pytest.approx([.9 - .339] * 3)
+
+
+def test_a_failed_problem_leaves_every_settings_speed():
+    r = {"a": {d: {"n_forward": 64, "policy": "topk_conf", "k": 4} for d in range(4)},
+         "b": {d: {"n_forward": 64 if d else 640, "policy": "topk_conf", "k": 4} for d in range(4)}}
+    del r["a"][0]
+    assert D.matched(r, range(4), GEN)[1] == {"a": 4, "b": 4}
+
+
+def test_a_calibrator_without_the_chosen_features_is_refused(tmp_path):
+    def cal(feats):
+        p = tmp_path / f"{len(feats)}.json"
+        p.write_text(json.dumps({"calibrator": {"position_features": feats, "field_features": ["g"]}}))
+        return p, {"task": "gsm8k-train", "model": "m",
+                   "calibrator_sha256_by_kind": {"position_logistic": hashlib.sha256(p.read_bytes()).hexdigest()}}
+    step1 = tmp_path / "s.json"
+    step1.write_text(json.dumps({"task": "gsm8k-train", "model": "m", "chosen": "F1", "sets": {
+        "F1": {"position_features": ["a", "b"], "field_features": ["g"]}}}))
+    good, meta = cal(["a", "b"])
+    D.check_features(meta, good, step1)
+    with pytest.raises(SystemExit, match="for m on"):
+        D.check_features({**meta, "model": "dream"}, good, step1)
+    bad, meta_bad = cal(["a"])
+    with pytest.raises(SystemExit, match="'b'"):
+        D.check_features(meta_bad, bad, step1)
+    with pytest.raises(SystemExit, match="not the C3b calibrator of the runs"):
+        D.check_features(meta, bad, step1)

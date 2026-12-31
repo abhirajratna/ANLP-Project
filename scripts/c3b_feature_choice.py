@@ -122,7 +122,8 @@ def main(argv=None) -> int:
                                     "ci": list(gain[x, y]),
                                     "top1_gain": top1_gain(p[x], p[y], rows, counts, codes)}
     pick = choose(gain)
-    rec = {"what": "C3b's features, step 1 of deviation 32", "task": task, "chosen": pick,
+    rec = {"what": "C3b's features, step 1 of deviation 32", "task": task, "model": meta.get("model"),
+           "chosen": pick,
            "sets": {k: {"position_features": list(v[0]), "field_features": list(v[1])}
                     for k, v in SETS.items()},
            "log_loss": {k: v["log_loss"]["value"] for k, v in s.items()},

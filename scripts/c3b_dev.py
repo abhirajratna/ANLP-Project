@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Step 2 of deviation 32: set the speeds of the development variants, then choose C3b's neighbour cost.
 
-    python scripts/c3b_dev.py grid SPEED_RUN --out dev_grid.json
-    python scripts/c3b_dev.py grid SPEED_RUN --full DEV_RUN [DEV_RUN2 ...] --out redo_grid.json
+    python scripts/c3b_dev.py grid SPEED_RUN --calibrator C3B.json --features STEP1.json --out dev_grid.json
+    python scripts/c3b_dev.py grid SPEED_RUN --full DEV_RUN [DEV_RUN2 ...] --calibrator ... --out redo_grid.json
     python scripts/c3b_dev.py choose DEV_RUN [DEV_RUN2 ...] --task-jsonl gsm8k-train.jsonl --out choice.json
 
 ``SPEED_RUN``: ``run_t12.py`` on ``prereg/g3_dev_speed.json`` and the first 50 development problems.
@@ -12,11 +12,16 @@
 against log(beta) or logit(tau).  With ``--full`` it keeps the settings that are within 5% of their target
 on all problems and writes new ones for the others.  A new setting is interpolated on the same 50
 problems, for the target times (speed there / speed on all problems) of the setting that missed.
-It never opens a completion.
+It never opens a completion.  It refuses a calibrator without the features that step 1 chose
+(``STEP1.json``, from ``c3b_feature_choice.py``).
 
 ``choose`` scores nothing until every variant has a setting within 5% at both speeds on every problem.
-Then: the smallest adj whose accuracy, averaged over the two speeds, is at most 1.0 point below the
-highest of the three.  A failed problem counts as wrong.  The other rows take no part in the choice.
+Two variants 5% either side of a target are still 10% apart, which can be worth more than the 1.0 point
+that decides, so each C3b accuracy is moved to its exact target along one slope: the change in accuracy per
+doubling of speed, averaged over the three variants (recomputed in every resample).  Then: the smallest
+adj whose adjusted accuracy, averaged over the two speeds, is at most 1.0 point below the highest of the
+three.  Raw values are reported beside, with the adj they would give.  A failed problem counts as wrong,
+and speeds are taken over the problems that every setting finished.  The other rows take no part.
 """
 from __future__ import annotations
 
@@ -95,7 +100,10 @@ def interpolate(var, points, target: float) -> float:
 
 def matched(full: dict, docs, gen_length: int) -> tuple[dict, dict]:
     """({(variant, target): config key} within 5%, {config key: speed}); the nearest where two are."""
-    v = {key: speed(r, docs, gen_length) for key, r in full.items()}
+    done = set(docs).intersection(*(set(r) for r in full.values()))
+    if not done:
+        raise SystemExit("no problem was finished by every setting")
+    v = {key: speed(r, done, gen_length) for key, r in full.items()}
     got = {}
     for var in VARIANTS:
         for t in TARGETS:
@@ -179,6 +187,32 @@ def make_grid(speed_run, full_runs=()) -> tuple[dict, dict]:
             "configs": configs}, speeds
 
 
+def check_features(meta: dict, calibrator, step1) -> None:
+    """The runs used ``calibrator``, and its features are the set that step 1 chose for this task and model."""
+    from c3.provenance import sha256_file
+
+    if (meta.get("calibrator_sha256_by_kind") or {}).get("position_logistic") != sha256_file(calibrator):
+        raise SystemExit(f"{calibrator} is not the C3b calibrator of the runs")
+    cal, s = json.loads(Path(calibrator).read_text())["calibrator"], json.loads(Path(step1).read_text())
+    if (s["task"], s["model"]) != (meta["task"], meta["model"]):
+        raise SystemExit(f"{step1} chose features for {s['model']} on {s['task']}, the runs are "
+                         f"{meta['model']} on {meta['task']}")
+    want, got = ({f for k in ("position_features", "field_features") for f in d[k]}
+                 for d in (s["sets"][s["chosen"]], cal))
+    if want != got:
+        raise SystemExit(f"{calibrator} does not have the features of {s['chosen']}, the choice of {step1}: "
+                         f"{sorted(want ^ got)} differ")
+
+
+def to_target(acc: dict, speeds: dict) -> tuple[dict, object]:
+    """({slot: accuracy at the exact target}, slope) for the C3b slots; values may be arrays of draws.
+    The slope is the change per doubling of speed, the mean of the three variants' own."""
+    x = {s: math.log2(speeds[s]) for s in acc}
+    lo, hi = TARGETS
+    b = sum((acc[v, hi] - acc[v, lo]) / (x[v, hi] - x[v, lo]) for v in VARIANTS[:len(ADJ)]) / len(ADJ)
+    return {s: acc[s] + b * (math.log2(s[1]) - x[s]) for s in acc}, b
+
+
 def pick_adj(accuracy: dict) -> float:
     """``accuracy``: {adj: mean over the two speeds}.  The rule of deviation 32."""
     best = max(accuracy.values())
@@ -213,19 +247,35 @@ def choose(dirs, task_jsonl, n_boot: int = 10_000) -> dict:
 
     def est(x):
         return {"value": float(x.mean()), "ci": list(percentile_ci(counts @ x / len(docs)))}
-    rows, base = [], ("c3b", 0.0)
+    c3b = VARIANTS[:len(ADJ)]
+    at = {(v, t): speeds[got[v, t]] for v in c3b for t in TARGETS}
+    point, slope = to_target({s: ok[s].mean() for s in at}, at)
+    draws, slopes = to_target({s: counts @ ok[s] / len(docs) for s in at}, at)
+
+    def adjusted(v, ts):
+        def of(d, u):
+            return sum(d[u, t] for t in ts) / len(ts)
+        return {"value": float(of(point, v)), "ci": list(percentile_ci(of(draws, v))),
+                "minus_c3b_adj0": {"value": float(of(point, v) - of(point, c3b[0])),
+                                   "ci": list(percentile_ci(of(draws, v) - of(draws, c3b[0])))}}
+    rows, base = [], c3b[0]
     for v in VARIANTS:
         both = np.mean([ok[v, t] for t in TARGETS], axis=0)
         ref = np.mean([ok[base, t] for t in TARGETS], axis=0)
         rows.append({"policy": v[0], "adj": v[1], "accuracy": est(both), "minus_c3b_adj0": est(both - ref),
+                     "at_target": adjusted(v, TARGETS) if v in c3b else None,
                      "by_speed": {f"{t:g}": {"config": got[v, t], "tokens_per_step": speeds[got[v, t]],
                                              "accuracy": est(ok[v, t]),
                                              "minus_c3b_adj0": est(ok[v, t] - ok[base, t]),
+                                             "at_target": adjusted(v, (t,)) if v in c3b else None,
                                              "n_failed": sum(d not in full[got[v, t]] for d in docs)}
                                   for t in TARGETS}})
-    pick = pick_adj({r["adj"]: r["accuracy"]["value"] for r in rows if r["policy"] == "c3b"})
+    mine = [r for r in rows if r["policy"] == "c3b"]
+    pick = pick_adj({r["adj"]: r["at_target"]["value"] for r in mine})
     return {"what": "C3b's neighbour cost, step 2 of deviation 32", "chosen_adj": pick,
-            "rule": f"smallest adj within {SLACK:g} of the highest accuracy, averaged over the two speeds",
+            "chosen_adj_raw": pick_adj({r["adj"]: r["accuracy"]["value"] for r in mine}),
+            "rule": f"smallest adj within {SLACK:g} of the highest accuracy at the exact target speed, averaged over the two",
+            "accuracy_per_doubling": {"value": float(slope), "ci": list(percentile_ci(slopes))},
             "note": "a choice between versions, not a test", "task": meta["task"], "model": meta["model"],
             "n_docs": len(docs), "rows": rows,
             "off_target": {k: s for k, s in speeds.items() if k not in got.values()},
@@ -241,6 +291,8 @@ def main(argv=None) -> int:
     g = sub.add_parser("grid")
     g.add_argument("speed_run")
     g.add_argument("--full", nargs="+", default=[])
+    g.add_argument("--calibrator", required=True)
+    g.add_argument("--features", required=True, help="the output of c3b_feature_choice.py")
     c = sub.add_parser("choose")
     c.add_argument("runs", nargs="+")
     c.add_argument("--task-jsonl", required=True)
@@ -250,6 +302,7 @@ def main(argv=None) -> int:
     if Path(a.out).exists():
         raise SystemExit(f"{a.out} exists; choose a new name")
     if a.cmd == "grid":
+        check_features(read([a.speed_run])[0], a.calibrator, a.features)
         rec, speeds = make_grid(a.speed_run, a.full)
         for k, s in speeds.items():
             print(f"[dev] {k}: {s:.2f} tokens per step on every problem")
@@ -261,8 +314,9 @@ def main(argv=None) -> int:
         from c3.provenance import collect as provenance
         rec = {**choose(a.runs, a.task_jsonl), "provenance": provenance()}
         for r in rec["rows"]:
-            print(f"[dev] {r['policy']} adj={r['adj']:g}: {r['accuracy']['value']:.3f}")
-        print(f"[dev] chosen adj: {rec['chosen_adj']:g}")
+            fair = f", at the exact speeds {r['at_target']['value']:.3f}" if r["at_target"] else ""
+            print(f"[dev] {r['policy']} adj={r['adj']:g}: {r['accuracy']['value']:.3f}{fair}")
+        print(f"[dev] chosen adj: {rec['chosen_adj']:g} (raw accuracies: {rec['chosen_adj_raw']:g})")
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8", newline="\n")
     print(f"[dev] wrote {a.out}")
