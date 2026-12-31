@@ -1,0 +1,199 @@
+{
+ "task": "T10-paired",
+ "source": "artifacts/c2/t10_local-110m_fp32_train110m-v3-kl.json",
+ "source_sha256": "6f0bc7f788ec26361fc1f43b8ab156e220fb961ad48b3874f2eb99b58c910c1d",
+ "rows_sha256": "2203f83de96dc9c5c87b218080ca5f50923d76c27da8d5362a2358be41807478",
+ "n_boot": 10000,
+ "boot_seed": 0,
+ "probe_calibration": {
+  "ft110m-v3-visible": {
+   "spearman": {
+    "rho_s": 0.49104258067186796,
+    "ci95": [
+     0.2831559406793983,
+     0.6344126772183988
+    ],
+    "n_cells": 15,
+    "against": "A_per_field (grid JSON, confidence rule)",
+    "n_boot": 10000,
+    "n_draws_defined": 10000
+   },
+   "pearson_disagreement": {
+    "r": 0.49847928807101927,
+    "ci95": [
+     0.3066437628323524,
+     0.652731924516875
+    ],
+    "n_cells": 15,
+    "against": "A_per_field (grid JSON, confidence rule)",
+    "n_boot": 10000,
+    "n_draws_defined": 10000
+   },
+   "spearman_D_par": {
+    "rho_s": 0.903231608243144,
+    "ci95": [
+     0.7992882882469091,
+     0.9354898799661134
+    ],
+    "n_cells": 15,
+    "against": "A_per_field (grid JSON, confidence rule)",
+    "n_boot": 10000,
+    "n_draws_defined": 10000
+   },
+   "pearson_D_par": {
+    "r": 0.9275739202830559,
+    "ci95": [
+     0.8149643564123411,
+     0.9661424773226086
+    ],
+    "n_cells": 15,
+    "against": "A_per_field (grid JSON, confidence rule)",
+    "n_boot": 10000,
+    "n_draws_defined": 10000
+   },
+   "spearman_jsd": {
+    "rho_s": 0.9068158606568073,
+    "ci95": [
+     0.8172095503152255,
+     0.9390741323797767
+    ],
+    "n_cells": 15,
+    "against": "A_per_field (grid JSON, confidence rule)",
+    "n_boot": 10000,
+    "n_draws_defined": 10000
+   },
+   "pearson_jsd": {
+    "r": 0.9375370424527429,
+    "ci95": [
+     0.8300288050569706,
+     0.9714272601144197
+    ],
+    "n_cells": 15,
+    "against": "A_per_field (grid JSON, confidence rule)",
+    "n_boot": 10000,
+    "n_draws_defined": 10000
+   },
+   "spearman_D_par_minus_disagreement": {
+    "diff": 0.412189027571276,
+    "ci95": [
+     0.24731341654276562,
+     0.5914016482544395
+    ],
+    "n_cells": 15,
+    "n_draws_defined": 10000
+   },
+   "pearson_D_par_minus_disagreement": {
+    "diff": 0.4290946322120366,
+    "ci95": [
+     0.2589665503720235,
+     0.5978251771755796
+    ],
+    "n_cells": 15,
+    "n_draws_defined": 10000
+   }
+  },
+  "ft110m-v3": {
+   "spearman": {
+    "rho_s": 0.27957168826573503,
+    "ci95": [
+     0.05725843230827082,
+     0.49462683308553124
+    ],
+    "n_cells": 15,
+    "against": "A_per_field (grid JSON, confidence rule)",
+    "n_boot": 10000,
+    "n_draws_defined": 10000
+   },
+   "pearson_disagreement": {
+    "r": 0.42951708583101167,
+    "ci95": [
+     0.1842177707892776,
+     0.6227870163143351
+    ],
+    "n_cells": 15,
+    "against": "A_per_field (grid JSON, confidence rule)",
+    "n_boot": 10000,
+    "n_draws_defined": 10000
+   },
+   "spearman_D_par": {
+    "rho_s": 0.42652603722592913,
+    "ci95": [
+     0.13261733930554098,
+     0.5698961337724598
+    ],
+    "n_cells": 15,
+    "against": "A_per_field (grid JSON, confidence rule)",
+    "n_boot": 10000,
+    "n_draws_defined": 10000
+   },
+   "pearson_D_par": {
+    "r": 0.49285956435699296,
+    "ci95": [
+     0.3127440615152681,
+     0.641852569337789
+    ],
+    "n_cells": 15,
+    "against": "A_per_field (grid JSON, confidence rule)",
+    "n_boot": 10000,
+    "n_draws_defined": 10000
+   },
+   "spearman_jsd": {
+    "rho_s": 0.42652603722592913,
+    "ci95": [
+     0.13261733930554098,
+     0.5663118813587966
+    ],
+    "n_cells": 15,
+    "against": "A_per_field (grid JSON, confidence rule)",
+    "n_boot": 10000,
+    "n_draws_defined": 10000
+   },
+   "pearson_jsd": {
+    "r": 0.49365646998036444,
+    "ci95": [
+     0.31314854764646805,
+     0.6438803024298886
+    ],
+    "n_cells": 15,
+    "against": "A_per_field (grid JSON, confidence rule)",
+    "n_boot": 10000,
+    "n_draws_defined": 10000
+   },
+   "spearman_D_par_minus_disagreement": {
+    "diff": 0.1469543489601941,
+    "ci95": [
+     -0.20788663999246965,
+     0.34050397929801063
+    ],
+    "n_cells": 15,
+    "n_draws_defined": 10000
+   },
+   "pearson_D_par_minus_disagreement": {
+    "diff": 0.0633424785259813,
+    "ci95": [
+     -0.16986980513000297,
+     0.32289904447628454
+    ],
+    "n_cells": 15,
+    "n_draws_defined": 10000
+   }
+  }
+ },
+ "provenance": {
+  "git_commit": "8810c8486e6d8b83e92146dce263ce79e11310e0",
+  "git_dirty": false,
+  "python": "3.12.12",
+  "platform": "Linux-7.3.11-arch1-2-x86_64-with-glibc2.44",
+  "host": "arch",
+  "slurm_job_id": null,
+  "packages": {
+   "numpy": "2.6.0",
+   "scipy": "1.18.1",
+   "pandas": "3.1.2",
+   "pyarrow": "27.0.0",
+   "torch": "2.16.0+cpu",
+   "transformers": "4.46.3",
+   "matplotlib": "3.11.2"
+  }
+ }
+}
