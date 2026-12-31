@@ -1,0 +1,112 @@
+{
+ "task": "T10-adjacency",
+ "source": "artifacts/c2/t10_llada-8b-base_fp16_main-kl.json",
+ "rows_sha256": "170d362a54483e3ce394eadc864d1621548bc970205e8eec9a5168bd12a189d6",
+ "unit": "nats of KL per committed rank >= 2, mask rates below 1",
+ "n_docs": 300,
+ "conf_bins": 13,
+ "n_boot": 10000,
+ "seed": 0,
+ "adjacent_vs_rest": {
+  "n_near": 1495,
+  "n_far": 17405,
+  "near_mean": 0.04702666469201433,
+  "far_mean_same_cells": 0.013647856333546938,
+  "diff": {
+   "mean": 0.03337880835846739,
+   "ci95": [
+    0.0264134930214964,
+    0.041204595962494886
+   ]
+  }
+ },
+ "by_distance": [
+  {
+   "distance": "1",
+   "n_near": 1495,
+   "n_far": 10083,
+   "near_mean": 0.04702666469201438,
+   "far_mean_same_cells": 0.005243984480088785,
+   "diff": {
+    "mean": 0.04178268021192559,
+    "ci95": [
+     0.03433666233086286,
+     0.05021235563160021
+    ]
+   }
+  },
+  {
+   "distance": "2",
+   "n_near": 1352,
+   "n_far": 10083,
+   "near_mean": 0.029416539374030347,
+   "far_mean_same_cells": 0.004863488980910915,
+   "diff": {
+    "mean": 0.024553050393119433,
+    "ci95": [
+     0.017031463585241383,
+     0.033603589592368824
+    ]
+   }
+  },
+  {
+   "distance": "3-4",
+   "n_near": 1392,
+   "n_far": 10083,
+   "near_mean": 0.011921507052568813,
+   "far_mean_same_cells": 0.0032023013817047484,
+   "diff": {
+    "mean": 0.008719205670864065,
+    "ci95": [
+     0.00572114473480866,
+     0.012505678221904917
+    ]
+   }
+  },
+  {
+   "distance": "5-8",
+   "n_near": 1878,
+   "n_far": 10083,
+   "near_mean": 0.006056175846566805,
+   "far_mean_same_cells": 0.0023352657098522265,
+   "diff": {
+    "mean": 0.0037209101367145785,
+    "ci95": [
+     0.002041996626723415,
+     0.005806914891779782
+    ]
+   }
+  },
+  {
+   "distance": "9-16",
+   "n_near": 2700,
+   "n_far": 10083,
+   "near_mean": 0.003871405876492444,
+   "far_mean_same_cells": 0.0020894477722049336,
+   "diff": {
+    "mean": 0.0017819581042875102,
+    "ci95": [
+     0.0008894901753545872,
+     0.0028092679103560512
+    ]
+   }
+  }
+ ],
+ "provenance": {
+  "git_commit": "d6c9ba72fd76cfe84821596fea897a9355b5c103",
+  "git_dirty": false,
+  "python": "3.12.12",
+  "platform": "Linux-7.3.11-arch1-2-x86_64-with-glibc2.44",
+  "host": "arch",
+  "slurm_job_id": null,
+  "packages": {
+   "numpy": "2.6.0",
+   "scipy": "1.18.1",
+   "pandas": "3.1.2",
+   "pyarrow": "27.0.0",
+   "torch": "2.16.0+cpu",
+   "transformers": "4.46.3",
+   "matplotlib": "3.11.2"
+  }
+ }
+}
