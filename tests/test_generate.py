@@ -303,7 +303,8 @@ def _calibrator_files(tmp_path):
     paths = []
     for name, cal in (("a.json", _calibrator()), ("b.json", pos)):
         (tmp_path / name).write_text(json.dumps({"calibrator": cal.to_dict(),
-                                                 "traces": {"dataset": "gsm8k-train"}}))
+                                                 "traces": {"dataset": "gsm8k-train",
+                                                            "block_length": 8}}))
         paths.append(str(tmp_path / name))
     return paths
 
@@ -521,6 +522,24 @@ def test_a_calibrator_must_be_fitted_on_this_task_s_fitting_data(tmp_path, datas
     else:
         with pytest.raises(SystemExit, match="fitted on"):
             run_t12.check_calibrators([str(p)], task, half)
+
+
+def test_a_c3b_calibrator_without_block_decoded_traces_is_for_the_fit_half_only(tmp_path):
+    p = tmp_path / "cal.json"
+
+    def write(**traces):
+        p.write_text(json.dumps({"calibrator": {"kind": "position_logistic"},
+                                 "traces": {"dataset": "gsm8k-train", **traces}}))
+
+    write()
+    run_t12.check_calibrators([str(p)], "gsm8k", "fit")
+    for half in ("report", "all"):
+        with pytest.raises(SystemExit, match="block_length None"):
+            run_t12.check_calibrators([str(p)], "gsm8k", half)
+    write(block_length=32)
+    run_t12.check_calibrators([str(p)], "gsm8k", "all")
+    with pytest.raises(SystemExit, match="blocks of 64"):
+        run_t12.check_calibrators([str(p)], "gsm8k", "all", 64)
 
 
 def test_run_t12_refuses_the_train_manifest_for_a_test_run(tmp_path, monkeypatch):

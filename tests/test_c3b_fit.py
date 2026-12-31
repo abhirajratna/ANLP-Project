@@ -424,3 +424,17 @@ def test_a_manifest_of_other_data_is_refused(tmp_path, dataset, named):
                         "--manifest", str(man), "--out", str(out)],
                        cwd=ROOT, capture_output=True, text=True)
     assert p.returncode != 0 and "doc_ids collide" in p.stderr and not out.exists()
+
+
+def test_a_block_decoded_trace_is_fitted_on_its_active_block_only(tmp_path):
+    _, path, man = _trace(tmp_path)
+    mp = Path(path).with_suffix(".meta.json")
+    meta = json.loads(mp.read_text()) if mp.exists() else {}
+    mp.write_text(json.dumps({**meta, "config": {"block_length": 32}}))
+    p = _run(path, man, tmp_path / "a.json")
+    assert p.returncode != 0 and "--active-block-only" in p.stderr
+    p = _run(path, man, tmp_path / "a.json", "--active-block-only", "--block-length", "16")
+    assert p.returncode != 0 and "--block-length 32" in p.stderr
+    p = _run(path, man, tmp_path / "a.json", "--active-block-only")
+    assert p.returncode == 0, p.stderr
+    assert json.loads((tmp_path / "a.json").read_text())["traces"]["block_length"] == 32

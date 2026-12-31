@@ -521,6 +521,12 @@ def main() -> int:
     a = ap.parse_args()
 
     split = load_split(a.manifest, trace_meta(a.traces).get("dataset"))
+    # A block-decoded trace still holds every masked position of the span, so fitting on all
+    # of them would repeat the G1 mistake (deviation 30) on the very traces meant to end it.
+    trace_block = (trace_meta(a.traces).get("config") or {}).get("block_length")
+    if trace_block is not None and (not a.active_block_only or trace_block != a.block_length):
+        raise SystemExit(f"{a.traces} was collected with block_length {trace_block}: fit it with "
+                         f"--active-block-only --block-length {trace_block}")
     fit_docs = sorted(d for d, h in split.items() if h == 0)
     rows = load_fit_rows(a.traces, a.arms, fit_docs, a.position_features,
                          a.structural_features, a.block_length,
@@ -655,6 +661,7 @@ def main() -> int:
                          "saw it, as a report-half document will be",
                 "conformal_seed": int(a.conformal_seed), "split_cost": split_cost},
         "traces": {"path": a.traces, "sha256": sha256_file(a.traces),
+                   "block_length": trace_block,
                    **{k: meta.get(k) for k in ("model", "variant", "precision", "dataset",
                                                "git_commit", "revision") if k in meta}},
         "split": {"path": a.manifest, "sha256": sha256_file(a.manifest), "fit_half": 0},

@@ -153,11 +153,20 @@ def check_fit_data(what: str, task: str | None, run_task: str, half: str) -> Non
                          f"test set, so it needs a fit on {fitted_on(run_task)}-train")
 
 
-def check_calibrators(paths, run_task: str, half: str) -> None:
-    """``check_fit_data`` on the trace each ``--calibrator`` file says it was fitted on."""
+def check_calibrators(paths, run_task: str, half: str, block_length: int = 32) -> None:
+    """``check_fit_data`` on the trace each ``--calibrator`` file says it was fitted on.
+
+    Outside the fit half a C3b calibrator must also come from traces decoded in this run's
+    blocks: the G1 budgets, from traces without blocks, break their alpha on the rows a
+    block decoder ranks (deviation 30)."""
     for p in paths or []:
         d = json.loads(Path(p).read_text())
-        check_fit_data(str(p), (d.get("traces") or {}).get("dataset"), run_task, half)
+        tr = d.get("traces") or {}
+        check_fit_data(str(p), tr.get("dataset"), run_task, half)
+        if (half != "fit" and (d.get("calibrator") or {}).get("kind") == "position_logistic"
+                and tr.get("block_length") != block_length):
+            raise SystemExit(f"{p}: a C3b calibrator from traces with block_length "
+                             f"{tr.get('block_length')}; this run decodes blocks of {block_length}")
 
 
 def check_grid_inputs(configs_path, meta: dict) -> None:
@@ -442,7 +451,7 @@ def main() -> int:
     # Before the model is loaded: a manifest or a calibrator of other data than this task's.
     if a.manifest:
         load_split(a.manifest, a.task)
-    check_calibrators(a.calibrator, a.task, a.half)
+    check_calibrators(a.calibrator, a.task, a.half, a.block_length)
 
     from c3.data.tasks import load_task
     from c3.traces.models import build_model, parse_max_memory, set_deterministic
