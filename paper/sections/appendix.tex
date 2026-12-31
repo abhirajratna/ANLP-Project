@@ -33,6 +33,24 @@ The \CTwoTTenNDocs{} documents are the fit-half ids up to
 \CTwoTTenLastDocId{} (\CTwoTTenLladaLastDocId{} for LLaDA) less those under 256 tokens; we keep at least \CTwoTTenMinMasked{}
 masked positions per state. Intervals resample documents (\CTwoTTenNBoot{} times).
 
+% "Delta cannot be told from zero at k = 1": [DeltaKOneLo, DeltaKOneHi] and the Llada one hold 0.
+\paragraph{(B) proxies.}
+Over mask rates 0.1--0.9, CE grows from \CTwoTTenCEKOne{} nats at $k=1$ to \CTwoTTenCEKEight{}
+at $k=8$ (LLaDA: \CTwoTTenLladaCEKOne{} to \CTwoTTenLladaCEKEight), though it includes the
+text's own entropy and lower ranks are harder positions. $\Delta$ cannot be told from zero at
+$k=1$ and is small but positive at $k=8$: \CTwoTTenDeltaKEight{} [\CTwoTTenDeltaKEightLo,
+\CTwoTTenDeltaKEightHi] and, for LLaDA, \CTwoTTenLladaDeltaKEight{}
+[\CTwoTTenLladaDeltaKEightLo, \CTwoTTenLladaDeltaKEightHi].
+
+\paragraph{(A) proxies on the other fine-tune.}
+Its Spearman correlation with the exact (A) is \CTwoTTenAltProbeSpearmanDpar{}
+[\CTwoTTenAltProbeSpearmanDparLo, \CTwoTTenAltProbeSpearmanDparHi] for $D_{\text{par}}$ and
+\CTwoTTenAltProbeSpearman{} [\CTwoTTenAltProbeSpearmanLo, \CTwoTTenAltProbeSpearmanHi] for
+disagreement; the paired gain, \CTwoTTenAltProbeSpearmanGain{} [\CTwoTTenAltProbeSpearmanGainLo,
+\CTwoTTenAltProbeSpearmanGainHi], includes zero. At $k=8$ its $D_{\text{par}}$ hardly moves with
+$\rho$ (\CTwoTTenAltProbeDparRhoZeroKEight{} at both ends); its correlation mostly reflects $k$.
+The log-softmax behind $D_{\text{par}}$ is computed in float64 over the model's logits.
+
 \input{sections/appendix_c1}   % C1 tables (owner abhiraj; fallback by ojas)
 
 \input{sections/appendix_proofs}

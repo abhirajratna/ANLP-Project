@@ -14,7 +14,8 @@ K = {1: "One", 2: "Two", 4: "Four", 8: "Eight"}
 RHO = {0.0: "Zero", 0.25: "Quarter", 0.5: "Half", 0.75: "ThreeQuarters", 1.0: "One"}
 RATE = {0.1: "PtOne", 0.2: "PtTwo", 0.3: "PtThree", 0.4: "PtFour", 0.5: "PtFive", 0.6: "PtSix",
         0.7: "PtSeven", 0.8: "PtEight", 0.9: "PtNine", 1.0: "One"}
-RUNS = {"": "t10_local-110m_fp32_train110m-v3.json", "Llada": "t10_llada-8b-base_fp16_main.json"}
+RUNS = {"": "t10_local-110m_fp32_train110m-v3-kl.json", "Llada": "t10_llada-8b-base_fp16_main-kl.json"}
+PAIRED = "t10_local-110m_fp32_train110m-v3-kl-paired.json"
 
 
 def run(out: Path) -> list:
@@ -70,3 +71,56 @@ def test_every_macro_is_its_json_value(tmp_path):
 
 def test_committed_macros_are_current(tmp_path):
     assert NEWCOMMAND.findall((C2 / "macros_t10.tex").read_text()) == run(tmp_path / "m.tex")
+
+
+def test_d_par_macros_are_their_json_values(tmp_path):
+    mac = dict(run(tmp_path / "macros_t10.tex"))
+    for word, file in RUNS.items():
+        rt = json.loads((C2 / file).read_text())["real_text"]
+        for key, tag in (("per_k_rates_below_1", ""), ("per_k", "AllRates")):
+            for e in rt[key]:
+                name = f"CTwoTTen{word}Dpar{tag}K{K[e['k']]}"
+                assert value(mac[name]) == pytest.approx(e["D_par"]["mean"], abs=5e-5), name
+                for side, b in (("Lo", 0), ("Hi", 1)):
+                    assert value(mac[name + side]) == pytest.approx(e["D_par"]["ci95"][b], abs=5e-5)
+        for e in rt["per_k_rate"]:
+            if e["k"] > 1 and e["rate"] == 1.0:      # the all-[MASK] state: nats of order 1 to 10
+                name = f"CTwoTTen{word}DparK{K[e['k']]}RateOne"
+                assert value(mac[name]) == pytest.approx(e["D_par"]["mean"], abs=5e-3), name
+
+    probe = json.loads((C2 / RUNS[""]).read_text())["probe_calibration"]
+    paired = json.loads((C2 / PAIRED).read_text())["probe_calibration"]
+    for tag, word in (("ft110m-v3-visible", ""), ("ft110m-v3", "Alt")):
+        sp = probe[tag]["spearman_D_par"]
+        gain = paired[tag]["spearman_D_par_minus_disagreement"]
+        for name, mean, ci in ((f"CTwoTTen{word}ProbeSpearmanDpar", sp["rho_s"], sp["ci95"]),
+                               (f"CTwoTTen{word}ProbeSpearmanGain", gain["diff"], gain["ci95"])):
+            assert value(mac[name]) == pytest.approx(mean, abs=5e-3), name
+            assert (value(mac[name + "Lo"]), value(mac[name + "Hi"])) == pytest.approx(ci, abs=5e-3)
+        for c in probe[tag]["cells"]:
+            name = f"CTwoTTen{word}ProbeDparRho{RHO[c['rho']]}K{K[c['k']]}"
+            assert value(mac[name]) == pytest.approx(c["D_par_per_field"]["mean"], abs=5e-4), name
+
+
+def test_paired_file_of_another_run_is_refused(tmp_path):
+    for f in (*RUNS.values(), PAIRED):
+        (tmp_path / f).write_text((C2 / f).read_text())
+    d = json.loads((tmp_path / PAIRED).read_text())
+    d["source_sha256"] = "0" * 64
+    (tmp_path / PAIRED).write_text(json.dumps(d))
+    p = subprocess.run([sys.executable, str(ROOT / "scripts" / "macros_t10.py"),
+                        "--in-dir", str(tmp_path), "--out", str(tmp_path / "m.tex")],
+                       capture_output=True, text=True, cwd=ROOT)
+    assert p.returncode != 0 and "not computed from" in p.stderr
+
+
+def test_d_par_has_a_macro_per_mask_rate_below_one(tmp_path):
+    mac = dict(run(tmp_path / "macros_t10.tex"))
+    for word, file in RUNS.items():
+        rt = json.loads((C2 / file).read_text())["real_text"]
+        for e in rt["per_k_rate"]:
+            if e["k"] > 1 and e["rate"] < 1.0:
+                name = f"CTwoTTen{word}DparK{K[e['k']]}Rate{RATE[e['rate']]}"
+                assert value(mac[name]) == pytest.approx(e["D_par"]["mean"], abs=5e-4), name
+                for side, b in (("Lo", 0), ("Hi", 1)):
+                    assert value(mac[name + side]) == pytest.approx(e["D_par"]["ci95"][b], abs=5e-4)
