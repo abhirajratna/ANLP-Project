@@ -501,14 +501,16 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       eligible rows of the fit half's states with at least 16 of them; intervals from 1,000 resamples with the refit.
       It is above 0, below 0 or holds 0 only if the two knot sets, `spline` (9 knots) and `spline_tail` (deviation 24),
       give the same of these three. If they differ, the paper says that the curse is not determined and prints both.
-      If E1 is above 0 and the curse is not, the paper says that the growth is own miscalibration as far as we can
-      tell. `decide()` in the script applies these rules.
+      If E1 is above 0 and both knot sets put the curse below 0, or both hold 0, the paper says that the growth is own
+      miscalibration as far as we can tell; it does not say so when the curse is not determined. `decide()` in the
+      script applies these rules.
     - *Not deciding.* k = 2 and 8 and the contrast at 32 are reported in the appendix. The contrast at 32 is given
       once: teacher-forced block starts are the same states for every k. No Holm family. Deviation 27 found most of
       this arm's E1 above a mask rate of 0.9, so we expect it mainly in the first block.
     - *Order.* The fit half is analysed first. After that the code may change only to fix an error, which is then listed
       here. The report half is run once. No decoding rule uses it; section 6 may use the fit half only. A group with
-      fewer than 20 documents is recorded as missing.
+      fewer than 20 documents is recorded as missing. A trace that lacks a document is refused, unless the collection
+      recorded it as too long or non-finite.
     - *Limits.* One model and one task. A teacher-forced span ends with the reference answer, while a decode has 256
       slots, so the states lack the blocks after the answer.
 

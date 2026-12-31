@@ -48,14 +48,25 @@ from c3.traces.collect import BLOCK_COLUMNS  # noqa: E402
 PRIMARY, BLOCK = 16, 32
 FILL = ((16, 19), (20, 23), (24, 27), (28, 31), (32, 32))     # eligible positions left; whole blocks at k = 4: 16, 20, ...
 MIN_DOCS = 20                 # contributing documents a contrast needs, as in c1_mask_rate.py
-EXPECT = {"model": "llada-8b-instruct", "dataset": "gsm8k", "precision": "fp16", "task_format": "chat",
-          "limit": None, "doc_ids_file": None}
+EXPECT = {"model": "llada-8b-instruct", "dataset": "gsm8k", "precision": "fp16", "task_format": "chat"}
 
 
 def summary(value: float, draws: np.ndarray) -> dict:
     if not np.isfinite(draws).all():
         raise SystemExit("some resamples have no value: too few documents")
     return {"value": float(value), "ci": list(percentile_ci(draws)), "n_draws": int(draws.size)}
+
+
+def check_coverage(wanted, got, meta: dict, arm: str) -> list:
+    """The wanted documents an arm lacks; refused unless the collection recorded each as too long or
+    non-finite.  A merged dataset does not keep ``--limit``, so a partial run shows only here."""
+    lost = set(wanted) - {int(d) for d in got}
+    excused = {int(x["doc_id"]) for x in meta.get("excluded_too_long") or []}
+    excused |= {int(d) for d in meta.get("doc_ids_failed") or []}
+    if lost - excused:
+        raise SystemExit(f"{arm} lacks {len(lost - excused)} of {len(wanted)} documents (first: "
+                         f"{sorted(lost - excused)[:5]}) that the collection does not record as excluded or failed")
+    return sorted(lost)
 
 
 def verdict(ci) -> str:
@@ -80,6 +91,7 @@ def decide(r: dict) -> dict:
         c = {f: verdict(x["ci"]) for f, x in r["curse_block"].items()}
         v["curse_by_knots"] = c
         v["curse"] = c["spline"] if len(set(c.values())) == 1 else "not determined: the knot sets disagree"
+        v["growth_is_own_miscalibration"] = v["pooled"] == "above 0" and v["curse"] in ("holds 0", "below 0")
     return v
 
 
@@ -167,10 +179,11 @@ def main(argv=None) -> int:
     for k in a.k:
         df = load_traces(a.traces, columns=list(SCALAR_COLUMNS) + list(BLOCK_COLUMNS),
                          filters=[[*arm_filter(f"decoder:topk_conf:k{k}"), ("doc_id", "in", read)]])
+        missing = check_coverage(read, df["doc_id"].unique(), meta, f"k = {k}")
         res["arms"][f"k{k}"] = r = {
             f"hi{hi}": analyse(df, hi, fit, target, a.n_boot, a.cal_boot if a.half == "report" else 0)
             for hi in ((PRIMARY, BLOCK) if k == 4 else (PRIMARY,))}
-        r["missing_docs"] = sorted(set(target) - set(df["doc_id"].unique().tolist()))
+        r["missing_docs"] = missing
         for hi in (h for h in r if h.startswith("hi")):
             x = r[hi]["all"]
             print(f"[c1-block] {a.half} k={k} {hi}:", x.get("missing") or {f: [round(x[f]["E1"]["value"], 4),

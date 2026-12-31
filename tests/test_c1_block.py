@@ -98,6 +98,20 @@ def test_the_curse_needs_both_knot_sets():
     assert B.decide(fake(UP, UP, UP, (UP, ZERO)))["curse"].startswith("not determined")
 
 
+def test_own_miscalibration_is_said_only_when_the_curse_is_determined():
+    def says(*a):
+        return B.decide(fake(*a))["growth_is_own_miscalibration"]
+    assert says(UP, UP, UP, (ZERO, ZERO)) and says(UP, UP, UP, (DOWN, DOWN))
+    assert not says(UP, UP, UP, (UP, ZERO)) and not says(UP, UP, UP, (UP, UP)) and not says(ZERO, UP, UP, (ZERO, ZERO))
+
+
+def test_a_partial_run_is_refused_and_recorded_exclusions_are_not():
+    meta = {"excluded_too_long": [{"doc_id": 3}], "doc_ids_failed": [5]}
+    assert B.check_coverage(range(8), [0, 1, 2, 4, 6, 7], meta, "k = 4") == [3, 5]
+    with pytest.raises(SystemExit, match="lacks 1 of 8"):
+        B.check_coverage(range(8), [0, 1, 2, 4, 6], meta, "k = 4")
+
+
 def test_e1_by_fill_covers_the_states_and_a_thin_cell_is_recorded_not_fatal():
     df = frame(inside=.3)
     r = B.analyse(df, 16, FIT, FIT, 200)
@@ -115,7 +129,7 @@ def test_a_trace_without_blocks_or_of_another_task_is_refused(tmp_path, monkeypa
     m.with_suffix(".meta.json").write_text(json.dumps({"task": "gsm8k"}))
     args = ["--traces", str(t), "--manifest", str(m), "--half", "fit", "--out", str(tmp_path / "o.json")]
     ok = {**B.EXPECT, "config": {"block_length": 32}, "parts": []}
-    for bad in ({"precision": "4bit"}, {"task_format": "fewshot"}, {"limit": 20}, {"model": "llada-8b-base"}):
+    for bad in ({"precision": "4bit"}, {"task_format": "fewshot"}, {"model": "llada-8b-base"}):
         t.write_text(json.dumps({**ok, **bad}))
         with pytest.raises(SystemExit, match="the rule is for"):
             B.main(args)
