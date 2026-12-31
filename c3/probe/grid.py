@@ -114,16 +114,22 @@ def select(rule: str, scored: dict, k: int, rng: np.random.Generator) -> list[in
 
 
 def run_trajectories(model, spec: ProbeSpec, prepared: list[Prepared], k: int, rule: str,
-                     seed: int, batch_size: int = 32, max_cells: int = 200_000) -> list[dict]:
-    """Decode every instance with (k, rule); one row per (instance, step)."""
+                     seed: int, batch_size: int = 32, max_cells: int = 200_000,
+                     max_batch_tokens: int | None = None) -> list[dict]:
+    """Decode every instance with (k, rule); one row per (instance, step).
+
+    ``max_batch_tokens`` lowers the batch size for long sequences so that batch size x length
+    stays within it (at least one sequence): attention memory grows with the square of the length.
+    """
     rows = []
     by_len: dict[int, list[Prepared]] = {}
     for p in prepared:
         by_len.setdefault(p.ids.size, []).append(p)
     for L in sorted(by_len):
         group = by_len[L]
-        for start in range(0, len(group), batch_size):
-            batch = group[start:start + batch_size]
+        size = batch_size if max_batch_tokens is None else max(1, min(batch_size, max_batch_tokens // L))
+        for start in range(0, len(group), size):
+            batch = group[start:start + size]
             obs = [np.full(len(p.inst.values), MASKED, dtype=np.int64) for p in batch]
             rngs = [generator(seed, "probe-select", p.inst.instance_id, k, rule) for p in batch]
             step = 0
@@ -208,11 +214,13 @@ def summarise(rows: list[dict], n_boot: int = N_BOOT, seed: int = 0) -> dict:
 
 
 def run_grid(model, spec: ProbeSpec, prepared: list[Prepared], ks=KS, rules=RULES,
-             seed: int = 0, batch_size: int = 32, log=print) -> list[dict]:
+             seed: int = 0, batch_size: int = 32, log=print,
+             max_batch_tokens: int | None = None) -> list[dict]:
     rows = []
     for rule in rules:
         for k in ks:
-            got = run_trajectories(model, spec, prepared, k, rule, seed, batch_size)
+            got = run_trajectories(model, spec, prepared, k, rule, seed, batch_size,
+                                   max_batch_tokens=max_batch_tokens)
             log(f"[grid] {rule} k={k}: {len(got)} steps, mean A {np.mean([r['A'] for r in got]):.4f} "
                 f"B {np.mean([r['B'] for r in got]):.4f} per step")
             rows += got

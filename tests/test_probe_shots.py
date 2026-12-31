@@ -86,3 +86,34 @@ def test_score_takes_the_softmax_of_the_masked_positions_only(monkeypatch):
         row = full[0, int(batch[0].pos[i])]
         assert np.allclose(logq, row[torch.as_tensor(batch[0].cand[i])].numpy(), atol=1e-6)
         assert top == pytest.approx(float(row.max().exp()), abs=1e-6)
+
+
+def test_long_sequences_run_in_smaller_batches(monkeypatch):
+    """A batch of four 1,450-token sequences does not fit on an 11 GB card with half the model on it."""
+    import c3.probe.grid as G
+    spec, tok, instances = setup()
+    prepared = prepare(spec, instances, tok, "words", shots=2)
+    seen = []
+
+    def fake(model, batch, obs):
+        seen.append((len(batch), batch[0].ids.size))
+        raise StopIteration
+
+    monkeypatch.setattr(G, "score", fake)
+    longest = max(p.ids.size for p in prepared)
+    for budget, most in ((None, 4), (2 * longest, 2), (1, 1)):
+        seen.clear()
+        with pytest.raises(StopIteration):
+            G.run_grid(None, spec, sorted(prepared, key=lambda p: -p.ids.size), ks=[1], rules=["random"],
+                       batch_size=4, max_batch_tokens=budget, log=lambda s: None)
+        n, length = seen[0]
+        assert n <= most and (budget is None or n == 1 or n * length <= budget)
+    sizes = []
+    monkeypatch.setattr(G, "score", lambda m, b, o: (sizes.append(len(b) * b[0].ids.size),
+                                                     [{i: (np.zeros(len(p.cand[i])), 0.5)
+                                                       for i in np.flatnonzero(x == MASKED)}
+                                                      for p, x in zip(b, o)])[1])
+    rows = G.run_trajectories(None, spec, prepared, 99, "random", 0, batch_size=4,
+                              max_batch_tokens=2 * longest)
+    assert max(sizes) <= 2 * longest
+    assert sorted(r["instance_id"] for r in rows) == [p.inst.instance_id for p in prepared]

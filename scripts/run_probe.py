@@ -47,6 +47,8 @@ def main() -> int:
     ap.add_argument("--per-rho", type=int, default=200)
     ap.add_argument("--limit", type=int, default=None, help="first N instances only (testing)")
     ap.add_argument("--batch-size", type=int, default=32)
+    ap.add_argument("--max-batch-tokens", type=int, default=None,
+                    help="lower the batch size for long sequences (batch x length within this)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--n-boot", type=int, default=N_BOOT)
     ap.add_argument("--shots", type=int, default=0,
@@ -72,7 +74,7 @@ def main() -> int:
     prepared = prepare(spec, instances, model.tokenizer, tok_name, shots=a.shots)
     t0 = time.time()
     rows = run_grid(model, spec, prepared, ks=a.ks, rules=a.rules, seed=a.seed,
-                    batch_size=a.batch_size)
+                    batch_size=a.batch_size, max_batch_tokens=a.max_batch_tokens)
     summary = summarise(rows, n_boot=a.n_boot, seed=a.seed)
 
     out = Path(a.out_dir)
@@ -86,7 +88,7 @@ def main() -> int:
         model_id["weights"] = getattr(model, "weights", None)
     record = {"tag": a.tag, "model": model_id, "spec": a.spec, "spec_sha256": sha256_file(a.spec),
               "n_instances": len(prepared), "ks": a.ks, "rules": a.rules, "seed": a.seed,
-              "shots": a.shots,
+              "shots": a.shots, "batch_size": a.batch_size, "max_batch_tokens": a.max_batch_tokens,
               "n_boot": a.n_boot, "seconds": round(time.time() - t0, 1), **summary,
               "provenance": provenance(with_gpu=a.device.startswith("cuda"))}
     (out / f"grid_{a.tag}.json").write_text(json.dumps(record, indent=1))
