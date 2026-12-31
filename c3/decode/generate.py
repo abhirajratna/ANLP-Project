@@ -22,7 +22,9 @@ Every result keeps all ``gen_length`` generated ids and the index of the first s
 token, so the cut can be redone after the fact.  The completion is the text before
 the first end-of-turn / EOS token (and, for ``lmeval``, before the first stop string).
 Speed is counted over the whole generated region, as LLaDA and Fast-dLLM report it:
-tokens per step = gen_length / forward passes.  Scoring (GSM8K exact match, MBPP
+tokens per step = gen_length / forward passes.  Every slot also keeps the log-odds ell
+of its token when it was committed, the step, and the calibrated probability of the
+decoders that have one, for the sequence-level calibration (``c3/seqcal.py``).  Scoring (GSM8K exact match, MBPP
 pass@1) is a separate step on the saved completions.
 """
 
@@ -135,12 +137,21 @@ def generate(model, prompt_ids, policy, stops, gen_length: int = 256,
     prompt = np.asarray(prompt_ids, dtype=np.int64)
     x = np.concatenate([prompt, np.full(gen_length, int(model.mask_token_id), np.int64)])
     t0 = time.perf_counter()
-    res = decode(model, x, policy, block_length=block_length, record=False)
+    res = decode(model, x, policy, block_length=block_length)
     seconds = time.perf_counter() - t0
     generated = [int(t) for t in res.tokens[prompt.size:]]
+    ell, at, pi = [None] * gen_length, [None] * gen_length, [None] * gen_length
+    for s in res.steps:
+        for j, pos in enumerate(s.positions.tolist()):
+            i = pos - prompt.size
+            ell[i], at[i] = round(float(s.ell[j]), 4), int(s.step)
+            if s.pi is not None:
+                pi[i] = round(float(s.pi[j]), 6)
     stop = first_stop(generated, stops)
     return {"generated_ids": generated, "stop_index": stop,
             "completion_ids": generated if stop is None else generated[:stop],
             "stopped": stop is not None,
+            "commit_ell": ell, "commit_step": at,
+            "commit_pi": None if pi and pi[0] is None else pi,
             "n_forward": int(res.n_forward), "n_committed": int(res.n_committed),
             "tokens_per_step": float(res.tokens_per_step), "seconds": float(seconds)}

@@ -569,3 +569,21 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       in a trace ends with the reference answer and in a decode at slot 256. The two structural
       features were chosen on the whole fit half, including the documents that calibrate the G1
       budgets; the final calibration uses train problems that played no part in that choice.
+
+31. **Section 6: calibration of the whole answer (new, exploratory; 31 Dec 2026, before any decode recorded the
+    confidences it needs).** Suggested by the co-PI review of G1. C1 and C2 measure single commits; this asks whether
+    a decoder's committed confidence says that its final answer is right.
+    - *Data.* The G3 sweep records. Each slot now keeps the log-odds of its token when it was committed, the step,
+      and pi_hat for C3a and C3b (`c3/decode/generate.py`). Earlier records lack them and cannot be used.
+    - *Confidence of an answer.* The geometric mean of its tokens' probabilities up to and including the first stop
+      token. The arithmetic mean goes into the appendix. `raw` is the model's own probability, for every decoder;
+      `own` is pi_hat for C3a and C3b.
+    - *Measures.* AUROC, Brier score and ECE (10 equal-mass bins) against the answer being right, with 95% intervals
+      from 10,000 resamples of problems; differences are paired. `c3/seqcal.py`, `scripts/seq_calibration.py`.
+    - *Reading.* AUROC decides whether one decoder's confidence separates right from wrong answers better than
+      another's; at equal speed, `raw` against `raw`. What the calibrator adds is `own` minus `raw` of the same
+      decoder. A difference counts only if its interval excludes 0; otherwise the paper says that none is detected.
+      `own` of C3b against `raw` of a baseline is not used as evidence for the commit rule, because it mixes the two.
+    - *Limits.* pi_hat estimates agreement with the reference token, not the answer being right, so a low ECE or Brier
+      score here would partly be a matter of scale, and a high one is not a failure of the token calibration. ECE is
+      biased upwards on few problems. No Holm family. The clean slice is `split == 1`, as for accuracy.
