@@ -256,6 +256,21 @@ and where it falls in the block being filled.  Both cost zero forward passes.
 """
 
 
+CHANGE_FEATURES = ("delta_ell", "top1_changed", "no_prev")
+"""How a position's prediction moved since the previous step, at no extra forward pass.  A position
+with no previous step (step 0) has ``no_prev`` 1 and the other two 0."""
+
+
+def change_features(ell, top1, prev_ell, prev_top1) -> dict:
+    """``CHANGE_FEATURES`` from this step's and the previous step's values; ``prev_ell`` is NaN
+    where the position was not scored before."""
+    prev = np.asarray(prev_ell, dtype=np.float64)
+    none = np.isnan(prev)
+    return {"delta_ell": np.where(none, 0.0, np.asarray(ell, dtype=np.float64) - prev),
+            "top1_changed": (~none & (np.asarray(top1) != np.asarray(prev_top1))).astype(np.float64),
+            "no_prev": none.astype(np.float64)}
+
+
 def distance_to_visible(masked) -> np.ndarray:
     """Per slot: distance to the nearest unmasked slot; the sequence length if there is none.
 
