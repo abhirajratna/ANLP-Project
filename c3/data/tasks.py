@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -183,7 +184,8 @@ def save_task(task: str, out: str | Path) -> dict:
     recs = load_task(task)
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    tmp = out.with_name(f"{out.name}.{os.getpid()}.tmp")       # two jobs may write it at once
+    # Two jobs may write it at once, from two nodes of a shared disk.
+    tmp = out.with_name(f"{out.name}.{socket.gethostname()}.{os.getpid()}.tmp")
     with tmp.open("w", encoding="utf-8", newline="\n") as fh:   # one hash on every platform
         for r in recs:
             fh.write(json.dumps(r, ensure_ascii=False) + "\n")

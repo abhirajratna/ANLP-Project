@@ -185,7 +185,13 @@ def trace_design(meta: dict) -> dict:
     cfg = meta.get("config") or {}
     return {**{k: cfg.get(k) for k in ("decoder_k", "decoder_policies", "decoder_states",
                                        "min_masked", "block_length")},
-            "task_format": meta.get("task_format")}
+            "task_format": meta.get("task_format"), "max_doc_tokens": meta.get("max_doc_tokens")}
+
+
+def refuse_overwrite(out) -> None:
+    """Called before the fit: a calibrator's digest is quoted by the grids and runs that use it."""
+    if Path(out).exists():
+        raise SystemExit(f"{out} exists: artefacts are append-only, choose a new name")
 
 
 def load_fit_rows(path: str, arms, fit_docs, position_features,
@@ -539,6 +545,7 @@ def main() -> int:
                          "beta); distinct from the dev check's 1 and crc_dev's 3")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
+    refuse_overwrite(a.out)
 
     split = load_split(a.manifest, trace_meta(a.traces).get("dataset"))
     # A block-decoded trace still holds every masked position of the span, so fitting on all
