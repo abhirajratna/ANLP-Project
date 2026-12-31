@@ -1,0 +1,104 @@
+{
+ "what": "fit-time versus decode-time distribution of C3b's structural features",
+ "holdout": "fit half only (split == 0)",
+ "arm": "decoder:topk_conf:k2",
+ "block_length": 32,
+ "commits_per_step": 2,
+ "caveat": "The replay fixes the mask pattern only. It reuses each position's first-step ell instead of rescoring, so it says where the feature lands under block decoding, not what the model would predict there. Nor does it reproduce the conditioning: in a real block decode the earlier blocks are committed text the model attends to.",
+ "tasks": {
+  "mbpp": {
+   "n_docs_sampled": 150,
+   "n_docs_available": 249,
+   "active_block_share": 0.2680736810236308,
+   "rows_decode_never_ranks": 0.7319263189763692,
+   "span_len": {
+    "median": 49.0,
+    "max": 256
+   },
+   "blocks_per_doc": {
+    "mean": 2.493333333333333,
+    "share_single_block": 0.26666666666666666
+   },
+   "log_dist_unmasked": {
+    "fit": {
+     "n": 251028,
+     "mean": 2.7130817650349637,
+     "median": 2.833213344056216,
+     "p10": 1.0986122886681098,
+     "p90": 4.060443010546419
+    },
+    "decode_replay": {
+     "n": 77748,
+     "mean": 1.7218281153521242,
+     "median": 1.6094379124341003,
+     "p10": 0.6931471805599453,
+     "p90": 2.9444389791664403
+    }
+   }
+  },
+  "gsm8k": {
+   "n_docs_sampled": 150,
+   "n_docs_available": 660,
+   "active_block_share": 0.28071732324272136,
+   "rows_decode_never_ranks": 0.7192826767572786,
+   "span_len": {
+    "median": 90.0,
+    "max": 256
+   },
+   "blocks_per_doc": {
+    "mean": 3.486666666666667,
+    "share_single_block": 0.013333333333333334
+   },
+   "log_dist_unmasked": {
+    "fit": {
+     "n": 422571,
+     "mean": 2.7050101210777764,
+     "median": 2.8903717578961645,
+     "p10": 1.0986122886681098,
+     "p90": 3.912023005428146
+    },
+    "decode_replay": {
+     "n": 117691,
+     "mean": 1.6615712995776633,
+     "median": 1.6094379124341003,
+     "p10": 0.6931471805599453,
+     "p90": 2.8903717578961645
+    }
+   }
+  }
+ },
+ "inputs": [
+  {
+   "task": "mbpp",
+   "path": "../ANLP-Project/runs/traces/c1-llada-instruct-mbpp-v2/c1-llada-instruct-mbpp-v2.dataset.json",
+   "sha256": "a61204573da1d2aa2127fd15b7b41d0bb3b248ddd3ecb36e89c5d4c4279a98f6",
+   "manifest": "artifacts/split_manifest_mbpp.json",
+   "manifest_sha256": "74e68dd64d5f24d509d93e90e13fd83969ae31a6be233115d48387211ae0001d"
+  },
+  {
+   "task": "gsm8k",
+   "path": "../ANLP-Project/runs/traces/c1-llada-instruct-gsm8k/c1-llada-instruct-gsm8k.dataset.json",
+   "sha256": "ff2917ea79a6d7757c91d675b0a81b59092e24554a077a85138456dc8c598341",
+   "manifest": "artifacts/split_manifest_gsm8k.json",
+   "manifest_sha256": "b6d65073f57ebb3df0675469b2120b68eba14281ca811e59efdf40ac004603f6"
+  }
+ ],
+ "provenance": {
+  "git_commit": "47a6a888e7473bfcd8847f000a89e08f450d9fce",
+  "git_dirty": false,
+  "python": "3.12.12",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "host": "HP-Victus-16",
+  "slurm_job_id": null,
+  "packages": {
+   "numpy": "2.6.0",
+   "scipy": "1.18.1",
+   "pandas": "3.1.2",
+   "pyarrow": "27.0.0",
+   "torch": "2.5.1+cpu",
+   "transformers": "4.46.3",
+   "accelerate": "1.15.0",
+   "matplotlib": "3.11.2"
+  }
+ }
+}

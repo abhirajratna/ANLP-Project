@@ -2,6 +2,7 @@
 
 - **Prepared by:** `parth`
 - **Timestamp (UTC):** `2026-12-30T21:13:31Z`
+- **Corrected (UTC):** `2026-12-31`, after abhiraj's audit of PR #91. Sections 4.2 and 4.3 as signed off called the conformal budgets usable, gave the top-1 gains without intervals and said no feature leaves its fitted range. All three were wrong or incomplete; see 4.6.
 - **Automated Gate Verdict:** **READY FOR ANTIGRAVITY SIGN-OFF**
 
 ## 1. Automated Verification Checks
@@ -47,44 +48,43 @@ twelfth decimal (`c3a_order_equals_ell`). `PositionLogistic` adds per-position f
 that differ inside a step, so `pi_hat` can reorder. All of them come free with the step's
 one forward pass; C3b costs no extra compute at decode time.
 
-### 4.2 Fit-half results (`artifacts/c3/g1_fithalf_benchmark.json`, split == 0 only)
+### 4.2 Fit-half results (`artifacts/c3/g1_fithalf_benchmark_v2.json`, split == 0 only)
 
-| top-1 commit, c3b − ell | MBPP (249 docs, 753k rows) | GSM8K (660 docs, 3.24M rows) |
-|---|---|---|
-| margin + entropy only | +0.23 pp | +0.12 pp |
-| + structural (shipped) | **+3.54 pp** | **+0.29 pp** |
-| restricted to the active block | **+0.83 pp** | +0.26 pp |
-
-Budget realisation at β = 0.05 (realised / predicted): MBPP 1.12 → 0.98 → **0.95**;
-GSM8K 1.13 → 1.13 → **1.04**.
-
-Frozen split-conformal budgets (`crc.levels`, calibrator and β on disjoint document
-halves, `conformal_seed=2` ≠ dev seed 1): MBPP n=139, GSM8K n=349. **α = 0.01 carries no
-guarantee on either task** — 34% of MBPP and 28% of GSM8K documents exceed α at the floor
-budget, so the theorem's pointwise side condition fails. Usable: α=0.025 → β̂ 0.2954 /
-0.5204, α=0.05 → 0.8188 / 1.2883, α=0.1 → 1.8098 / 2.8474.
-
-### 4.3 The finding Antigravity should weigh first
-
-**C3b is fitted on rows the block decoder never ranks.** `c3/decode/loop.py` takes the
-first block holding a masked position, scores *only* that block, and drains it before the
-next begins. The C1 traces have no blocks: `rows == n_masked` at every state and commits
-land anywhere in the span. Measured in `scripts/c3_decode_shift.py` →
-`artifacts/c3/g1_decode_shift.json`:
+Top-1 commit accuracy, C3b minus the model's own order, in points, with 95% document-bootstrap intervals:
 
 | | MBPP | GSM8K |
 |---|---|---|
-| fit rows decode never ranks | **70.6%** | **73.8%** |
-| `log1p(dist)` median, trace → block-decode replay | 2.773 → 1.609 | 2.890 → 1.609 |
-| decode-time mass outside fitted `feature_ranges` | **0.0000** | **0.0000** |
+| margin + entropy only, all rows | +0.23 | +0.12 |
+| + structural (shipped), all rows | +3.54 [2.92, 4.26] | +0.29 [0.14, 0.45] |
+| + structural, **active block only** | **+0.83 [0.37, 1.35]** | **+0.26 [-0.01, 0.56]** |
 
-The last row is the important one: the `feature_ranges` clamp in `C3b.features` **never
-fires**. It is a density shift inside the support, and a range guard cannot see one. Any
-reliance on that clamp as the train/serve-skew guard should stop.
+The active block is what a block decoder ranks. There the gain is established on MBPP and **not on GSM8K**.
 
-`--active-block-only` **bounds** this, it does not remove it: a trace's earlier blocks are
-not committed text the model attends to. Block-decoded traces are the real fix and are G3
-work.
+Risk of the frozen split-conformal budgets on their calibration documents (139 MBPP, 349 GSM8K):
+
+| alpha | MBPP beta | risk, all rows | risk, active block | GSM8K beta | risk, all rows | risk, active block |
+|---|---|---|---|---|---|---|
+| 0.025 | 0.2954 | 0.017 | 0.048 | 0.5204 | 0.021 | 0.062 |
+| 0.05 | 0.8188 | 0.041 | 0.075 | 1.2883 | 0.047 | 0.107 |
+| 0.1 | 1.8098 | 0.086 | 0.144 | 2.8474 | 0.091 | 0.183 |
+
+**None of these budgets may be used for decoding.** They hold on the rows they were calibrated on and break their
+alpha on the active block at every level. Recalibrated on active-block rows, beta is 0.1193 (MBPP) and 0.0124
+(GSM8K) at alpha 0.05, and alpha 0.025 has no guarantee on either task. alpha = 0.01 has none in any version.
+
+### 4.3 The finding Antigravity should weigh first
+
+**C3b is fitted on rows the block decoder never ranks.** `c3/decode/loop.py` scores only the first block that still
+holds a masked position. The C1 traces have no blocks. `scripts/c3_decode_shift.py`, now on the fit half only
+(`artifacts/c3/g1_decode_shift_fit.json`):
+
+| | MBPP | GSM8K |
+|---|---|---|
+| fit rows decode never ranks | **73.2%** | **71.9%** |
+| `log1p(dist)` median, trace to block-decode replay | 2.833 to 1.609 | 2.890 to 1.609 |
+
+`--active-block-only` bounds this and does not remove it: a trace's earlier blocks are not committed text the model
+attends to. The G3 fits use block-decoded traces.
 
 ### 4.4 Corrections made rather than left standing
 
@@ -116,3 +116,15 @@ work.
 4. `budget_loss_matrix` still assumes `state_id` is unique across trace files; verified
    true for both traces (0 of 16,305 and 0 of 62,785 states span two documents) but not
    yet asserted there as it now is in `active_block_mask`.
+
+### 4.6 What changed after sign-off (deviation 30)
+
+1. The conformal budgets were called usable. They are not, for decoding (4.2).
+2. The GSM8K top-1 gain has an interval that includes 0 on the active block.
+3. The row "decode-time mass outside fitted `feature_ranges`: 0.0000" had no artifact and is false:
+   the first step of a 256-token decode has `log_n_masked` = 5.545 and MBPP's fit ends at 5.533.
+4. The first run of `c3_decode_shift.py` included 80 (MBPP) and 76 (GSM8K) report-half documents out of 150 each.
+   It read no `agree` value. The script now requires the split manifests.
+5. Beta times the number of steps is not a bound on wrong commits: 66% of active-block steps at beta = 0.05 are forced.
+
+**Question for Antigravity:** does the G1 approval stand with the claim reduced to MBPP, and G3 measuring the rest?

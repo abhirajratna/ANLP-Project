@@ -1,0 +1,251 @@
+{
+ "what": "G1 audit: do C3b's gain and its conformal budget hold on the rows a decoder ranks?",
+ "holdout": "fit half only (split == 0)",
+ "task": "mbpp",
+ "n_fit_docs": 250,
+ "n_calibration_docs": 139,
+ "budget": [
+  {
+   "alpha": 0.01,
+   "beta_hat": 0.005,
+   "usable_as_calibrated": false,
+   "risk_all_rows": 0.010502537918385207,
+   "risk_active_block": 0.04164687079343407,
+   "alpha_exceeded_on_active_block": true,
+   "active_block_refit": {
+    "beta_hat": 0.005,
+    "usable": false,
+    "risk": 0.041720561398236385
+   }
+  },
+  {
+   "alpha": 0.025,
+   "beta_hat": 0.2953567806040714,
+   "usable_as_calibrated": true,
+   "risk_all_rows": 0.01709141916711597,
+   "risk_active_block": 0.0481868608788545,
+   "alpha_exceeded_on_active_block": true,
+   "active_block_refit": {
+    "beta_hat": 0.005,
+    "usable": false,
+    "risk": 0.041720561398236385
+   }
+  },
+  {
+   "alpha": 0.05,
+   "beta_hat": 0.818825163987357,
+   "usable_as_calibrated": true,
+   "risk_all_rows": 0.040837097025576814,
+   "risk_active_block": 0.0753896685096944,
+   "alpha_exceeded_on_active_block": true,
+   "active_block_refit": {
+    "beta_hat": 0.11931845610862349,
+    "usable": true,
+    "risk": 0.04301450412959595
+   }
+  },
+  {
+   "alpha": 0.1,
+   "beta_hat": 1.8097791732555197,
+   "usable_as_calibrated": true,
+   "risk_all_rows": 0.08626408788581486,
+   "risk_active_block": 0.1444187943992262,
+   "alpha_exceeded_on_active_block": true,
+   "active_block_refit": {
+    "beta_hat": 1.02707228677645,
+    "usable": true,
+    "risk": 0.08807776849075812
+   }
+  }
+ ],
+ "dev": {
+  "all_rows": {
+   "n_dev_eval_docs": 132,
+   "top1": {
+    "ell": 0.8383059418457649,
+    "raw": 0.8383059418457649,
+    "c3b": 0.8737041719342604,
+    "c3a": 0.8383059418457649
+   },
+   "top1_gain_over_ell": {
+    "value": 0.035398230088495575,
+    "ci": [
+     0.02922274005955481,
+     0.04255035921062487
+    ],
+    "n_states": 7910,
+    "n_docs": 132
+   },
+   "log_loss_gain_over_c3a": {
+    "value": 0.002807124175964071,
+    "ci": [
+     0.0014156955635657817,
+     0.00424051196454142
+    ]
+   },
+   "budget_realisation": [
+    {
+     "beta": 0.05,
+     "predicted_errors_per_step": 0.1410244682480273,
+     "realised_errors_per_step": 0.13843236409608092,
+     "ratio": 0.9816194722508187,
+     "forced_share": 0.4714285714285714,
+     "mean_commit": 1.7984829329962073,
+     "n_states": 7910
+    },
+    {
+     "beta": 0.1,
+     "predicted_errors_per_step": 0.15343396633795903,
+     "realised_errors_per_step": 0.15183312262958282,
+     "ratio": 0.9895665624334437,
+     "forced_share": 0.3797724399494311,
+     "mean_commit": 2.1104930467762326,
+     "n_states": 7910
+    },
+    {
+     "beta": 0.25,
+     "predicted_errors_per_step": 0.20902492997781966,
+     "realised_errors_per_step": 0.2193426042983565,
+     "ratio": 1.0493609748924768,
+     "forced_share": 0.21668773704171934,
+     "mean_commit": 2.7319848293299622,
+     "n_states": 7910
+    },
+    {
+     "beta": 0.5,
+     "predicted_errors_per_step": 0.3521541225336296,
+     "realised_errors_per_step": 0.3848293299620733,
+     "ratio": 1.0927866673641549,
+     "forced_share": 0.06346396965865993,
+     "mean_commit": 3.5080910240202274,
+     "n_states": 7910
+    },
+    {
+     "beta": 1.0,
+     "predicted_errors_per_step": 0.7476860744278351,
+     "realised_errors_per_step": 0.7960809102402022,
+     "ratio": 1.0647261430532877,
+     "forced_share": 0.0,
+     "mean_commit": 4.7792667509481666,
+     "n_states": 7910
+    }
+   ]
+  },
+  "active_block": {
+   "n_dev_eval_docs": 132,
+   "top1": {
+    "ell": 0.747661188369153,
+    "raw": 0.747661188369153,
+    "c3b": 0.7560050568900126,
+    "c3a": 0.747661188369153
+   },
+   "top1_gain_over_ell": {
+    "value": 0.00834386852085967,
+    "ci": [
+     0.003686431183853755,
+     0.013543744586656135
+    ],
+    "n_states": 7910,
+    "n_docs": 132
+   },
+   "log_loss_gain_over_c3a": {
+    "value": 0.001306963202193201,
+    "ci": [
+     -0.0010090630146813758,
+     0.0036604621764886793
+    ]
+   },
+   "budget_realisation": [
+    {
+     "beta": 0.05,
+     "predicted_errors_per_step": 0.2633266023362102,
+     "realised_errors_per_step": 0.24993678887484197,
+     "ratio": 0.9491513073780811,
+     "forced_share": 0.6608091024020227,
+     "mean_commit": 1.3290771175726928,
+     "n_states": 7910
+    },
+    {
+     "beta": 0.1,
+     "predicted_errors_per_step": 0.2700096715826276,
+     "realised_errors_per_step": 0.2563843236409608,
+     "ratio": 0.9495375559630751,
+     "forced_share": 0.5804045512010114,
+     "mean_commit": 1.4731984829329963,
+     "n_states": 7910
+    },
+    {
+     "beta": 0.25,
+     "predicted_errors_per_step": 0.30156235552993005,
+     "realised_errors_per_step": 0.2920353982300885,
+     "ratio": 0.9684080021092156,
+     "forced_share": 0.42490518331226296,
+     "mean_commit": 1.7853350189633375,
+     "n_states": 7910
+    },
+    {
+     "beta": 0.5,
+     "predicted_errors_per_step": 0.3878963609765328,
+     "realised_errors_per_step": 0.3848293299620733,
+     "ratio": 0.9920931688899113,
+     "forced_share": 0.21719342604298356,
+     "mean_commit": 2.2064475347661188,
+     "n_states": 7910
+    },
+    {
+     "beta": 1.0,
+     "predicted_errors_per_step": 0.6790496520406626,
+     "realised_errors_per_step": 0.6737041719342605,
+     "ratio": 0.9921279981657628,
+     "forced_share": 0.0,
+     "mean_commit": 2.9834386852085966,
+     "n_states": 7910
+    }
+   ]
+  }
+ },
+ "first_step": {
+  "log_n_masked": {
+   "value": 5.545177444479562,
+   "min": 0.0,
+   "max": 5.53338948872752,
+   "outside": true
+  }
+ },
+ "inputs": {
+  "fit": {
+   "path": "artifacts/c3/llada-8b-instruct_fp16_c3b-mbpp.json",
+   "sha256": "82a158b9de2a56070efb3ab477af69a64d5a3d7f496e1ebf9409c6efcf9b9613"
+  },
+  "fit_active": {
+   "path": "artifacts/c3/llada-8b-instruct_fp16_c3b-mbpp-activeblock.json",
+   "sha256": "2418f646eb0b3a5df414d39faeebc01fe418e435386724defa5b06b8997d4f93"
+  },
+  "traces": {
+   "path": "../ANLP-Project/runs/traces/c1-llada-instruct-mbpp-v2/c1-llada-instruct-mbpp-v2.dataset.json",
+   "sha256": "a61204573da1d2aa2127fd15b7b41d0bb3b248ddd3ecb36e89c5d4c4279a98f6"
+  },
+  "manifest": {
+   "path": "artifacts/split_manifest_mbpp.json",
+   "sha256": "74e68dd64d5f24d509d93e90e13fd83969ae31a6be233115d48387211ae0001d"
+  }
+ },
+ "provenance": {
+  "git_commit": "38c76d8aa20385af769da7d5705a7778dc4cfba0",
+  "git_dirty": false,
+  "python": "3.12.12",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "host": "HP-Victus-16",
+  "slurm_job_id": null,
+  "packages": {
+   "numpy": "2.6.0",
+   "scipy": "1.18.1",
+   "pandas": "3.1.2",
+   "pyarrow": "27.0.0",
+   "torch": "2.5.1+cpu",
+   "transformers": "4.46.3",
+   "accelerate": "1.15.0",
+   "matplotlib": "3.11.2"
+  }
+ }
+}
