@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2026-12-31T12:20:07Z
+updated: 2026-12-31T12:38:44Z
 branch: abhiraj/c1-block-traces
 ---
-C1: block-trace pilots submitted on Ada; #100 rule revised, waits for a PASS; #101 needs two guards
+C1: block-trace collection running on Ada (158229, 158230); #100 passed review, ready to merge; #101 PASS
