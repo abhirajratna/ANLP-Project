@@ -28,13 +28,18 @@ METRICS = ("ece", "brier", "auroc", "gap", "accuracy")
 N_BINS = 10
 
 
+def n_tokens(rec: dict) -> int:
+    """Tokens of the answer: up to and including the first stop token, all slots if there is none."""
+    stop = rec["stop_index"]
+    return len(rec["commit_ell"]) if stop is None else int(stop) + 1
+
+
 def sequence_confidence(rec: dict, score: str = "raw", aggregate: str = "geo") -> float:
     """The confidence of one ``c3.decode.generate.generate`` record."""
     if rec.get("commit_ell") is None:
         raise ValueError(f"{rec.get('config')} doc {rec.get('doc_id')}: the record has no committed "
                          f"confidences (decoded before they were logged)")
-    stop = rec["stop_index"]
-    n = len(rec["commit_ell"]) if stop is None else int(stop) + 1
+    n = n_tokens(rec)
     if score == "own" and rec.get("commit_pi") is not None:
         p = np.asarray(rec["commit_pi"][:n], np.float64)
         logp = np.log(np.maximum(p, 1e-12))

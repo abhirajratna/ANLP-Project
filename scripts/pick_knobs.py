@@ -46,7 +46,7 @@ SHARED = ("task", "model", "model_revision", "precision", "prompt", "gen_length"
           "task_jsonl_sha256", "manifest_sha256", "configs_sha256", "calibrator_sha256",
           "calibrator_sha256_by_kind", "c3a_clamp", "osdt_schedule_sha256")
 KNOB_FIELDS = ("policy", "k", "tau", "alpha", "gamma", "eps_kl", "history", "fallback", "lam",
-               "kappa", "eps", "beta")
+               "kappa", "eps", "beta", "adj")
 # Required in every calibration run: the prereg's seven decoders.  ADAPTIVE is the wider
 # set whose knob can be interpolated; an optional one is picked only when the run actually
 # calibrated it, so adding osdt here does not oblige a frozen prereg grid to carry it.
@@ -137,7 +137,7 @@ def _build(policy: str, x: tuple, template: dict) -> dict:
     if policy == "entropy_bounded":
         return {"gamma": _sig2(math.exp(x[0]))}
     if policy == "c3b":
-        return {"beta": _sig2(math.exp(x[0]))}
+        return {"beta": _sig2(math.exp(x[0])), **{k: template[k] for k in ("adj",) if k in template}}
     if policy == "osdt":
         return {"kappa": round(expit(x[0]), 3), "eps": _sig2(math.exp(x[1]))}
     return {"tau": round(expit(x[0]), 3), "eps_kl": _sig2(math.exp(x[1])),
@@ -148,7 +148,8 @@ def _knobs_of(policy: str, cfg: dict) -> dict:
     keys = {"threshold": ("tau",), "c3a": ("alpha",), "entropy_bounded": ("gamma",),
             "osdt": ("kappa", "eps"), "c3b": ("beta",),
             "klass": ("tau", "eps_kl", "history", "fallback")}[policy]
-    return {k: cfg[k] for k in keys}
+    return {**{k: cfg[k] for k in keys},
+            **({"adj": cfg["adj"]} if policy == "c3b" and "adj" in cfg else {})}
 
 
 def pick_for_target(policy: str, points: list[tuple], target: float,
@@ -290,6 +291,8 @@ def build_grid(task: str, meas: dict, n_problems: int, meta: dict) -> dict:
     for pol in policies:
         if len(by_policy[pol]) < 2:
             sys.exit(f"{task}: {len(by_policy[pol])} calibrated {pol} settings; need at least 2")
+        if pol == "c3b" and len({cfg.get("adj", 0.0) for _, cfg in by_policy[pol]}) > 1:
+            sys.exit(f"{task}: c3b settings with different adj; one variant per calibration run")
         for slot, target in enumerate(TARGETS, 1):
             try:
                 knobs, info = pick_for_target(pol, by_policy[pol], target)

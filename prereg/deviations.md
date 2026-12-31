@@ -586,6 +586,38 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       another's; at equal speed, `raw` against `raw`. What the calibrator adds is `own` minus `raw` of the same
       decoder. A difference counts only if its interval excludes 0; otherwise the paper says that none is detected.
       `own` of C3b against `raw` of a baseline is not used as evidence for the commit rule, because it mixes the two.
+    - *Beside it (added after abhiraj's review, same day, still before any such decode).* The AUROC of the answer's
+      length alone, because the geometric mean may partly follow length, and the number of answers that never stop,
+      which are scored over all 256 slots. A problem that fails under one decoder is left out for all of them, so
+      accuracy here can differ from the table, which counts it as wrong; the number left out is reported.
     - *Limits.* pi_hat estimates agreement with the reference token, not the answer being right, so a low ECE or Brier
       score here would partly be a matter of scale, and a high one is not a failure of the token calibration. ECE is
       biased upwards on few problems. No Holm family. The clean slice is `split == 1`, as for accuracy.
+
+32. **Section 6: C3b is developed further on train problems before the full sweep (31 Dec 2026, before any
+    block-decoded train trace or development decode existed).** Asked for in the co-PI review of G1: the G1 version
+    gains only +0.27 points [-0.01, 0.57] on GSM8K. The test sweep of deviation 28 waits for the choice below.
+    - *Step 1, features, without decoding.* On the block-decoded train traces, active block only, cross-fitted by
+      document: (F0) the G1 features; (F1) F0 with the block features (`c3/calibrators.py` BLOCK_FEATURES) in place of
+      the features over all masked positions; (F2) F1 plus how much a position's prediction changed since the previous
+      step, if the traces can record it. Lowest log loss is taken, by task; a richer set is taken only if the 95%
+      document-bootstrap interval of its gain over the simpler one excludes 0. Top-1 commit accuracy is reported too.
+    - *Step 2, neighbours, by decoding.* With those features: no penalty; adj = 2; adj = 8 (`budget_greedy`). A position
+      costs (1 - pi_hat)(1 + adj) once a direct neighbour is chosen in the same step. On LLaDA-8B, FineWeb, C2's KL shift at
+      distance 1 is 0.047 nats against 0.016 for other commits of the same confidence, mask rate and rank (2.9 times),
+      and about 9 times without matching. C3b's cost already contains the confidence, so adj = 2 is the matched value
+      and adj = 8 the unmatched one. That this shift causes C3a's loss at 8 tokens per step is a hypothesis.
+    - *Problems.* 500 GSM8K train problems that no calibrator or budget is fitted on (seed 20261232,
+      `artifacts/c3/g3_dev_docs_gsm8k-train.json`), LLaDA-8B-Instruct. Betas are set to 4 and 8 tokens per step from
+      speed alone, on the first 50. If the pilot shows that 500 cost too much, the number is lowered before any
+      accuracy is read. MBPP has no train problems left over; it takes GSM8K's adj. Dream takes LLaDA's.
+    - *Choice.* The highest accuracy averaged over the two speeds; within one point, the smaller adj. Threshold and
+      top-k are decoded beside them. With 500 problems a paired difference has a standard error of about 2
+      points, so this chooses a version and proves nothing: it is run once, and is not a test that must come out
+      significant.
+    - *Reporting.* Every variant is reported, also those that lose. The chosen one is run once on the full test sets
+      and reported whatever it shows; the G1 version is not run beside it there.
+    - *Guarantee.* The conformal loss is agreement with the reference token by token, on teacher-forced states, so it
+      does not see the damage neighbours do to each other. If adj > 0 is chosen, the budget is calibrated with
+      `budget_greedy`, whose committed sets are nested in beta, and the paper says what the guarantee leaves out. Until that is
+      written, `scripts/add_crc_budgets.py` adds plain-rule rows only.
