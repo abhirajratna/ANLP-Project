@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2026-12-31T12:38:44Z
+updated: 2026-12-31T13:17:54Z
 branch: abhiraj/c1-block-traces
 ---
-C1: block-trace collection running on Ada (158229, 158230); #100 passed review, ready to merge; #101 PASS
+Reviewed #102, #103 (PASS). Block-decoded C1 traces collecting on Ada: MBPP fit half ~14:05Z, GSM8K ~16:45Z; then validate, hand over to parth, fit half of the C1 check
