@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2026-12-31T16:05:01Z
+updated: 2026-12-31T16:17:01Z
 branch: parth/c3-paper-macros
 ---
-#112 @ 82449d7 (suite 1000 passed) and the C3 text macros PR need review; train traces queued on Ada, VPN down
+#112 fixed (0398fa0, Linux suite passes), waits for ojas + CI; #113 tests fixed (8d62191), waits for review + CI; Ada unreachable from here (VPN)
