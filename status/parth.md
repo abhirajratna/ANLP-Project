@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2026-12-31T12:47:21Z
+updated: 2026-12-31T13:01:30Z
 branch: parth/g3-train-splits
 ---
-#100 PASS, merging on green CI; #101 @ ca61f05: abhiraj PASS, CI green, waits on ojas's re-check; G3 pilot waits for #101 and Ada VPN
+#101 merged (297494a); follow-ups PR on parth/g3-followups wants one review; G3 osdt and pilot ready, blocked by Ada VPN
