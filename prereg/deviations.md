@@ -598,10 +598,16 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     block-decoded train trace or development decode existed).** Asked for in the co-PI review of G1: the G1 version
     gains only +0.27 points [-0.01, 0.57] on GSM8K. The test sweep of deviation 28 waits for the choice below.
     - *Step 1, features, without decoding.* On the block-decoded train traces, active block only, cross-fitted by
-      document: (F0) the G1 features; (F1) F0 with the block features (`c3/calibrators.py` BLOCK_FEATURES) in place of
+      document inside the model half (`hash_halves`, `--conformal-seed` 2). The other half calibrates beta later
+      and is not read here, as deviation 30 promises. The same holds for MBPP's 459. (F0) the G1 features; (F1) F0 with the block features (`c3/calibrators.py` BLOCK_FEATURES) in place of
       the features over all masked positions; (F2) F1 plus how much a position's prediction changed since the previous
-      step, if the traces can record it. Lowest log loss is taken, by task; a richer set is taken only if the 95%
-      document-bootstrap interval of its gain over the simpler one excludes 0. Top-1 commit accuracy is reported too.
+      step: the change of ell, whether the top token changed, and an indicator where there is no previous step
+      (the traces hold what this needs). Measured by log loss with 95% document-bootstrap intervals, by task; top-1
+      commit accuracy is reported too. F1 is taken unless F0 is better by an interval that excludes 0. The reason to
+      start from F1: F0 counts every masked position, at most the reference answer in a trace (median 90
+      tokens on GSM8K, 51 on MBPP, on split 0 of the test sets) but 256 at the start of a decode, and a comparison on traces cannot see that
+      shift. The features of the active block have one range in both. F2 replaces F1 only if its gain over F1
+      excludes 0.
     - *Step 2, neighbours, by decoding.* With those features: no penalty; adj = 2; adj = 8 (`budget_greedy`). A position
       costs (1 - pi_hat)(1 + adj) once a direct neighbour is chosen in the same step. On LLaDA-8B, FineWeb, C2's KL shift at
       distance 1 is 0.047 nats. At matched confidence it is 0.0136 for all other commits (3.4 times) and 0.0052 for
@@ -610,12 +616,17 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       neither is an estimate of the right penalty. Distance 2 also has a raised shift (0.029), which this rule ignores. That this shift causes C3a's loss at 8 tokens per step is a hypothesis.
     - *Problems.* 500 GSM8K train problems that no calibrator or budget is fitted on (seed 20261232,
       `artifacts/c3/g3_dev_docs_gsm8k-train.json`), LLaDA-8B-Instruct. Betas are set to 4 and 8 tokens per step from
-      speed alone, on the first 50. If the pilot shows that 500 cost too much, the number is lowered before any
+      speed alone, on the first 50. The speeds on all 500 are read before any answer is scored; a variant more
+      than 5% from its target gets a new beta and is decoded again, since a slower variant gains accuracy for
+      that reason alone. The realised speeds are reported. If the pilot shows that 500 cost too much, the number is lowered before any
       accuracy is read. MBPP has no train problems left over; it takes GSM8K's adj. Dream takes LLaDA's.
+      The paper says that adj was not tuned for MBPP or Dream.
     - *Choice.* The highest accuracy averaged over the two speeds; within one point, the smaller adj. Threshold and
-      top-k are decoded beside them. With 500 problems a paired difference has a standard error of about 2
+      top-k are decoded beside them, and top-k with the same neighbour cost (adj = 8), to tell whether a gain
+      comes from C3b or from the penalty; it takes no part in the choice. With 500 problems a paired difference has a standard error of about 2
       points, so this chooses a version and proves nothing: it is run once, and is not a test that must come out
-      significant.
+      significant. In abhiraj's simulation three equally good variants give adj > 0 in 36% to 45% of draws, so that
+      adj was chosen is no evidence that it helps.
     - *Reporting.* Every variant is reported, also those that lose. The chosen one is run once on the full test sets
       and reported whatever it shows; the G1 version is not run beside it there.
     - *Guarantee.* The conformal loss is agreement with the reference token by token, on teacher-forced states, so it

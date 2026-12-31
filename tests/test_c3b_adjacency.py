@@ -9,7 +9,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from c3.decode.policies import C3b, StepContext, budget_greedy, budget_prefix
+from c3.decode.policies import C3b, StepContext, TopKConfidence, budget_greedy, budget_prefix
 import pick_knobs as pk
 import run_t12
 
@@ -56,6 +56,14 @@ def test_the_policy_uses_sequence_positions():
     assert order[:n].tolist() == [0, 1]
     with pytest.raises(ValueError, match="adj"):
         C3b(beta=.1, adj=-1.0)
+
+
+def test_top_k_with_the_neighbour_cost_takes_k_and_defers_neighbours():
+    p = np.array([.95, .94, .90])
+    stats, ctx = {"ell": np.log(p / (1 - p))}, StepContext(step=0, positions=np.array([10, 11, 20]))
+    for adj, want in ((0.0, [0, 1]), (8.0, [0, 2])):
+        order, n = TopKConfidence(2, adj=adj).select(stats, ctx)
+        assert n == 2 and order[:n].tolist() == want
 
 
 def test_the_knob_picker_keeps_the_variant_and_refuses_a_mix():

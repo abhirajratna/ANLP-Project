@@ -77,10 +77,14 @@ def _stable_order(key: np.ndarray) -> np.ndarray:
 @dataclass
 class TopKConfidence:
     k: int
+    adj: float = 0.0        # C3b's neighbour cost on the model's own confidence (deviation 32)
     name: str = "topk_conf"
 
     def select(self, stats, ctx):
         order = _stable_order(stats["ell"])
+        if self.adj:
+            conf = 1.0 / (1.0 + np.exp(-np.asarray(stats["ell"], dtype=np.float64)))
+            order = budget_greedy(conf, ctx.positions, 0.0, self.adj)[0]
         return order, min(self.k, order.size)
 
 
