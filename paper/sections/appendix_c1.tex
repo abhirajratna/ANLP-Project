@@ -119,7 +119,7 @@ The text effect in Instruct depends on the bands, \CresCI{COneFacTextInInstructM
 text do to E1 thus depends on the mask rate, and neither has one effect. In uniform states tuning and GSM8K each lower E1 on average; tuning's effect on FineWeb-Edu
 alone depends on the bands. The whole winner's curse (Table~\ref{tab:c1-factorial-curse}) in decoder states of
 LLaDA-8B-Instruct is negative on FineWeb-Edu, with the added knots too (\CresCI{COneFacInstructFinewebCurseTailDec}) and with accuracy by confidence bin in place of the spline
-(\CresCI{COneFacBinnedInstructFinewebCurse}): at confidence 0.5 to 0.7, winners of \VivaPoolMax{} are right \Cres{COneFacBinnedAccWinners}\% of the time and
+(\CresCI{COneFacBinnedInstructFinewebCurse}, an interval that holds the fitted accuracies fixed): at confidence 0.5 to 0.7, winners of \VivaPoolMax{} are right \Cres{COneFacBinnedAccWinners}\% of the time and
 all masked positions \Cres{COneFacBinnedAccAll}\%, and winners are right more often in \Cres{COneFacBinnedBandsAbove} of \Cres{COneFacBinnedBands} bands from 0.3 to 0.999. It is not detected on GSM8K
 with the few-shot prompt, and is positive with the zero-shot chat prompt of the main arm (\CresCI{COneFacInstructGsmChatCurseDec}, on these
 questions). The two prompts differ by \CresCI{COneFacChatVsFewshotPromptCurseDec}, so we cannot say that the prompt causes
