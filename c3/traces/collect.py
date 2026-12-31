@@ -570,6 +570,10 @@ def collect_shard(model, documents, cfg: CollectConfig, stem: str | Path, shard:
                                           | {meta["git_commit"]})
         old_parts = [part_record(p) for p in existing]
     done = {d for p in old_parts for d in p["doc_ids"]}
+    stray = sorted(done - set(meta["doc_ids_expected"]))
+    if stray:
+        raise ValueError(f"{base}: cannot resume, its parts hold {len(stray)} documents this run "
+                         f"does not ask for (first: {stray[:5]}); another --doc-ids or --limit?")
     failed = {int(x["doc_id"]) for x in stats.get("nonfinite_docs", [])}
     todo = [d for d in docs if d.doc_id not in done and d.doc_id not in failed]
     print(f"[collect] shard {shard}/{num_shards}: {len(docs)} docs, {len(done)} already done, "

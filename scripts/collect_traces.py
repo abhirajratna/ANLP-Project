@@ -33,6 +33,7 @@ import numpy as np
 from c3.data.tasks import TASKS
 from c3.traces.collect import PRESETS, CollectConfig, Document, collect, collect_shard
 from c3.traces.masks import DECODER_K, MASKS_PER_RATE, UNIFORM_RATES
+from c3.provenance import sha256_file
 from c3.traces.models import KNOWN_MODELS, build_model, parse_max_memory, set_deterministic
 from c3.util import hard_exit
 
@@ -184,6 +185,7 @@ def main() -> int:
              "source": a.task_jsonl or a.docs or a.task,
              "task_format": a.task_format if a.task else None,
              "doc_ids_file": a.doc_ids,
+             "doc_ids_sha256": sha256_file(a.doc_ids) if a.doc_ids else None,
              "max_doc_tokens": a.max_doc_tokens, "excluded_too_long": too_long}
     outputs = []
     if sharded:

@@ -145,3 +145,16 @@ def test_the_command_line_collects_and_merges_block_traces(tmp_path):
     assert set(BLOCK_COLUMNS) <= set(df.columns) and set(df.mask_kind) == {"decoder"}
     meta = json.loads((tmp_path / "s.meta.json").read_text())
     assert meta["config"]["block_length"] == 8
+
+
+def test_a_resume_with_other_documents_is_refused(tmp_path):
+    from c3.traces.collect import Document, collect_shard
+    from c3.traces.models import ToyDiffusionLM
+
+    docs = [Document(i, np.arange(24) % 50, dataset="toy") for i in range(4)]
+    cfg = CollectConfig(decoder_k=(8,), include_uniform=False, include_uniform_matched=False,
+                        block_length=8)
+    collect_shard(ToyDiffusionLM(), docs[:2], cfg, tmp_path / "t", dataset="toy")
+    with pytest.raises(ValueError, match="does not ask for"):
+        collect_shard(ToyDiffusionLM(), docs[1:], cfg, tmp_path / "t", dataset="toy", resume=True)
+    collect_shard(ToyDiffusionLM(), docs, cfg, tmp_path / "t", dataset="toy", resume=True)
