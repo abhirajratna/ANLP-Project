@@ -41,6 +41,8 @@ from collections import defaultdict
 from pathlib import Path
 
 TARGETS = (2.0, 4.0, 8.0)
+# Deviation 33: on a train split these two get a fourth setting, so that 8 lies between two of them.
+EXTRA_TARGET, EXTRA_POLICIES = 10.0, ("threshold", "c3b")
 TOLERANCE = 0.10
 SHARED = ("task", "model", "model_revision", "precision", "prompt", "gen_length", "block_length",
           "task_jsonl_sha256", "manifest_sha256", "configs_sha256", "calibrator_sha256",
@@ -293,7 +295,8 @@ def build_grid(task: str, meas: dict, n_problems: int, meta: dict) -> dict:
             sys.exit(f"{task}: {len(by_policy[pol])} calibrated {pol} settings; need at least 2")
         if pol == "c3b" and len({cfg.get("adj", 0.0) for _, cfg in by_policy[pol]}) > 1:
             sys.exit(f"{task}: c3b settings with different adj; one variant per calibration run")
-        for slot, target in enumerate(TARGETS, 1):
+        extra = (EXTRA_TARGET,) if task.endswith("-train") and pol in EXTRA_POLICIES else ()
+        for slot, target in enumerate(TARGETS + extra, 1):
             try:
                 knobs, info = pick_for_target(pol, by_policy[pol], target)
             except OutOfRange as exc:
@@ -313,9 +316,10 @@ def build_grid(task: str, meas: dict, n_problems: int, meta: dict) -> dict:
     return {
         "what": (f"T12 report-half sweep grid for {task} (plan v2 T12; plan to the final, Parth "
                  f"5): {meta.get('model') or 'model not recorded'} {meta.get('precision')}, zero-shot chat prompt, gen_length 256, "
-                 f"block_length 32, greedy. {len(configs) // 3} decoders x 3 speeds, target "
+                 f"block_length 32, greedy. {3 + len(policies)} decoders x 3 speeds, target "
                  "tokens/step 2 / 4 / 8 "
-                 "(speed 1 / 2 / 3). Knobs interpolated from FIT-half calibration runs of this "
+                 "(speed 1 / 2 / 3)" + ("; threshold and c3b also at 10 (deviation 33)" if
+                                       task.endswith("-train") else "") + ". Knobs interpolated from FIT-half calibration runs of this "
                  "task only (scripts/pick_knobs.py)."),
         "status": "calibrated", "task": task, "half_used_for_calibration": "fit",
         "speed_metric": SPEED_METRIC,

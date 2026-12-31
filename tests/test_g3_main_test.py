@@ -1,0 +1,168 @@
+"""The full sweep's main test (deviation 33): accuracy at an exact speed, C3b against the threshold."""
+import json
+import math
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import g3_main_test as G
+
+N = {"gsm8k": 400, "mbpp": 300}
+SPEED = {"c3b": (2.1, 3.8, 7.5, 10.4), "threshold": (1.9, 4.2, 8.4, 9.8), "topk_conf": (2.0, 4.0, 8.0)}
+
+
+def make_cell(model, task, acc, speed=SPEED, seed=0, n=None):
+    """``acc(policy, speed, docs)`` -> chance of a right answer.  One uniform per problem, shared by the decoders."""
+    n = n or N[task]
+    docs, rng = list(range(n)), np.random.default_rng([seed, len(task), len(model)])
+    u, w = rng.random(n), rng.uniform(.8, 1.2, n)
+    w /= w.mean()
+    settings = {p: [f"{p}[{i}]" for i in range(len(v))] for p, v in speed.items()}
+    nfe, right = [], []
+    for p, v in speed.items():
+        for x in v:
+            nfe.append(256 / x * w)
+            right.append((u < acc(p, x, np.array(docs))).astype(float))
+    return {"model": model, "task": task, "docs": docs, "settings": settings, "keys": sum(settings.values(), []),
+            "nfe": np.array(nfe), "right": np.array(right), "gen_length": 256, "inputs": {}}
+
+
+def run(acc, n_boot=400, **kw):
+    cells = [make_cell(m, t, acc, seed=i, **kw) for i, (m, t) in enumerate(G.CELLS)]
+    return G.analyse(cells, {t: {d: d % 2 for d in range(n)} for t, n in N.items()}, n_boot)
+
+
+def law(p, x, docs, gain=0.0):
+    return .95 - .1 * math.log2(x) + (gain if p == "c3b" else 0) + 0 * docs
+
+
+def test_a_different_speed_alone_is_no_difference_and_a_gain_is_found():
+    """The settings of the two decoders sit up to 12% apart; on one law they must come out level."""
+    r = run(law)
+    assert r["main"]["value"] == pytest.approx(0, abs=.006) and r["main"]["verdict"] == "no difference detected"
+    assert {c["verdict"] for c in r["cells"].values()} == {"not tested: the main interval holds 0"}
+    r = run(lambda *a: law(*a, gain=.06))
+    assert r["main"]["value"] == pytest.approx(.06, abs=.02) and r["main"]["verdict"] == "C3b is better"
+    assert {c["verdict"] for c in r["cells"].values()} == {"C3b is better"}
+    r = run(lambda *a: law(*a, gain=-.06))
+    assert r["main"]["verdict"] == "C3b is worse" and r["cells"]["dream-7b-instruct/mbpp"]["verdict"] == "C3b is worse"
+
+
+def test_a_gain_that_split_1_does_not_share_is_no_claim():
+    r = run(lambda p, x, d: law(p, x, d) + (p == "c3b") * np.where(d % 2 == 0, .3, -.05))
+    assert r["main"]["ci"][0] > 0 and r["main"]["split1"]["value"] < 0
+    assert r["main"]["verdict"].startswith("no claim") and not r["main"]["split1_sign_agrees"]
+    assert all(c["verdict"].startswith("no claim") for c in r["cells"].values())
+
+
+def test_accuracy_is_read_on_the_line_in_log_speed():
+    x, y = np.array([[8.0, 2.0, 4.0]]), np.array([[.4, .8, .7]])
+    assert G.read_at(x, y, 4.0)[0] == pytest.approx(.7)
+    assert G.read_at(x, y, 2 * 2 ** .5)[0] == pytest.approx(.75)
+    assert G.read_at(x, y, 8.8)[0] == pytest.approx(.4 - .3 * math.log2(1.1))
+    assert G.read_at(x, y, 1.9)[0] == pytest.approx(.8 + .1 * math.log2(2 / 1.9))
+
+
+def test_how_far_a_line_reaches():
+    s = np.array([2.0, 4.0, 7.3])
+    assert G.reachable(s, 4.0) == 4.0 and G.reachable(s, 8.0) == 8.0
+    assert G.reachable(np.array([2.0, 4.0, 7.1]), 8.0) == 7.1
+    assert G.reachable(np.array([2.0, 7.4, 7.5]), 8.0) == 7.5       # two equal speeds give no slope
+
+
+def test_one_draw_equals_the_same_problems_written_out():
+    """Weights in a draw = the drawn problems repeated, in the accuracies, the speeds and the line."""
+    c = make_cell("llada-8b-instruct", "gsm8k", law, n=60)
+    c["nfe"][2, 5] = np.nan
+    c["right"][2, 5] = 0
+    counts = np.random.default_rng(3).multinomial(60, np.full(60, 1 / 60), size=2)
+    speed, acc = G.curves(c, counts, np.ones(60, bool))["c3b"]
+    for b in (0, 1):
+        idx = np.repeat(np.arange(60), counts[b])
+        fin = idx[idx != 5]
+        assert acc[b + 1] == pytest.approx(c["right"][:4, idx].mean(1))
+        assert speed[b + 1] == pytest.approx(256 * len(fin) / c["nfe"][:4, fin].sum(1))
+
+
+def test_a_baseline_that_cannot_reach_a_target_is_compared_where_it_ends():
+    speed = {**SPEED, "klass": (2.0, 4.0, 4.9)}
+    r = run(lambda *a: law(*a, gain=.1), speed=speed)["detail"]["llada-8b-instruct/gsm8k"]["full"]
+    row = r["c3b_minus"]["klass"]["8"]
+    assert row["speed"] == pytest.approx(4.9, abs=.05) and not row["at_target"] and row["threshold"] is not None
+    assert r["c3b_minus"]["klass"]["4"]["at_target"] and r["beats_every_baseline"]
+    slow = {**SPEED, "threshold": (1.9, 4.2, 6.0)}
+    r = run(law, speed=slow)["detail"]["llada-8b-instruct/gsm8k"]["full"]
+    assert r["main_speeds_used"] == [4.0]
+
+
+def test_all_four_cells_are_needed():
+    c = [make_cell(m, t, law) for m, t in G.CELLS[:3]]
+    with pytest.raises(SystemExit, match="needs each of"):
+        G.analyse(c, {t: {d: d % 2 for d in range(n)} for t, n in N.items()}, 10)
+
+
+@pytest.fixture
+def real(tmp_path, monkeypatch):
+    """A sweep directory from run_t12.py's own main on the toy model, scored by score_t12.py."""
+    pytest.importorskip("torch")
+    import c3.traces.models as M
+    import run_t12
+    import score_t12
+    from test_generate import ChatTok
+
+    task, grid = tmp_path / "t.jsonl", tmp_path / "grid.json"
+    task.write_text("".join(json.dumps({"doc_id": d, "task": "gsm8k", "question": f"q{d}", "prompt": f"q{d}",
+                                        "answer": "so #### 7"}) + "\n" for d in range(1319)))
+    cfgs = [{"policy": "topk_conf", "k": 4}, {"policy": "threshold", "tau": .5}, {"policy": "threshold", "tau": .2}]
+    keys = [run_t12.config_key(c) for c in cfgs]
+    grid.write_text(json.dumps({"configs": cfgs, "picks": [], "speed_of_config": {keys[0]: 2, keys[1]: 2}}))
+    model = M.ToyDiffusionLM(noise_dispersion=.3)
+    model.tokenizer = ChatTok()
+    monkeypatch.setattr(M, "build_model", lambda *a, **k: model)
+    monkeypatch.setattr(M, "set_deterministic", lambda seed: {})
+    select = run_t12.select_records
+    monkeypatch.setattr(run_t12, "select_records", lambda r, *a, **k: select(r[:6], *a, **k))
+    for shard in ("0", "1"):
+        monkeypatch.setattr(sys, "argv", ["run_t12.py", "--task", "gsm8k", "--task-jsonl", str(task), "--half", "all",
+                                          "--configs", str(grid), "--gen-length", "32", "--device", "cpu",
+                                          "--shard", shard, "--num-shards", "2", "--out-dir", str(tmp_path / "run")])
+        assert run_t12.main() == 0
+    v = tmp_path / "v.jsonl"
+    score_t12.main([str(tmp_path / "run"), "--task-jsonl", str(task), "--out", str(tmp_path / "s.json"),
+                    "--per-record", str(v)])
+    monkeypatch.setitem(G.SIZE, "gsm8k", 6)
+    return tmp_path / "run", grid, v, keys
+
+
+def test_a_real_run_is_read(real):
+    run_dir, grid, verdicts, keys = real
+    c = G.load_cell(run_dir, grid, verdicts)
+    assert (c["model"], c["task"], c["docs"]) == ("llada-8b-instruct", "gsm8k", list(range(6)))
+    assert c["keys"] == keys[:2]              # the third has no speed slot, like a conformal budget
+    assert c["nfe"].shape == (2, 6) and (c["nfe"][0] == 8).all() and c["gen_length"] == 32
+    v = [json.loads(x) for x in Path(verdicts).read_text().splitlines()]
+    assert c["right"].sum() == sum(x["correct"] for x in v if x["config"] in keys[:2])
+
+
+def test_an_incomplete_or_foreign_run_is_refused(real, tmp_path, monkeypatch):
+    run_dir, grid, verdicts, _ = real
+    other = tmp_path / "other.json"
+    other.write_text(grid.read_text() + " ")
+    with pytest.raises(SystemExit, match="is not the grid"):
+        G.load_cell(run_dir, other, verdicts)
+    short = tmp_path / "short.jsonl"
+    short.write_text("".join(Path(verdicts).read_text().splitlines(keepends=True)[:-3]))
+    with pytest.raises(SystemExit, match="no verdict for"):
+        G.load_cell(run_dir, grid, short)
+    log = next(Path(run_dir).glob("t12.shard1of2.jsonl"))
+    log.write_text("".join(log.read_text().splitlines(keepends=True)[:-2]))
+    with pytest.raises(SystemExit, match="records missing"):
+        G.load_cell(run_dir, grid, verdicts)
+    monkeypatch.setitem(G.SIZE, "gsm8k", 7)
+    with pytest.raises(SystemExit, match="of 7 problems"):
+        G.load_cell(run_dir, grid, verdicts)

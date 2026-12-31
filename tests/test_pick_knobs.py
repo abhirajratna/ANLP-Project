@@ -404,6 +404,22 @@ def test_c3b_is_picked_when_a_run_calibrated_it(tmp_path):
     assert len(grid["configs"]) == 24
 
 
+def test_on_a_train_split_the_main_pair_gets_a_fourth_setting_at_10(tmp_path):
+    """Deviation 33; the grids of the test sets keep three speeds."""
+    fast = [{"policy": "c3b", "beta": b} for b in (.05, 2.0)]
+    run = make_run(tmp_path, "cal", "gsm8k-train", cal_configs() + fast)
+    log = run / "t12.shard0of1.jsonl"               # c3b's fastest setting: 12.8 tokens per step instead of 8
+    rows = [json.loads(x) for x in log.read_text().splitlines()]
+    for r in rows:
+        if r["config"] == pk.config_key(fast[1]):
+            r.update(n_forward=20, tokens_per_step=12.8)
+    log.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    grid = pk.pick_runs([run])["gsm8k-train"]
+    got = {p["policy"]: p for p in grid["picks"] if p["target_tokens_per_step"] == 10}
+    assert set(got) == {"threshold", "c3b"} and all(p["speed"] == 4 for p in got.values())
+    assert len(grid["configs"]) == 26 and sorted(set(grid["speed_of_config"].values())) == [1, 2, 3, 4]
+
+
 def test_c3b_and_osdt_can_both_be_picked_in_one_run(tmp_path):
     g = make_run(tmp_path, "cal-gsm8k", "gsm8k", cal_configs() + OSDT_CAL + C3B_CAL)
     grid = pk.pick_runs([g])["gsm8k"]
