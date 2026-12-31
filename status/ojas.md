@@ -1,6 +1,6 @@
 ---
 member: ojas
-updated: 2026-12-31T15:10:23Z
-branch: ojas/c2-instruct-paper
+updated: 2026-12-31T15:27:32Z
+branch: ojas/c2-probe-8b
 ---
-#108 updated (877a7d8, PASSed with the floor sentence); #107 and #110 PASSed; #98/#103/#108 wait for ojas's merge go-ahead
+LLaDA-8B probe jobs 158398/158399 queued (ojas/c2-probe-8b); #98/#103/#108 wait for ojas's merge go-ahead
