@@ -422,13 +422,14 @@ def _osdt_run(**over):
     return {**run, **over}
 
 
-def _profiled(tmp_path, doc_id=0):
+def _profiled(tmp_path, doc_id=0, task="gsm8k-train"):
     from c3.traces.models import ToyDiffusionLM
 
     rec = _recs(3)[doc_id]
     path = tmp_path / "osdt.json"
     written = run_t12.profile_osdt_file(ToyDiffusionLM(noise_dispersion=0.3), rec,
-                                        task_prompt("gsm8k", rec, ChatTok()), _osdt_run(), path)
+                                        task_prompt("gsm8k", rec, ChatTok()), _osdt_run(task=task),
+                                        path)
     return path, written
 
 
@@ -458,7 +459,9 @@ def test_a_schedule_from_another_setting_is_refused(tmp_path, field, value):
 
 def test_a_schedule_profiled_on_a_report_problem_is_refused(tmp_path):
     pytest.importorskip("torch")
-    path, _ = _profiled(tmp_path, doc_id=1)
+    path, _ = _profiled(tmp_path, doc_id=1, task="gsm8k")
+    with pytest.raises(SystemExit, match="split manifest"):
+        run_t12.load_osdt_schedule(path, _osdt_run())
     manifest = tmp_path / "split.json"
     manifest.write_text(json.dumps({"0": 0, "1": 1, "2": 0}))
     with pytest.raises(SystemExit, match="fit half"):
@@ -478,3 +481,12 @@ def test_osdt_runs_through_the_sweep_and_is_refused_without_a_schedule(tmp_path)
     sched = run_t12.load_osdt_schedule(_profiled(tmp_path)[0], _osdt_run())
     recs = _read(_sweep(tmp_path, ToyDiffusionLM(noise_dispersion=0.3), cfg, osdt=sched))
     assert [r["error"] for r in recs] == [None] * 3 and all(r["n_committed"] == 16 for r in recs)
+
+
+def test_humaneval_takes_mbpp_s_schedule_and_never_its_own(tmp_path):
+    pytest.importorskip("torch")
+    path, _ = _profiled(tmp_path, task="mbpp-train")
+    assert run_t12.load_osdt_schedule(path, _osdt_run(task="humaneval"))["task"] == "mbpp-train"
+    path, _ = _profiled(tmp_path, task="humaneval")
+    with pytest.raises(SystemExit, match="task"):
+        run_t12.load_osdt_schedule(path, _osdt_run(task="humaneval"))

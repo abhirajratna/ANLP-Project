@@ -108,3 +108,39 @@ def test_fewshot_prompt_needs_no_chat_template_and_masks_only_the_answer():
         format_documents("mbpp", [], tok, prompt_format="fewshot")
     with pytest.raises(ValueError):
         format_documents("gsm8k", recs, tok)
+
+
+def test_the_train_tasks_use_the_test_tasks_prompt_and_scoring():
+    from c3.data.scoring import score
+    from c3.data.tasks import base_task, fitted_on, question_answer, task_file
+
+    rec = {"doc_id": 0, "question": "1 + 1?", "answer": "<<1+1=2>>2\n#### 2"}
+    assert question_answer("gsm8k-train", rec) == question_answer("gsm8k", rec)
+    assert score("gsm8k-train", rec, "#### 2") == score("gsm8k", rec, "#### 2")
+    assert score("gsm8k-train", rec, "#### 2")["correct"]
+    assert TASKS["gsm8k-train"].split == "train" and TASKS["mbpp-train"].n == 374 + 90
+    assert [base_task(t) for t in ("mbpp-train", "mbpp")] == ["mbpp", "mbpp"]
+    assert [fitted_on(t) for t in ("gsm8k", "mbpp-train", "humaneval")] == ["gsm8k", "mbpp", "mbpp"]
+    assert task_file("gsm8k") == "gsm8k_test.jsonl" and task_file("gsm8k-train") == "gsm8k-train.jsonl"
+
+
+def test_a_repeated_problem_is_found_through_case_punctuation_and_python():
+    from c3.data.tasks import problem_key
+
+    a = {"text": "Write a python function to add two numbers."}
+    b = {"text": "Write a function to add  two numbers"}
+    c = {"text": "Write a function to add three numbers"}
+    assert problem_key("mbpp-train", a) == problem_key("mbpp", b) != problem_key("mbpp", c)
+
+
+def test_the_committed_train_manifests_hold_no_report_half_and_no_test_problem():
+    import json
+    from pathlib import Path
+
+    art = Path(__file__).resolve().parents[1] / "artifacts"
+    for task, n_dup in (("gsm8k-train", 0), ("mbpp-train", 5)):
+        split = json.loads((art / f"split_manifest_{task}.json").read_text())
+        meta = json.loads((art / f"split_manifest_{task}.meta.json").read_text())
+        dup = {int(k) for k in meta["excluded_repeated_in_test"]}
+        assert set(split.values()) == {0} and len(dup) == n_dup
+        assert {int(k) for k in split} == set(range(TASKS[task].n)) - dup

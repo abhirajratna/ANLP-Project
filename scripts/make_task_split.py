@@ -22,20 +22,25 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from c3.data.fineweb import CorpusSpec, document_split
-from c3.data.tasks import TASKS, load_task
+from c3.data.tasks import TASKS, base_task, load_task, problem_key
 from c3.provenance import collect as provenance, sha256_file
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--task", required=True, choices=["gsm8k", "mbpp"])
+    ap.add_argument("--task", required=True, choices=["gsm8k", "mbpp", "gsm8k-train", "mbpp-train"])
+    ap.add_argument("--test-jsonl", default=None,
+                    help="for a *-train task: its test records; a problem repeated there is left out")
     ap.add_argument("--jsonl", required=True, help="scripts/prepare_tasks.py output")
     ap.add_argument("--task-manifest", default="artifacts/task_manifest.json")
     ap.add_argument("--seed", type=int, default=CorpusSpec().seed)
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
+    train = a.task.endswith("-train")
+    if train != bool(a.test_jsonl):
+        ap.error("--test-jsonl goes with a *-train task, and such a task needs it")
     out = Path(a.out)
     if out.exists():
         raise SystemExit(f"{out} exists; the split is frozen once written")
@@ -47,12 +52,24 @@ def main() -> int:
     ids = [int(r["doc_id"]) for r in recs]
     if ids != list(range(len(ids))):
         raise SystemExit("doc_id is not the index in the split; the halves would not line up")
-    fit, report = document_split(len(ids), seed=a.seed)
+    extra = {}
+    if train:
+        # Fitting data only: everything is fit, except problems the test split repeats.
+        tested = {problem_key(a.task, r): int(r["doc_id"])
+                  for r in load_task(base_task(a.task), a.test_jsonl)}
+        dup = {int(r["doc_id"]): tested[problem_key(a.task, r)] for r in recs
+               if problem_key(a.task, r) in tested}
+        fit, report = [i for i in ids if i not in dup], []
+        extra = {"excluded_repeated_in_test": {str(k): v for k, v in dup.items()},
+                 "test_records_sha256": sha256_file(a.test_jsonl)}
+    else:
+        fit, report = document_split(len(ids), seed=a.seed)
     manifest = {str(int(i)): 0 for i in fit} | {str(int(i)): 1 for i in report}
     manifest = dict(sorted(manifest.items(), key=lambda kv: int(kv[0])))
     meta = {"task": a.task, "seed": a.seed, "n": len(ids), "n_fit": len(fit),
             "n_report": len(report), "revision": TASKS[a.task].revision, "records": a.jsonl,
-            "records_sha256": sha, "split_function": "c3.data.fineweb.document_split",
+            "records_sha256": sha, **extra,
+            "split_function": "all fit" if train else "c3.data.fineweb.document_split",
             "halves": "0 = fit, 1 = report", "provenance": provenance()}
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(manifest, indent=0))

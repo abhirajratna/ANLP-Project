@@ -57,6 +57,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from c3.data.tasks import TASKS, fitted_on
 from c3.decode.generate import (LMEVAL, PROMPTS, cut_at_strings, generate, lmeval_contexts,
                                 lmeval_prompt, load_fewshot_pool, stop_ids, task_prompt)
 from c3.decode.policies import CALIBRATED, POLICIES
@@ -139,8 +140,7 @@ def calibrator_meta(paths, calibrators: dict) -> dict:
 
 # What a schedule must share with the run that uses it: thresholds profiled under another
 # model, precision, task, prompt or block layout are not this run's OSDT.
-OSDT_MATCH = ("model", "model_revision", "precision", "task", "gen_length", "block_length",
-              "prompt")
+OSDT_MATCH = ("model", "model_revision", "precision", "gen_length", "block_length", "prompt")
 
 
 def fit_half_only(doc_id: int, manifest) -> None:
@@ -153,16 +153,22 @@ def fit_half_only(doc_id: int, manifest) -> None:
 def load_osdt_schedule(path, run: dict, manifest=None) -> dict:
     """The Phase 1 file ``--profile-osdt`` wrote, with block indices as ints again.
 
-    Refused unless it matches ``run`` on every ``OSDT_MATCH`` field and, given the split
-    ``manifest``, was profiled on a fit-half problem.
+    Refused unless it matches ``run`` on every ``OSDT_MATCH`` field and was profiled on
+    fitting data for the run's task: the task's train split (MBPP's for HumanEval), or a
+    problem the split ``manifest`` puts in the fit half of the task itself.
     """
     d = json.loads(Path(path).read_text())
     if d.get("kind") != "osdt_schedule":
         raise SystemExit(f"{path}: not an OSDT schedule (kind {d.get('kind')!r})")
     diff = {k: (d.get(k), run.get(k)) for k in OSDT_MATCH if d.get(k) != run.get(k)}
+    if d["task"] == "humaneval" or fitted_on(d["task"]) != fitted_on(run["task"]):
+        diff["task"] = (d["task"], run["task"])
     if diff:
         raise SystemExit(f"{path}: profiled under different conditions (schedule, run): {diff}")
-    if manifest:
+    if not d["task"].endswith("-train"):
+        if d["task"] != run["task"] or not manifest:
+            raise SystemExit(f"{path}: profiled on {d['task']} test problem {d['doc_id']}; without "
+                             f"that task's split manifest it cannot be shown to be fit data")
         fit_half_only(d["doc_id"], manifest)
     # JSON turns the block keys into strings; OSDT looks blocks up by int and would fall
     # back to the static tau at every block without complaint.
@@ -179,7 +185,7 @@ def profile_osdt_file(model, record: dict, prompt_ids, run: dict, out, tau: floa
     x = np.concatenate([np.asarray(prompt_ids, np.int64),
                         np.full(run["gen_length"], int(model.mask_token_id), np.int64)])
     sched = profile_osdt(model, x, tau=tau, mode=mode, mu=mu, block_length=run["block_length"])
-    d = {"kind": "osdt_schedule", **{k: run.get(k) for k in OSDT_MATCH},
+    d = {"kind": "osdt_schedule", "task": run["task"], **{k: run.get(k) for k in OSDT_MATCH},
          "doc_id": int(record["doc_id"]), "tau": tau, "mode": mode, "mu": mu,
          "schedule": {str(b): v for b, v in sched.items()}, "provenance": run.get("provenance")}
     out = Path(out)
@@ -356,7 +362,7 @@ def main() -> int:
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--device-map", default=None, choices=["auto"])
     ap.add_argument("--max-memory", default=None, help="e.g. 0=9GiB,1=9GiB (Ada, fp16)")
-    ap.add_argument("--task", required=True, choices=["gsm8k", "mbpp", "humaneval"])
+    ap.add_argument("--task", required=True, choices=sorted(TASKS))
     ap.add_argument("--task-jsonl", default=None, help="the task file (default: the pinned hub revision)")
     ap.add_argument("--manifest", default=None, help="the committed task split, for --half fit/report")
     ap.add_argument("--half", choices=["fit", "report", "all"], required=True)
@@ -387,10 +393,14 @@ def main() -> int:
     ap.add_argument("--label", default="")
     ap.add_argument("--out-dir", required=True)
     a = ap.parse_args()
+    if a.half != "fit" and a.task.endswith("-train"):
+        raise SystemExit(f"{a.task} is fitting data only: use --half fit")
     if a.half != "all" and not a.manifest:
         raise SystemExit("--half fit/report needs --manifest")
     if (a.configs is None) == (a.profile_osdt is None):
         raise SystemExit("give exactly one of --configs (a sweep) or --profile-osdt")
+    if a.profile_osdt and a.task == "humaneval":
+        raise SystemExit("HumanEval has no fitting data: profile OSDT on mbpp-train")
     if a.profile_osdt and a.half != "fit":
         raise SystemExit("--profile-osdt needs --half fit: it sets the policy's thresholds")
     if a.prompt == "lmeval" and a.task not in LMEVAL:
