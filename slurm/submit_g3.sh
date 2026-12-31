@@ -7,6 +7,7 @@
 #   bash slurm/submit_g3.sh pilot            # 20 documents per arm, to compare with decode()
 #   bash slurm/submit_g3.sh collect          # LLaDA then Dream, GSM8K train (1,500) + MBPP train
 #   bash slurm/submit_g3.sh test             # split == 0 of the test sets, for deviation 28's check
+#   bash slurm/submit_g3.sh dev <tag> <grid> <C3b calibrator> [limit]   # LLaDA, development problems
 #   bash slurm/submit_g3.sh merge <run>
 #   DRY_RUN=1 bash slurm/submit_g3.sh collect          # print the sbatch lines only
 #   C3_MODELS=llada-8b-instruct C3_TASKS=mbpp bash slurm/submit_g3.sh test
@@ -72,6 +73,15 @@ collect)
     ;;
 test)
     for m in $MODELS; do for t in $TASKS; do trace "g3test-$m-$t-split0" "$m" "$t"; done; done
+    ;;
+dev)    # deviation 32, step 2: first prereg/g3_dev_speed.json with limit 50, then scripts/c3b_dev.py
+    TAG="${2:?usage: submit_g3.sh dev <tag> <grid> <calibrator> [limit]}"
+    GRID="${3:?grid}" CAL="${4:?calibrator}" LIMIT="${5:-}" SHARDS=2
+    [ -s "$GRID" ] && [ -s "$CAL" ] || { echo "[g3] FATAL: $GRID or $CAL is missing"; exit 1; }
+    [ -z "$LIMIT" ] || SHARDS=1
+    submit "$TAG" --array="0-$((SHARDS - 1))" --job-name="c3-$TAG" \
+        --export="ALL,C3_MODEL=llada-8b-instruct,C3_TASK=gsm8k-train,C3_HALF=fit,C3_TAG=$TAG,C3_NUM_SHARDS=$SHARDS,C3_CONFIGS=$GRID,C3_CALIBRATOR=$CAL${LIMIT:+,C3_LIMIT=$LIMIT},C3_EXTRA_ARGS=--doc-ids artifacts/c3/g3_dev_docs_gsm8k-train.json" \
+        slurm/t12.sbatch
     ;;
 merge)
     RUN="${2:?usage: submit_g3.sh merge <run>}"

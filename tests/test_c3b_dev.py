@@ -1,0 +1,123 @@
+"""Step 2 of deviation 32: speeds first, then the choice of the neighbour cost."""
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import c3b_dev as D
+import pick_knobs as K
+
+N, GEN = 80, 256
+
+
+@pytest.fixture
+def bench(tmp_path):
+    """run(name, configs, speed, right=..., docs=...) writes a run_t12 output directory."""
+    docs = list(range(N))
+    man = tmp_path / "split.json"
+    man.write_text(json.dumps({str(d): 0 for d in docs}))
+    (tmp_path / "split.meta.json").write_text(json.dumps({"task": "gsm8k-train"}))
+    ids = tmp_path / "ids.json"
+    ids.write_text(json.dumps({"task": "gsm8k-train", "doc_ids": docs}))
+    task = tmp_path / "task.jsonl"
+    task.write_text("".join(json.dumps({"doc_id": d, "task": "gsm8k-train", "question": "q", "prompt": "q",
+                                        "answer": "so #### 7"}) + "\n" for d in range(7473)))
+
+    def run(name, configs, speed, right=lambda c, d: True, docs=docs, fail=(), limit=None, **over):
+        out = tmp_path / name
+        out.mkdir()
+        meta = {"half": "fit", "task": "gsm8k-train", "model": "m", "prompt": {"format": "chat"}, "gen_length": GEN,
+                "manifest": str(man), "doc_ids": docs, "doc_ids_file": str(ids), "doc_ids_file_sha256": "x",
+                "limit": limit, "task_jsonl_sha256": hashlib.sha256(task.read_bytes()).hexdigest(),
+                "configs_sha256": name, **over}
+        (out / "t12.shard0of1.meta.json").write_text(json.dumps(meta))
+        with open(out / "t12.shard0of1.jsonl", "w") as fh:
+            for c in configs:
+                for d in docs:
+                    bad = (K.config_key(c), d) in fail
+                    r = {"config": K.config_key(c), **c, "doc_id": d, "error": "oom" if bad else None,
+                         "completion": None if bad else f"The answer is #### {7 if right(c, d) else 8}"}
+                    if not bad:
+                        r["n_forward"] = GEN / speed(c, d)
+                    fh.write(json.dumps(r) + "\n")
+        return out
+    run.task = task
+    return run
+
+
+def _speed(c, d=0):
+    """A known law; adj slows a variant down."""
+    if c["policy"] == "topk_conf":
+        return c["k"]
+    if c["policy"] == "threshold":
+        return 10 * (1 - c["tau"])
+    return 5 * c["beta"] ** 0.5 / (1 + c["adj"]) ** 0.25
+
+
+SMALL = json.loads((ROOT / "prereg" / "g3_dev_speed.json").read_text())["configs"]
+
+
+def _full(bench, speed=_speed, **kw):
+    small = bench("small", SMALL, speed, docs=list(range(20)), limit=20)
+    grid, _ = D.make_grid(small)
+    return small, grid, bench("full", grid["configs"], speed, **kw)
+
+
+def test_the_grid_holds_every_variant_at_both_speeds(bench):
+    _, grid, _ = _full(bench)
+    assert len(grid["configs"]) == 12 == len({K.config_key(c) for c in grid["configs"]})
+    for v in D.VARIANTS:
+        assert [_speed(c) for c in grid["configs"] if D.variant(c) == v] == pytest.approx([4, 8], rel=.05)
+
+
+def test_a_variant_off_its_speed_blocks_the_choice_and_is_corrected(bench):
+    """The other problems run adj = 2 faster than the first 20 do, by 20%."""
+    def speed(c, d):
+        return _speed(c) * (1.3 if D.variant(c) == ("c3b", 2.0) and d >= 20 else 1)
+    small, _, full = _full(bench, speed)
+    with pytest.raises(SystemExit, match="c3b adj=2 at 4.*Nothing was scored"):
+        D.choose([full], bench.task, 50)
+    redo, _ = D.make_grid(small, [full])
+    assert [D.variant(c) for c in redo["configs"]] == [("c3b", 2.0)] * 2
+    second = bench("redo", redo["configs"], speed)
+    res = D.choose([full, second], bench.task, 50)
+    got = next(r for r in res["rows"] if r["adj"] == 2.0)["by_speed"]
+    assert [got[t]["tokens_per_step"] for t in ("4", "8")] == pytest.approx([4, 8], rel=.05)
+    assert len(res["off_target"]) == 2
+
+
+def test_the_choice_and_a_failed_problem_counts_as_wrong(bench):
+    _, grid, _ = _full(bench)
+    c = grid["configs"][4]
+    assert D.variant(c) == ("c3b", 8.0)
+    run = bench("scored", grid["configs"], _speed, right=lambda c, d: d % 2 == 0 or c.get("adj") == 8.0,
+                fail={(K.config_key(c), d) for d in range(8)})
+    res = D.choose([run], bench.task, 50)
+    acc = {(r["policy"], r["adj"]): r for r in res["rows"]}
+    assert res["chosen_adj"] == 8.0 and acc["c3b", 0.0]["accuracy"]["value"] == .5
+    assert acc["c3b", 8.0]["by_speed"]["4"]["accuracy"]["value"] == pytest.approx(72 / 80)
+    assert acc["c3b", 8.0]["by_speed"]["4"]["n_failed"] == 8 and acc["c3b", 8.0]["by_speed"]["8"]["n_failed"] == 0
+    assert acc["c3b", 8.0]["minus_c3b_adj0"]["value"] == pytest.approx(.45)
+
+
+@pytest.mark.parametrize("acc,want", [((.60, .609, .605), 0.0), ((.60, .605, .611), 2.0), ((.60, .60, .62), 8.0),
+                                      ((.60, .61, .59), 0.0)])
+def test_the_smallest_adj_within_a_point_is_taken(acc, want):
+    assert D.pick_adj(dict(zip(D.ADJ, acc))) == want
+
+
+def test_a_part_of_the_problems_does_not_choose(bench):
+    small, grid, _ = _full(bench)
+    part = bench("part", grid["configs"], _speed, docs=list(range(N - 1)))
+    with pytest.raises(SystemExit, match="a shard is missing"):
+        D.choose([part], bench.task, 50)
+    with pytest.raises(SystemExit, match="--limit"):
+        D.choose([small], bench.task, 50)
+    other = bench("other", grid["configs"], _speed, calibrator_sha256_by_kind={"position_logistic": "z"})
+    with pytest.raises(SystemExit, match="calibrator_sha256_by_kind"):
+        D.make_grid(small, [other])

@@ -1,0 +1,273 @@
+#!/usr/bin/env python3
+"""Step 2 of deviation 32: set the speeds of the development variants, then choose C3b's neighbour cost.
+
+    python scripts/c3b_dev.py grid SPEED_RUN --out dev_grid.json
+    python scripts/c3b_dev.py grid SPEED_RUN --full DEV_RUN [DEV_RUN2 ...] --out redo_grid.json
+    python scripts/c3b_dev.py choose DEV_RUN [DEV_RUN2 ...] --task-jsonl gsm8k-train.jsonl --out choice.json
+
+``SPEED_RUN``: ``run_t12.py`` on ``prereg/g3_dev_speed.json`` and the first 50 development problems.
+``DEV_RUN``: the grid on every development problem.
+
+``grid`` sets each variant to 4 and 8 tokens per step from speed alone: log(speed) is interpolated
+against log(beta) or logit(tau).  With ``--full`` it keeps the settings that are within 5% of their target
+on all problems and writes new ones for the others.  A new setting is interpolated on the same 50
+problems, for the target times (speed there / speed on all problems) of the setting that missed.
+It never opens a completion.
+
+``choose`` scores nothing until every variant has a setting within 5% at both speeds on every problem.
+Then: the smallest adj whose accuracy, averaged over the two speeds, is at most 1.0 point below the
+highest of the three.  A failed problem counts as wrong.  The other rows take no part in the choice.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import pick_knobs as K  # noqa: E402
+
+TARGETS = (4.0, 8.0)
+WITHIN = 0.05                # of the target speed
+SLACK = 0.010                # accuracy an adj may lose to the highest and still be taken
+ADJ = (0.0, 2.0, 8.0)
+VARIANTS = [("c3b", a) for a in ADJ] + [("threshold", 0.0), ("topk_conf", 0.0), ("topk_conf", 8.0)]
+KNOB = {"c3b": ("beta", math.log, math.exp), "threshold": ("tau", K.logit, K.expit)}
+SAME = tuple(f for f in K.SHARED if f != "configs_sha256")
+
+
+def variant(cfg: dict) -> tuple[str, float]:
+    return cfg["policy"], float(cfg.get("adj", 0.0))
+
+
+def setting(var, knob: float) -> dict:
+    policy, adj = var
+    name = "k" if policy == "topk_conf" else KNOB[policy][0]
+    return {"policy": policy, name: knob, **({"adj": adj} if policy == "c3b" or adj else {})}
+
+
+def read(dirs) -> tuple[dict, dict]:
+    """(meta, {config key: {doc_id: record}}) of runs that differ in their grid only."""
+    meta, recs = None, {}
+    for d in dirs:
+        m, by = K.load_run(d)
+        diff = [f for f in SAME if meta and m.get(f) != meta.get(f)]
+        if diff:
+            raise SystemExit(f"{d} differs from {dirs[0]} in {diff}")
+        meta = meta or m
+        if not m.get("doc_ids_file_sha256") or not str(m["task"]).endswith("-train"):
+            raise SystemExit(f"{d}: not a run on the development problems (run_t12.py --doc-ids)")
+        for key, rs in by.items():
+            if key in recs:
+                raise SystemExit(f"{d}: {key} was decoded in an earlier run too")
+            recs[key] = {int(r["doc_id"]): r for r in rs}
+    return meta, recs
+
+
+def speed(recs: dict, docs, gen_length: int) -> float:
+    rs = [recs[d] for d in docs if d in recs]
+    return K.aggregate_speed(rs, gen_length)
+
+
+def config_of(recs: dict) -> dict:
+    r = next(iter(recs.values()))
+    return {k: r[k] for k in K.KNOB_FIELDS if k in r}
+
+
+def interpolate(var, points, target: float) -> float:
+    """The knob for ``target``, between the first neighbouring pair of ``points`` (knob, speed) that holds it."""
+    name, to, back = KNOB[var[0]]
+    pts = sorted((to(x), math.log(y)) for x, y in points)
+    if var[0] == "threshold":
+        pts = pts[::-1]                       # a lower tau is faster
+    t = math.log(target)
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        if y0 <= t <= y1 and y1 > y0:
+            return float(f"{back(x0 + (x1 - x0) * (t - y0) / (y1 - y0)):.3g}")
+    raise SystemExit(f"{var}: no two settings enclose {target:.2f} tokens per step; measured "
+                     f"{[(x, round(y, 2)) for x, y in sorted(points)]}")
+
+
+def matched(full: dict, docs, gen_length: int) -> tuple[dict, dict]:
+    """({(variant, target): config key} within 5%, {config key: speed}); the nearest where two are."""
+    v = {key: speed(r, docs, gen_length) for key, r in full.items()}
+    got = {}
+    for var in VARIANTS:
+        for t in TARGETS:
+            near = [(abs(s / t - 1), key) for key, s in v.items() if variant(config_of(full[key])) == var]
+            if near and min(near)[0] <= WITHIN:
+                got[var, t] = min(near)[1]
+    return got, v
+
+
+def every_problem(dirs, full: dict) -> list[int]:
+    """The problems of the runs' list; refused unless each setting has a record, failed or not, for each."""
+    want = None
+    have: dict[str, set] = {}
+    for d in dirs:
+        ids: set[int] = set()
+        for m in Path(d).glob("t12.shard*.meta.json"):
+            meta = json.loads(m.read_text())
+            if meta.get("limit"):
+                raise SystemExit(f"{d}: ran with --limit {meta['limit']}, not on every development problem")
+            ids |= {int(i) for i in meta["doc_ids"]}
+        if want is not None and ids != want:
+            raise SystemExit(f"{d}: other problems than {dirs[0]} (a missing shard?)")
+        want = ids
+        for p in Path(d).glob("t12.shard*.jsonl"):
+            for line in p.read_text(encoding="utf-8").splitlines():
+                try:
+                    r = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                have.setdefault(r["config"], set()).add(int(r["doc_id"]))
+    listed = json.loads(Path(meta["doc_ids_file"]).read_text())["doc_ids"]
+    if want != {int(i) for i in listed}:
+        raise SystemExit(f"{len(want)} problems in the runs, {len(listed)} in {meta['doc_ids_file']}: a shard is missing")
+    short = {k: len(want - v) for k, v in have.items() if want - v}
+    if short:
+        raise SystemExit(f"unfinished settings (problems left): {short}")
+    return sorted(want)
+
+
+def make_grid(speed_run, full_runs=()) -> tuple[dict, dict]:
+    """(grid for run_t12, {setting: speed on every problem})."""
+    meta, small = read([speed_run])
+    gen = int(meta["gen_length"])
+    docs50 = set.intersection(*(set(r) for r in small.values()))
+    points = {v: [] for v in VARIANTS if v[0] in KNOB}
+    for r in small.values():
+        c = config_of(r)
+        points[variant(c)].append((c[KNOB[c["policy"]][0]], speed(r, docs50, gen)))
+    done, speeds, full = {}, {}, {}
+    if full_runs:
+        m2, full = read(full_runs)
+        diff = [f for f in SAME if m2.get(f) != meta.get(f)]
+        if diff:
+            raise SystemExit(f"{full_runs[0]} differs from {speed_run} in {diff}")
+        docs = every_problem(full_runs, full)
+        done, speeds = matched(full, docs, gen)
+    configs = []
+    for var in VARIANTS:
+        for t in TARGETS:
+            if (var, t) in done:
+                continue
+            if var[0] not in KNOB:
+                configs.append(setting(var, int(t)))
+                continue
+            pts, goal = list(points[var]), t
+            tried = [k for k in full if variant(config_of(full[k])) == var]
+            if tried:
+                for k in tried:
+                    pts.append((config_of(full[k])[KNOB[var[0]][0]], speed(full[k], docs50, gen)))
+                miss = min(tried, key=lambda k: abs(speeds[k] / t - 1))
+                goal = t * speed(full[miss], docs50, gen) / speeds[miss]
+            configs.append(setting(var, interpolate(var, pts, goal)))
+    again = {K.config_key(c) for c in configs} & set(full)
+    if again:
+        raise SystemExit(f"the correction gives settings that were already decoded: {sorted(again)}")
+    return {"what": "Deviation 32, step 2: development variants at 4 and 8 tokens per step, set by speed alone",
+            "task": meta["task"], "targets": list(TARGETS),
+            "calibration": {"model": meta.get("model"), "n_problems": len(docs50),
+                            "calibrator_sha256_by_kind": meta.get("calibrator_sha256_by_kind"),
+                            "osdt_schedule_sha256": meta.get("osdt_schedule_sha256")},
+            "configs": configs}, speeds
+
+
+def pick_adj(accuracy: dict) -> float:
+    """``accuracy``: {adj: mean over the two speeds}.  The rule of deviation 32."""
+    best = max(accuracy.values())
+    return min(a for a, v in accuracy.items() if v >= best - SLACK - 1e-9)
+
+
+def choose(dirs, task_jsonl, n_boot: int = 10_000) -> dict:
+    import numpy as np
+
+    from c3.data.scoring import score
+    from c3.data.tasks import load_task
+    from c3.stats import doc_boot_counts, percentile_ci
+
+    meta, full = read(dirs)
+    docs = every_problem(dirs, full)
+    got, speeds = matched(full, docs, int(meta["gen_length"]))
+    lost = [f"{v[0]} adj={v[1]:g} at {t:g}" for v in VARIANTS for t in TARGETS if (v, t) not in got]
+    if lost:
+        raise SystemExit(f"not within {WITHIN:.0%} of the target speed: {lost}. Nothing was scored; "
+                         f"make a new grid with --full. Speeds: { {k: round(s, 2) for k, s in speeds.items()} }")
+    from c3.provenance import sha256_file
+    if meta.get("task_jsonl_sha256") != sha256_file(task_jsonl):
+        raise SystemExit(f"{task_jsonl} is not the file the runs decoded")
+    refs = {int(r["doc_id"]): r for r in load_task(meta["task"], task_jsonl)}
+
+    def right(key):                           # a problem without a usable record is wrong
+        r = full[key]
+        return np.array([d in r and score(meta["task"], refs[d], r[d]["completion"])["correct"]
+                         for d in docs], float)
+    ok = {slot: right(key) for slot, key in got.items()}
+    counts = doc_boot_counts(len(docs), n_boot, label="c3b-dev")
+
+    def est(x):
+        return {"value": float(x.mean()), "ci": list(percentile_ci(counts @ x / len(docs)))}
+    rows, base = [], ("c3b", 0.0)
+    for v in VARIANTS:
+        both = np.mean([ok[v, t] for t in TARGETS], axis=0)
+        ref = np.mean([ok[base, t] for t in TARGETS], axis=0)
+        rows.append({"policy": v[0], "adj": v[1], "accuracy": est(both), "minus_c3b_adj0": est(both - ref),
+                     "by_speed": {f"{t:g}": {"config": got[v, t], "tokens_per_step": speeds[got[v, t]],
+                                             "accuracy": est(ok[v, t]),
+                                             "minus_c3b_adj0": est(ok[v, t] - ok[base, t]),
+                                             "n_failed": sum(d not in full[got[v, t]] for d in docs)}
+                                  for t in TARGETS}})
+    pick = pick_adj({r["adj"]: r["accuracy"]["value"] for r in rows if r["policy"] == "c3b"})
+    return {"what": "C3b's neighbour cost, step 2 of deviation 32", "chosen_adj": pick,
+            "rule": f"smallest adj within {SLACK:g} of the highest accuracy, averaged over the two speeds",
+            "note": "a choice between versions, not a test", "task": meta["task"], "model": meta["model"],
+            "n_docs": len(docs), "rows": rows,
+            "off_target": {k: s for k, s in speeds.items() if k not in got.values()},
+            "calibrator_sha256_by_kind": meta.get("calibrator_sha256_by_kind"),
+            "doc_ids_file_sha256": meta["doc_ids_file_sha256"], "n_boot": n_boot,
+            "inputs": [{"path": str(p), "sha256": sha256_file(p)}
+                       for d in dirs for p in sorted(Path(d).glob("t12.shard*.jsonl"))]}
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    g = sub.add_parser("grid")
+    g.add_argument("speed_run")
+    g.add_argument("--full", nargs="+", default=[])
+    c = sub.add_parser("choose")
+    c.add_argument("runs", nargs="+")
+    c.add_argument("--task-jsonl", required=True)
+    for p in (g, c):
+        p.add_argument("--out", required=True)
+    a = ap.parse_args(argv)
+    if Path(a.out).exists():
+        raise SystemExit(f"{a.out} exists; choose a new name")
+    if a.cmd == "grid":
+        rec, speeds = make_grid(a.speed_run, a.full)
+        for k, s in speeds.items():
+            print(f"[dev] {k}: {s:.2f} tokens per step on every problem")
+        if not rec["configs"]:
+            print("[dev] every variant is within 5% at both speeds; run choose")
+            return 0
+        print("[dev] to decode:", *(K.config_key(x) for x in rec["configs"]), sep="\n  ")
+    else:
+        from c3.provenance import collect as provenance
+        rec = {**choose(a.runs, a.task_jsonl), "provenance": provenance()}
+        for r in rec["rows"]:
+            print(f"[dev] {r['policy']} adj={r['adj']:g}: {r['accuracy']['value']:.3f}")
+        print(f"[dev] chosen adj: {rec['chosen_adj']:g}")
+    Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+    Path(a.out).write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8", newline="\n")
+    print(f"[dev] wrote {a.out}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
