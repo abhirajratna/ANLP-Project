@@ -604,9 +604,10 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       document-bootstrap interval of its gain over the simpler one excludes 0. Top-1 commit accuracy is reported too.
     - *Step 2, neighbours, by decoding.* With those features: no penalty; adj = 2; adj = 8 (`budget_greedy`). A position
       costs (1 - pi_hat)(1 + adj) once a direct neighbour is chosen in the same step. On LLaDA-8B, FineWeb, C2's KL shift at
-      distance 1 is 0.047 nats against 0.016 for other commits of the same confidence, mask rate and rank (2.9 times),
-      and about 9 times without matching. C3b's cost already contains the confidence, so adj = 2 is the matched value
-      and adj = 8 the unmatched one. That this shift causes C3a's loss at 8 tokens per step is a hypothesis.
+      distance 1 is 0.047 nats. At matched confidence it is 0.0136 for all other commits (3.4 times) and 0.0052 for
+      those more than 16 away (9.0 times; `artifacts/c2/adjacency_llada-8b-base_fp16_main-kl-controls.json`). adj = 8 takes
+      the second ratio as it is; adj = 2 is a milder value near the first. A KL shift is not an error probability, so
+      neither is an estimate of the right penalty. Distance 2 also has a raised shift (0.029), which this rule ignores. That this shift causes C3a's loss at 8 tokens per step is a hypothesis.
     - *Problems.* 500 GSM8K train problems that no calibrator or budget is fitted on (seed 20261232,
       `artifacts/c3/g3_dev_docs_gsm8k-train.json`), LLaDA-8B-Instruct. Betas are set to 4 and 8 tokens per step from
       speed alone, on the first 50. If the pilot shows that 500 cost too much, the number is lowered before any
