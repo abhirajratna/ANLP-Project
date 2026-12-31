@@ -28,7 +28,7 @@ from .. import N_BOOT
 from ..rng import generator
 from ..stats import doc_boot_counts, percentile_ci
 from . import KS, RULES
-from .instances import Instance, ProbeSpec, serialize
+from .instances import Instance, ProbeSpec, serialize, shot_instances
 from .tokens import value_tokens
 from .truth import MASKED, decompose, direct_kl, kl, marginals
 
@@ -41,8 +41,12 @@ class Prepared:
     cand: list                      # candidate token ids per field (this tokenizer)
 
 
-def prepare(spec: ProbeSpec, instances, tokenizer, tok_name: str) -> list[Prepared]:
+def prepare(spec: ProbeSpec, instances, tokenizer, tok_name: str,
+            shots: int = 0) -> list[Prepared]:
     """Tokenise each instance and locate every field's value token.
+
+    ``shots`` examples of the same schema and rho (instances.shot_instances), one per line, go
+    before the instance.  They are always observed; only the instance's own fields are masked.
 
     Fails if a value is not one token in context or its token differs from the
     id recorded in the spec: the exactness of p* depends on both.
@@ -51,6 +55,9 @@ def prepare(spec: ProbeSpec, instances, tokenizer, tok_name: str) -> list[Prepar
     for inst in instances:
         sch = spec.schemas[inst.schema]
         text, spans = serialize(sch, inst.values, inst.rho)
+        prefix = "".join(serialize(sch, s.values, s.rho)[0] + "\n"
+                         for s in shot_instances(spec, inst, shots))
+        text, spans = prefix + text, [(a + len(prefix), b + len(prefix)) for a, b in spans]
         ids, which = value_tokens(tokenizer, text, spans)
         if any(w is None for w in which):
             raise ValueError(f"instance {inst.instance_id}: a value is not one {tok_name} token")
