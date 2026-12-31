@@ -45,7 +45,7 @@ import numpy as np
 
 from ..rng import generator
 from .masks import (DECODER_K, MASKS_PER_RATE, UNIFORM_RATES, MaskedState,
-                    TeacherForcedTrajectory, matched_uniform_masks, maskable_mask,
+                    TeacherForcedTrajectory, active_block, matched_uniform_masks, maskable_mask,
                     subsample_evenly, uniform_masks)
 
 SCHEMA_VERSION = 2
@@ -58,6 +58,12 @@ TRACE_COLUMNS = (
     "topk_ids", "topk_p", "delta_ell", "agree", "committed", "commit_rank",
 )
 """Schema v2, one row per (masked state, masked position)."""
+
+BLOCK_COLUMNS = ("block", "active_block", "eligible", "block_lo", "block_hi", "n_eligible")
+"""Added when ``CollectConfig.block_length`` is set.  ``block`` is the row's own block, from 0
+at the span start, and ``[block_lo, block_hi)`` its positions, cut at the span end.
+``active_block`` is the block the decoder is filling, ``eligible`` marks its masked rows and
+``n_eligible`` counts them.  Every other column still covers all masked positions."""
 
 # A state id is doc_id * STATE_STRIDE + state index.  The proposal-era stride of
 # 1000 would collide once a document has 1000 states, which recording every
@@ -81,10 +87,24 @@ class CollectConfig:
     batch_size: int = 1
     eps: float = 1e-6
     seed: int = 20260917
+    block_length: int | None = None     # decoder trajectories fill the span block by block
+
+    def __post_init__(self) -> None:
+        if self.block_length is None:
+            return
+        if self.block_length < 1 or self.min_masked != 1:
+            raise ValueError("block_length needs a positive length and min_masked == 1")
+        if self.include_uniform or self.include_uniform_matched or not self.include_decoder:
+            raise ValueError("a block-decoded run records decoder states only: set "
+                             "include_uniform and include_uniform_matched to False")
 
     def to_dict(self) -> dict:
-        """JSON-normalised (tuples become lists), so stored and live configs compare equal."""
-        return json.loads(json.dumps(asdict(self)))
+        """JSON-normalised (tuples become lists), so stored and live configs compare equal.
+        ``block_length`` appears only when set, so runs from before it still resume."""
+        d = json.loads(json.dumps(asdict(self)))
+        if d["block_length"] is None:
+            del d["block_length"]
+        return d
 
 
 PRESETS = {
@@ -227,7 +247,7 @@ def document_states(model, doc: Document, cfg: CollectConfig,
 
     decoder_states: list[MaskedState] = []
     if cfg.include_decoder:
-        trajs = [TeacherForcedTrajectory(L, int(k), policy, cfg.min_masked, region)
+        trajs = [TeacherForcedTrajectory(L, int(k), policy, cfg.min_masked, region, cfg.block_length)
                  for policy in cfg.decoder_policies for k in cfg.decoder_k]
         # Advance all trajectories in lockstep so they can share batches.
         while True:
@@ -265,7 +285,7 @@ def _identity(model, dataset: str) -> dict:
             "git_commit": git_commit()[0]}
 
 
-def arrow_schema(topk: int):
+def arrow_schema(topk: int, blocks: bool = False):
     import pyarrow as pa
 
     s, i64, f64, f32 = pa.string(), pa.int64(), pa.float64(), pa.float32()
@@ -279,7 +299,10 @@ def arrow_schema(topk: int):
         "topk_ids": pa.list_(pa.int32(), topk), "topk_p": pa.list_(f32, topk),
         "delta_ell": f32, "agree": i64, "committed": pa.bool_(), "commit_rank": pa.int32(),
     }
-    return pa.schema([(c, types[c]) for c in TRACE_COLUMNS])
+    out = [(c, types[c]) for c in TRACE_COLUMNS]
+    if blocks:
+        out += [(c, pa.bool_() if c == "eligible" else i64) for c in BLOCK_COLUMNS]
+    return pa.schema(out)
 
 
 def document_table(model, doc: Document, cfg: CollectConfig, identity: dict,
@@ -294,7 +317,8 @@ def document_table(model, doc: Document, cfg: CollectConfig, identity: dict,
     counter = counter if counter is not None else {"forward_passes": 0}
     states = document_states(model, doc, cfg, counter)
     x0 = doc.ids
-    cols: dict[str, list] = {c: [] for c in TRACE_COLUMNS if c not in identity}
+    schema = arrow_schema(cfg.topk, cfg.block_length is not None)
+    cols: dict[str, list] = {c: [] for c in schema.names if c not in identity}
     n_sat = 0
     for si, s in enumerate(states):
         st, stats = s.state, s.stats
@@ -334,11 +358,21 @@ def document_table(model, doc: Document, cfg: CollectConfig, identity: dict,
         cols["committed"].append(const(False, bool) if s.committed is None else s.committed)
         cols["commit_rank"].append(const(-1, np.int32) if s.commit_rank is None
                                    else s.commit_rank.astype(np.int32))
+        if cfg.block_length is not None:
+            start, end = doc.span
+            active, eligible = active_block(st.mask, start, cfg.block_length)
+            block = (pos - start) // cfg.block_length
+            lo = start + block * cfg.block_length
+            cols["block"].append(block)
+            cols["active_block"].append(const(active, np.int64))
+            cols["eligible"].append(eligible[pos])
+            cols["block_lo"].append(lo)
+            cols["block_hi"].append(np.minimum(lo + cfg.block_length, end))
+            cols["n_eligible"].append(const(int(eligible.sum()), np.int64))
 
-    schema = arrow_schema(cfg.topk)
     arrays = {}
     n_rows = sum(c.size for c in cols["position"])
-    for c in TRACE_COLUMNS:
+    for c in schema.names:
         if c in identity:
             arrays[c] = pa.array([identity[c]] * n_rows, type=schema.field(c).type)
         elif c in ("topk_ids", "topk_p"):
@@ -347,7 +381,7 @@ def document_table(model, doc: Document, cfg: CollectConfig, identity: dict,
                 pa.array(flat, type=schema.field(c).type.value_type), cfg.topk)
         else:
             arrays[c] = pa.array(np.concatenate(cols[c]), type=schema.field(c).type)
-    table = pa.table([arrays[c] for c in TRACE_COLUMNS], schema=schema)
+    table = pa.table([arrays[c] for c in schema.names], schema=schema)
     return table, n_sat
 
 
@@ -425,7 +459,7 @@ def _collect_into(model, docs: list[Document], cfg: CollectConfig, next_path,
     stats.setdefault("nonfinite_docs", [])
     stats.setdefault("forward_passes_failed_docs", 0)
     ident = _identity(model, docs[0].dataset) if docs else None
-    schema = arrow_schema(cfg.topk)
+    schema = arrow_schema(cfg.topk, cfg.block_length is not None)
     parts: list[dict] = []
     writer = None
     t0 = time.time()
