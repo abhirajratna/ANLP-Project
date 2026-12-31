@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2026-12-31T12:22:12Z
-branch: parth/g3-train-splits
+updated: 2026-12-31T12:31:44Z
+branch: parth/g3-integration
 ---
-#101 @ c6c95c1 fixed after ojas's review, wants a re-check; #100 passed; G3 pilot waits for #101 and Ada VPN
+#101 @ ca61f05: both reviews fixed plus a state-median fix (c3/frame.py); wants a re-check; G3 pilot waits for it and Ada VPN
