@@ -45,7 +45,8 @@ import numpy as np
 
 from c3 import DEFAULT_KNOTS
 from c3.assemble import read_trace_table, trace_meta
-from c3.calibrators import (DECODE_FEATURES, POSITION_FEATURES, STRUCTURAL_FEATURES,
+from c3.calibrators import (BLOCK_FEATURES, DECODE_FEATURES, POSITION_FEATURES,
+                            STRUCTURAL_FEATURES,
                             ContextLogistic, PositionLogistic, pool_weights)
 from c3.data.tasks import load_split
 from c3.frame import PositionFrame, hash_halves
@@ -57,6 +58,7 @@ ARMS = ("decoder:topk_conf:k2", "decoder:topk_conf:k4", "decoder:topk_conf:k8")
 BASE_COLUMNS = ["doc_id", "state_id", "position", "ell", "conf", "agree", "mask_kind",
                 "policy", "k", "mask_rate", "n_masked", "step"]
 EPS = 1e-6
+GEN_LENGTH = 256         # the slots of a decode (run_t12.py --gen-length)
 
 
 def arm_filter(arm: str) -> list:
@@ -123,6 +125,51 @@ def structural_on_traces(df, block_length: int) -> dict:
     hi = np.minimum(lo + int(block_length), span_start + span_len)
     return {"log_dist_unmasked": np.log1p(d.astype(np.float64)),
             "block_rel_pos": (position - lo) / np.maximum(hi - lo, 1).astype(np.float64)}
+
+
+def change_on_traces(df) -> dict:
+    """``c3.calibrators.CHANGE_FEATURES`` for the decoder rows of one arm.
+
+    ``delta_ell`` is stored; the previous top token is that of the same document and position one
+    step earlier.  Every masked position is recorded at every step, so a gap means states are
+    missing and the change is not the decoder's; refused."""
+    from c3.calibrators import change_features
+
+    doc, pos, step = (df[c].to_numpy(np.int64) for c in ("doc_id", "position", "step"))
+    delta, top1, ell = (df[c].to_numpy() for c in ("delta_ell", "top1", "ell"))
+    o = np.lexsort((step, pos, doc))
+    same = np.r_[False, (doc[o][1:] == doc[o][:-1]) & (pos[o][1:] == pos[o][:-1])]
+    if (step[o][1:][same[1:]] != step[o][:-1][same[1:]] + 1).any() or (same == np.isnan(delta[o])).any():
+        raise SystemExit("the traces skip decoder steps, so the change since the previous step "
+                         "is not known; collect every decoder state")
+    prev = np.full(len(df), -1, np.int64)
+    prev[o[same]] = top1[o[np.flatnonzero(same) - 1]]
+    return change_features(ell, top1, ell - delta, prev)
+
+
+def block_on_traces(df, active: np.ndarray, block_length: int, gen_length: int) -> dict:
+    """``c3.calibrators.BLOCK_FEATURES`` for trace rows, each state's value on all of its rows.
+
+    ``block_progress`` counts blocks of the decoder's canvas (``gen_length``), not of the
+    reference answer, which is shorter: block 2 must mean the same in both."""
+    from c3.calibrators import block_field_features
+    from c3.crc import state_units
+
+    unit = state_units(df["doc_id"].to_numpy(np.int64), df["state_id"].to_numpy(np.int64))
+    b = ((df["position"] - df["span_start"]) // block_length).to_numpy(np.int64)
+    span, ell = df["span_len"].to_numpy(np.int64), df["ell"].to_numpy(np.float64)
+    rows = np.flatnonzero(active)
+    rows = rows[np.argsort(unit[rows], kind="stable")]
+    cuts = np.flatnonzero(np.r_[True, np.diff(unit[rows]) != 0, True])
+    val = {}
+    for lo, hi in zip(cuts[:-1], cuts[1:]):
+        i = rows[lo]
+        size = min(block_length, int(span[i]) - int(b[i]) * block_length)
+        f = block_field_features(ell[rows[lo:hi]], hi - lo, size, int(b[i]),
+                                 -(-gen_length // block_length))
+        for k, v in f.items():
+            val.setdefault(k, np.empty(int(unit.max()) + 1))[unit[i]] = v
+    return {k: v[unit] for k, v in val.items()}
 
 
 def active_block_mask(df, block_length: int) -> np.ndarray:
@@ -196,18 +243,33 @@ def refuse_overwrite(out) -> None:
 
 def load_fit_rows(path: str, arms, fit_docs, position_features,
                   structural=(), block_length: int = 32,
-                  active_block_only: bool = False) -> FitRows:
+                  active_block_only: bool = False, block_features=(),
+                  gen_length: int = GEN_LENGTH) -> FitRows:
     import pandas as pd
+
+    from c3.calibrators import CHANGE_FEATURES
+
+    change = [c for c in position_features if c in CHANGE_FEATURES]
+    position_features = [c for c in position_features if c not in CHANGE_FEATURES]
+    if block_features and not active_block_only:
+        raise SystemExit("block features describe the active block; use --active-block-only")
 
     ids = [int(d) for d in fit_docs]
     needs_struct = bool(structural)
     needs_span = needs_struct or bool(active_block_only)
     columns = BASE_COLUMNS + list(position_features)
+    if change:
+        columns = columns + ["delta_ell", "top1"]
     if needs_span:
         columns = columns + ["doc_len", "span_start", "span_len"]
     parts = [read_trace_table(path, columns=columns,
                               filters=arm_filter(arm) + [("doc_id", "in", ids)]).to_pandas()
              for arm in arms]
+    absent = [c for c in ("delta_ell", "top1") if change and any(c not in p.columns for p in parts)]
+    if absent:
+        raise SystemExit(f"{path} has no {absent} column, which {change} need")
+    if change:                               # per arm: k = 2 and k = 4 are different decodes
+        parts = [p.assign(**{f"_{k}": v for k, v in change_on_traces(p).items()}) for p in parts]
     df = pd.concat(parts, ignore_index=True)
     if not len(df):
         raise SystemExit(f"no fit-half rows for {list(arms)} in {path}")
@@ -226,6 +288,11 @@ def load_fit_rows(path: str, arms, fit_docs, position_features,
     if leaked:                                       # the read filter is the guard; check it
         raise SystemExit(f"{len(leaked)} non-fit documents read; refusing")
     extra = {c: df[c].to_numpy(np.float64) for c in position_features}
+    extra.update({c: df[f"_{c}"].to_numpy(np.float64) for c in change})
+    keep = active_block_mask(df, block_length) if active_block_only else None
+    if block_features and keep.any():
+        built = block_on_traces(df, keep, block_length, gen_length)
+        extra.update({c: built[c] for c in block_features})
     if needs_struct:
         built = structural_on_traces(df, block_length)
         unknown = [c for c in structural if c not in built]
@@ -240,7 +307,6 @@ def load_fit_rows(path: str, arms, fit_docs, position_features,
         # After the structural features, never before: distance_to_unmasked reads the
         # canvas off the rows of a state, so dropping rows first would measure the
         # distance to a mask that has holes the decoder's canvas does not have.
-        keep = active_block_mask(df, block_length)
         if not keep.any():
             raise SystemExit("--active-block-only kept no rows")
         # The decoder ranks the active block but takes median_ell over every masked position
@@ -417,7 +483,10 @@ def dev_check(rows: FitRows, position_features, field_features, knots: int,
     c3b = PositionLogistic(position_features=tuple(position_features),
                            field_features=tuple(field_features), n_knots=knots)
     c3b.fit(tr.pos.ell, tr.pos.agree, tr.features(names), pool_weights(tr.pos))
-    c3a = ContextLogistic(features=tuple(field_features), n_knots=knots).fit(
+    # C3a has no block features: beside a fit that uses them it keeps its own.
+    c3a_features = (DECODE_FEATURES if set(field_features) & set(BLOCK_FEATURES)
+                    else tuple(field_features))
+    c3a = ContextLogistic(features=c3a_features, n_knots=knots).fit(
         tr.pos, pool_weights(tr.pos)) if field_features else None
 
     codes = np.sort(docs[half == 1])
@@ -519,9 +588,11 @@ def main() -> int:
     ap.add_argument("--manifest", required=True, help="the committed task split (0 = fit half)")
     ap.add_argument("--arms", nargs="+", default=list(ARMS))
     ap.add_argument("--position-features", nargs="*", default=list(POSITION_FEATURES),
-                    help="per-position, from the step's own forward pass")
+                    help="per-position, from the step's own forward pass; also delta_ell, "
+                         "top1_changed and no_prev, the change since the previous step")
     ap.add_argument("--field-features", nargs="*", default=list(DECODE_FEATURES),
-                    help="per-state; pass none for a purely per-position fit")
+                    help="per-state, over every masked position or (block_*, log_n_eligible) over "
+                         "the active block; pass none for a purely per-position fit")
     ap.add_argument("--structural-features", nargs="*", default=list(STRUCTURAL_FEATURES),
                     help="per-position, read off the canvas rather than the logits; these "
                          "are what the ranking is actually made of (see the docstring)")
@@ -554,7 +625,8 @@ def main() -> int:
     fit_docs = sorted(d for d, h in split.items() if h == 0)
     rows = load_fit_rows(a.traces, a.arms, fit_docs, a.position_features,
                          a.structural_features, a.block_length,
-                         active_block_only=a.active_block_only)
+                         active_block_only=a.active_block_only,
+                         block_features=[f for f in a.field_features if f in BLOCK_FEATURES])
     # Structural features are per-position too, so the calibrator sees one list.
     per_position = tuple(a.position_features) + tuple(a.structural_features)
     n_docs = int(np.unique(rows.pos.doc_id).size)
@@ -665,7 +737,10 @@ def main() -> int:
         "structural_features": list(a.structural_features),
         "block_length": int(a.block_length),
         "active_block_only": bool(a.active_block_only),
-        "state_features_over": "every masked position of the state, as c3.decode.loop has them",
+        "state_features_over": {f: "active block" if f in BLOCK_FEATURES else "every masked position"
+                                for f in a.field_features},
+        # block_progress counts blocks of this many slots; run_t12.py refuses another length.
+        "gen_length": GEN_LENGTH,
         "field_features": list(a.field_features),
         "arms": list(a.arms), "weights": "pool (calibrators.pool_weights)",
         "n_fit_docs": n_docs, "n_fit_positions": int(len(rows)),

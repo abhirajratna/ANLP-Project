@@ -154,7 +154,7 @@ def check_fit_data(what: str, task: str | None, run_task: str, half: str) -> Non
 
 
 def check_calibrators(paths, run_task: str, half: str, model: str | None = None,
-                      block_length: int = 32) -> None:
+                      block_length: int = 32, gen_length: int = 256) -> None:
     """``check_fit_data`` on the trace each ``--calibrator`` file says it was fitted on, which
     must also be of the run's ``model`` when both are named.
 
@@ -168,6 +168,9 @@ def check_calibrators(paths, run_task: str, half: str, model: str | None = None,
         if model and tr.get("model") and tr["model"] != model:
             raise SystemExit(f"{p}: fitted on traces of {tr['model']}, this run decodes {model}")
         kind = (d.get("calibrator") or {}).get("kind")
+        if "block_progress" in (d.get("field_features") or []) and d.get("gen_length") != gen_length:
+            raise SystemExit(f"{p}: block_progress counts blocks of {d.get('gen_length')} slots, this "
+                             f"run decodes {gen_length}")
         if (half != "fit" and kind in ("context_logistic", "position_logistic")
                 and tr.get("block_length") != block_length):
             raise SystemExit(f"{p}: a {kind} calibrator from traces with block_length "
@@ -474,7 +477,7 @@ def main() -> int:
     # Before the model is loaded: a manifest or a calibrator of other data than this task's.
     if a.manifest:
         load_split(a.manifest, a.task)
-    check_calibrators(a.calibrator, a.task, a.half, a.model, a.block_length)
+    check_calibrators(a.calibrator, a.task, a.half, a.model, a.block_length, a.gen_length)
 
     from c3.data.tasks import load_task
     from c3.traces.models import build_model, parse_max_memory, set_deterministic

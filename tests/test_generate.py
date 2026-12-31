@@ -316,6 +316,16 @@ def _calibrator_files(tmp_path):
     return paths
 
 
+def test_a_block_progress_fit_is_refused_at_another_decode_length(tmp_path):
+    f = tmp_path / "c.json"
+    f.write_text(json.dumps({"calibrator": {"kind": "position_logistic"}, "gen_length": 256,
+                             "field_features": ["block_progress"],
+                             "traces": {"dataset": "gsm8k-train", "block_length": 32}}))
+    run_t12.check_calibrators([str(f)], "gsm8k", "all", gen_length=256)
+    with pytest.raises(SystemExit, match="256 slots"):
+        run_t12.check_calibrators([str(f)], "gsm8k", "all", gen_length=128)
+
+
 def test_each_calibrated_policy_gets_the_calibrator_of_its_kind(tmp_path):
     from c3.calibrators import ContextLogistic, PositionLogistic
 

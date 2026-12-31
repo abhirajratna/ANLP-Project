@@ -465,6 +465,11 @@ class C3b:
         return any(n in BLOCK_FEATURES for n in self._used())
 
     @property
+    def needs_change(self) -> bool:
+        from ..calibrators import CHANGE_FEATURES
+        return any(n in CHANGE_FEATURES for n in self._used())
+
+    @property
     def needs_structural(self) -> bool:
         """Where the slots sit.  On the MBPP fit half these are what the ranking is
         actually made of: margin and entropy take top-1 commit accuracy from 0.8383 to
