@@ -1,6 +1,6 @@
 ---
 member: ojas
-updated: 2026-12-31T11:02:44Z
+updated: 2026-12-31T11:08:09Z
 branch: ojas/c2-dpar-paper
 ---
-c2-probe: #94 merged; D_par paper text in PR #95, waiting on abhiraj's review
+c2-probe: reviewed #91 (PASS); #95 (D_par paper) waits on abhiraj's review
