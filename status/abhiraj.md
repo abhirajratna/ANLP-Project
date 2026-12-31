@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2026-12-31T11:19:26Z
+updated: 2026-12-31T11:23:24Z
 branch: HEAD
 ---
-C1: #94 merged, G2 approved; #95 PASS; #96 needs one fix (manifest not tied to its dataset); auditing #91; next: block-decoded C1 check, rule first (deviation 29)
+C1: G2 approved, #94 merged; #91 audit posted (5 fixes before G3); #96 needs one fix; next: C1 rule for block-decoded traces (deviation 29)
