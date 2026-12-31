@@ -177,7 +177,7 @@ def test_the_output_of_a_real_run_is_accepted(tmp_path, monkeypatch, limit):
     pytest.importorskip("torch")
     import c3.traces.models as M
     import run_t12
-    from tests.test_generate import ChatTok
+    from test_generate import ChatTok
 
     docs = [1, 3, 4, 6]
     task, man, ids, grid = (tmp_path / n for n in ("t.jsonl", "split.json", "ids.json", "grid.json"))
