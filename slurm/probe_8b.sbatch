@@ -14,12 +14,10 @@
 #
 #     sbatch --export=ALL,C3_PROBE_SHOTS=8 slurm/probe_8b.sbatch
 #
-# Batch 4 for every number of shots: 8 examples make ~850-1,450 tokens a sequence, and fp16
-# results move a little with the batch size, so the arms share one.  The longest 8-example
-# sequences (~1,450 tokens) ran out of memory at 4 (job 158432): the token budget takes them 2 at
-# a time and leaves the rest, and every 0-example sequence, at 4.
-#
-# Results go to artifacts/probe/results/ in the repo checkout (commit them).
+# Batch 4 for every number of shots, lowered for long sequences by the token budget (the longest
+# 8-example ones ran out of memory at 4, job 158432).  With 3400 tokens, 4 holds up to 850 tokens
+# a sequence, 851-1,133 run at 3 and longer ones at 2: every 0-example batch is at 4, many
+# 8-example batches are smaller, and fp16 results move a little with the batch size.
 set -euo pipefail
 REPO_DIR="${C3_REPO:-/home2/$USER/c3}"
 MODEL="${C3_PROBE_MODEL:-llada-8b-base}"

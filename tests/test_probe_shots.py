@@ -7,7 +7,7 @@ import pytest
 from c3.probe.grid import prepare, score
 from c3.probe.instances import eval_instances, serialize, shot_instances
 from c3.probe.truth import MASKED
-from tests.test_probe import toy_spec
+from test_probe import toy_spec
 
 PIECE = re.compile(r"[A-Za-z0-9_.]+|\n|.")
 
