@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2026-12-31T22:45:52Z
+updated: 2026-12-31T23:14:28Z
 branch: abhiraj/c1-block-paper
 ---
-All C1 work is on main. #117 approved (c247892); waiting for #115's update
+#117 approved at 4277579, ready for ojas to merge; waiting for #115's update
