@@ -246,12 +246,16 @@ def build_policy(cfg: dict, calibrators: dict | None = None, log_freq=None,
     return POLICIES[name](**kw)
 
 
-def select_records(records, manifest, half, limit, shard, num_shards):
-    """The task records of ``half`` (fit = 0, report = 1, all), first ``limit``, this shard."""
+def select_records(records, manifest, half, limit, shard, num_shards, train=False):
+    """The task records of ``half`` (fit = 0, report = 1, all), first ``limit``, this shard.
+
+    A ``train`` manifest leaves out the problems the test split repeats, so an id it lacks is
+    skipped.  In a test set's manifest a missing id is an error."""
     if half != "all":
         split = {int(k): int(v) for k, v in json.loads(Path(manifest).read_text()).items()}
         want = 0 if half == "fit" else 1
-        records = [r for r in records if split[int(r["doc_id"])] == want]
+        half_of = split.get if train else split.__getitem__
+        records = [r for r in records if half_of(int(r["doc_id"])) == want]
     records = sorted(records, key=lambda r: int(r["doc_id"]))
     if limit:
         records = records[:limit]
@@ -271,7 +275,7 @@ def lmeval_shard_contexts(a, tasks, records) -> dict:
     ``records``, drawn over the UNSHARDED selection (same half and limit, one shard), so a
     problem gets the same examples at any ``--num-shards``.  ``a`` is the parsed arguments,
     ``tasks`` every record of the task."""
-    full = select_records(tasks, a.manifest, a.half, a.limit, 0, 1)
+    full = select_records(tasks, a.manifest, a.half, a.limit, 0, 1, a.task.endswith("-train"))
     pool = load_fewshot_pool(a.task, a.fewshot_jsonl)
     return shard_contexts(a.task, full, records, pool, a.fewshot)
 
@@ -445,7 +449,8 @@ def main() -> int:
 
     det = set_deterministic(0)
     tasks = load_task(a.task, a.task_jsonl)
-    records = select_records(tasks, a.manifest, a.half, a.limit, a.shard, a.num_shards)
+    records = select_records(tasks, a.manifest, a.half, a.limit, a.shard, a.num_shards,
+                             a.task.endswith("-train"))
     configs = load_configs(a.configs) if a.configs else []
     log_freq = None
     calibrators = load_calibrators(a.calibrator)

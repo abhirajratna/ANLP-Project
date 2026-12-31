@@ -305,7 +305,7 @@ def build_grid(task: str, meas: dict, n_problems: int, meta: dict) -> dict:
                  "configurations. Look at the calibration table and decide by PR.")
     return {
         "what": (f"T12 report-half sweep grid for {task} (plan v2 T12; plan to the final, Parth "
-                 "5): LLaDA-8B-Instruct fp16, zero-shot chat prompt, gen_length 256, "
+                 f"5): {meta.get('model') or 'model not recorded'} {meta.get('precision')}, zero-shot chat prompt, gen_length 256, "
                  f"block_length 32, greedy. {len(configs) // 3} decoders x 3 speeds, target "
                  "tokens/step 2 / 4 / 8 "
                  "(speed 1 / 2 / 3). Knobs interpolated from FIT-half calibration runs of this "
@@ -316,7 +316,7 @@ def build_grid(task: str, meas: dict, n_problems: int, meta: dict) -> dict:
         "matching": MATCHING,
         "calibration": {"n_problems": n_problems, "run_id": meta.get("run_id"),
                         "configs_sha256": meta.get("configs_sha256"),
-                        "precision": meta.get("precision"),
+                        "precision": meta.get("precision"), "model": meta.get("model"),
                         # run_t12 refuses the sweep if it is given other files than these.
                         "calibrator_sha256_by_kind": meta.get("calibrator_sha256_by_kind"),
                         "osdt_schedule_sha256": meta.get("osdt_schedule_sha256"),
@@ -372,7 +372,10 @@ def main(argv=None) -> int:
         out = Path(a.out_dir)
         out.mkdir(parents=True, exist_ok=True)
         for task, grid in grids.items():
-            path = out / f"t12_grid_{task}.json"
+            # LLaDA keeps the pre-registered names; another model must not overwrite them.
+            model = grid["calibration"]["model"]
+            tag = "" if model in (None, "llada-8b-instruct") else f"{model}_"
+            path = out / f"t12_grid_{tag}{task}.json"
             path.write_text(json.dumps(grid, indent=1) + "\n", encoding="utf-8", newline="\n")
             print(f"[pick_knobs] wrote {path}")
     else:

@@ -539,3 +539,14 @@ def test_a_grid_is_refused_with_other_inputs_than_its_knobs_were_set_with(tmp_pa
         run_t12.check_grid_inputs(grid, {"osdt_schedule_sha256": "s2"})
     grid.write_text(json.dumps([]))                    # a bare list of configurations
     run_t12.check_grid_inputs(grid, {})
+
+
+def test_the_train_manifest_selects_the_problems_the_test_set_does_not_repeat():
+    recs = [{"doc_id": i} for i in range(464)]
+    man = ROOT / "artifacts/split_manifest_mbpp-train.json"
+    got = [r["doc_id"] for r in run_t12.select_records(recs, man, "fit", 0, 0, 1, train=True)]
+    assert len(got) == 459 and not {1, 57, 72, 103, 271} & set(got)
+    shards = [run_t12.select_records(recs, man, "fit", 0, s, 4, train=True) for s in range(4)]
+    assert sorted(r["doc_id"] for s in shards for r in s) == got
+    with pytest.raises(KeyError):                       # a test set's manifest must be complete
+        run_t12.select_records(recs, man, "fit", 0, 0, 1)

@@ -445,3 +445,15 @@ def test_the_grid_names_the_files_its_knobs_were_set_with(tmp_path):
     cal = pk.pick_runs([run])["gsm8k"]["calibration"]
     assert cal["osdt_schedule_sha256"] == "s1"
     assert cal["calibrator_sha256_by_kind"] == {"context_logistic": "c1"}
+
+
+def test_another_model_s_grid_does_not_overwrite_llada_s(tmp_path):
+    run = make_run(tmp_path, "cal", "gsm8k", cal_configs())
+    out = tmp_path / "grids"
+    for model in ("llada-8b-instruct", "dream-7b-instruct"):
+        _edit(run / "t12.shard0of1.meta.json", model=model)
+        pk.main([str(run), "--out-dir", str(out)])
+    assert sorted(p.name for p in out.iterdir()) == [
+        "t12_grid_dream-7b-instruct_gsm8k.json", "t12_grid_gsm8k.json"]
+    assert "dream-7b-instruct" in json.loads(
+        (out / "t12_grid_dream-7b-instruct_gsm8k.json").read_text())["what"]
