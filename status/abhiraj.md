@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2026-12-31T16:52:58Z
+updated: 2026-12-31T17:17:50Z
 branch: abhiraj/c1-block-paper
 ---
-C1 block check (dev. 29) and findings-first Section 4 in PR #114, waiting for review
+PR #114 fixed after ojas's review (fb23867), waiting for re-review
