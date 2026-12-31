@@ -22,6 +22,7 @@
 % (B) = sum_i KL(p*_i || p_theta,i); not restated here.
 Parallel decoders target the dependency term (A) of Eq.~\ref{eq:decomp}
 and take the marginals as accurate (\S\ref{sec:related}).
+(A) exceeds (B) only for strongly coupled tokens committed several at a time (110M probe).
 
 \subsection{A JSON probe with known $p^*$}
 \label{sec:c2-probe}
@@ -90,8 +91,7 @@ total).
 \subsection{Real text: proxies checked on the probe}
 \label{sec:c2-text}
 
-The exact values hold for one synthetic distribution and one 110M model; on real text $p^*$
-is unknown, so we use proxies. For (A), two parallel--sequential comparisons at the $k$ most
+On real text $p^*$ is unknown, so we use proxies. For (A), two parallel--sequential comparisons at the $k$ most
 confident masked positions: disagreement, the fraction whose top token changes if they are
 committed one at a time (earlier ranks filled with the model's own tokens) instead of in one
 pass; and $D_{\text{par}}=\sum_{r=2}^{k}\mathrm{KL}(q_r\,\|\,m_r)$, where $q_r$ is the model's
@@ -111,7 +111,7 @@ correlation with the exact (A) is \CTwoTTenProbeSpearmanDpar{} [\CTwoTTenProbeSp
 \CTwoTTenProbeSpearmanDparHi] for $D_{\text{par}}$ per slot and \CTwoTTenProbeSpearman{}
 [\CTwoTTenProbeSpearmanLo, \CTwoTTenProbeSpearmanHi] for disagreement (paired gain
 \CTwoTTenProbeSpearmanGain{} [\CTwoTTenProbeSpearmanGainLo, \CTwoTTenProbeSpearmanGainHi]).
-$D_{\text{par}}$ reflects how the model's predictions shift after its own greedy fills and does not estimate (A): at $\rho=1$, $k=8$ it is \CTwoTTenProbeDparRhoOneKEight{} nats per slot, far below (A). The gain is not
+$D_{\text{par}}$ measures the shift after the model's own greedy fills, not (A): at $\rho=1$, $k=8$ it is \CTwoTTenProbeDparRhoOneKEight{} nats per slot, far below (A). The gain is not
 established on the other fine-tune (Appendix~\ref{sec:c2-app}).
 
 \paragraph{On real text, $D_{\text{par}}$ is highest at high masking.}
@@ -122,6 +122,6 @@ $D_{\text{par}}$ is \CTwoTTenDparKEightRatePtFive{} and \CTwoTTenLladaDparKEight
 at rate 0.5 but \CTwoTTenDparKEightRatePtNine{} [\CTwoTTenDparKEightRatePtNineLo,
 \CTwoTTenDparKEightRatePtNineHi] and \CTwoTTenLladaDparKEightRatePtNine{}
 [\CTwoTTenLladaDparKEightRatePtNineLo, \CTwoTTenLladaDparKEightRatePtNineHi] at 0.9. At rate 1
-(all-\texttt{[MASK]}, one input shared by all documents), it is
+(one input for all documents) it is
 \CTwoTTenDparKEightRateOne{} and \CTwoTTenLladaDparKEightRateOne. None of this shows that (A) is
 small; real text gives a direction, not a split in nats.
