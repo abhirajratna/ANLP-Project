@@ -153,8 +153,10 @@ def check_fit_data(what: str, task: str | None, run_task: str, half: str) -> Non
                          f"test set, so it needs a fit on {fitted_on(run_task)}-train")
 
 
-def check_calibrators(paths, run_task: str, half: str, block_length: int = 32) -> None:
-    """``check_fit_data`` on the trace each ``--calibrator`` file says it was fitted on.
+def check_calibrators(paths, run_task: str, half: str, model: str | None = None,
+                      block_length: int = 32) -> None:
+    """``check_fit_data`` on the trace each ``--calibrator`` file says it was fitted on, which
+    must also be of the run's ``model`` when both are named.
 
     Outside the fit half a C3b calibrator must also come from traces decoded in this run's
     blocks: the G1 budgets, from traces without blocks, break their alpha on the rows a
@@ -163,6 +165,8 @@ def check_calibrators(paths, run_task: str, half: str, block_length: int = 32) -
         d = json.loads(Path(p).read_text())
         tr = d.get("traces") or {}
         check_fit_data(str(p), tr.get("dataset"), run_task, half)
+        if model and tr.get("model") and tr["model"] != model:
+            raise SystemExit(f"{p}: fitted on traces of {tr['model']}, this run decodes {model}")
         if (half != "fit" and (d.get("calibrator") or {}).get("kind") == "position_logistic"
                 and tr.get("block_length") != block_length):
             raise SystemExit(f"{p}: a C3b calibrator from traces with block_length "
@@ -170,13 +174,18 @@ def check_calibrators(paths, run_task: str, half: str, block_length: int = 32) -
 
 
 def check_grid_inputs(configs_path, meta: dict) -> None:
-    """A grid from ``pick_knobs.py`` names the calibrators and the schedule its knobs were set
-    with; at another file's settings they no longer give the speeds they were picked for."""
+    """A grid from ``pick_knobs.py`` holds fitted knobs, so ``check_fit_data`` applies to the
+    task they were set on.  It also names the model, calibrators and schedule they were set
+    with; at another one's settings they no longer give the speeds they were picked for.
+    In a sweep of all problems a digest the grid lacks counts as a mismatch."""
     d = json.loads(Path(configs_path).read_text())
     cal = d.get("calibration") if isinstance(d, dict) else None
-    for f in ("calibrator_sha256_by_kind", "osdt_schedule_sha256"):
-        want = (cal or {}).get(f)
-        if want is not None and want != meta.get(f):
+    if not cal:
+        return
+    check_fit_data(str(configs_path), d.get("task"), meta["task"], meta["half"])
+    for f in ("model", "calibrator_sha256_by_kind", "osdt_schedule_sha256"):
+        want = cal.get(f)
+        if (want is not None or meta["half"] == "all") and want != meta.get(f):
             raise SystemExit(f"{configs_path}: its knobs were set with {f} {want}, this run has "
                              f"{meta.get(f)}")
 
@@ -451,7 +460,7 @@ def main() -> int:
     # Before the model is loaded: a manifest or a calibrator of other data than this task's.
     if a.manifest:
         load_split(a.manifest, a.task)
-    check_calibrators(a.calibrator, a.task, a.half, a.block_length)
+    check_calibrators(a.calibrator, a.task, a.half, a.model, a.block_length)
 
     from c3.data.tasks import load_task
     from c3.traces.models import build_model, parse_max_memory, set_deterministic
@@ -463,6 +472,11 @@ def main() -> int:
     configs = load_configs(a.configs) if a.configs else []
     log_freq = None
     calibrators = load_calibrators(a.calibrator)
+    if a.configs:                                            # before the model loads
+        check_grid_inputs(a.configs, {
+            "task": a.task, "half": a.half, "model": a.model,
+            **calibrator_meta(a.calibrator, calibrators),
+            "osdt_schedule_sha256": sha256_file(a.osdt_schedule) if a.osdt_schedule else None})
     t_load = time.perf_counter()
     model = build_model(a.model, a.precision, path=a.model_path, device=a.device,
                         device_map=a.device_map, max_memory=parse_max_memory(a.max_memory))
@@ -512,7 +526,6 @@ def main() -> int:
         osdt = load_osdt_schedule(a.osdt_schedule, meta, a.manifest, a.half)
         meta.update(osdt_schedule=a.osdt_schedule,
                     osdt_schedule_sha256=sha256_file(a.osdt_schedule))
-    check_grid_inputs(a.configs, meta)
     run_sweep(model, tok, records, prompts, configs, Path(a.out_dir),
               f"t12.shard{a.shard}of{a.num_shards}", meta, calibrators, log_freq, a.clamp,
               until, a.allow_mixed_commits, osdt)
