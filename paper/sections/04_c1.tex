@@ -99,10 +99,9 @@ for both base models and LLaDA-8B-Instruct on GSM8K; LLaDA-8B-Instruct on MBPP a
 % deviation 29: COneBlock... macros of scripts/c1_block_outputs.py; wording fixed by its rule (E1 by fill, span beside it)
 In $k{=}4$ states of a decoder that fills blocks of 32 in turn (\S\ref{sec:c3}; LLaDA-8B-Instruct, GSM8K), $\Delta(16)-\Delta(1)$ depends on how full the block is: it is
 \CresCI{COneBlockFillFullBlock} in full blocks, and $\Cres{COneBlockFillTwentyEightBlock}$, $\Cres{COneBlockFillTwentyFourBlock}$,
-$\Cres{COneBlockFillTwentyBlock}$ and $\Cres{COneBlockFillSixteenBlock}$ with 28--31, 24--27, 20--23 and 16--19 positions left. In full blocks only the answer's first shows growth:
-$\Delta(32)-\Delta(1)$ is \CresCI{COneBlockHiThirtyTwoFirstBlock} there and \CresCI{COneBlockHiThirtyTwoLaterBlock} in later ones. Over
-all these states it is \CresCI{COneBlockBlock}, against \CresCI{COneBlockSpan} with pools from the
-whole answer: the smaller field shows less growth. The curse's interval holds 0 (Table~\ref{tab:c1-block}, exploratory).
+$\Cres{COneBlockFillTwentyBlock}$ and $\Cres{COneBlockFillSixteenBlock}$ with 28--31, 24--27, 20--23 and 16--19 positions left. Overall it is \CresCI{COneBlockBlock}, and \CresCI{COneBlockSpan} with pools from the
+whole answer: the smaller field shows less growth. Of full blocks only the answer's first shows growth:
+$\Delta(32)-\Delta(1)$ is \CresCI{COneBlockHiThirtyTwoFirstBlock} there, \CresCI{COneBlockHiThirtyTwoLaterBlock} in later ones. The curse's interval holds 0 (Table~\ref{tab:c1-block}, exploratory).
 
 \paragraph{When in decoding?}
 % deviations 22 and 27: COneRate... macros of scripts/c1_mask_rate_outputs.py, COneFacFine... of c1_factorial_outputs.py
@@ -114,7 +113,7 @@ LLaDA-8B-Instruct's on FineWeb-Edu is \Cres{COneFacFineInstructFinewebLowDec} ev
 
 \paragraph{Model or text?}
 % deviations 21 and 25: COneFac... macros of scripts/c1_factorial_outputs.py
-Our base models read web text, our instruct models tasks. Crossing the two in LLaDA-8B (exploratory $2{\times}2$, Appendix~\ref{sec:c1-app-factorial}),
+Our base models read web text, the instruct models tasks. Crossed in LLaDA-8B (exploratory $2{\times}2$, Appendix~\ref{sec:c1-app-factorial}),
 decoder-state E1 is \Cres{COneFacBaseFinewebEOneDec} to \Cres{COneFacInstructFinewebEOneDec} in all four cells: it needs neither.
 
 \paragraph{How much is the winner's curse?}
@@ -127,7 +126,7 @@ Own miscalibration is the rest: \Cres{COneOwnShareInstructMin}\% to \Cres{COneOw
 For the base and 110M models it is \Cres{COneOwnShareTailBaseMin}\% or more with either set of knots, and the curse lies between $\Cres{COneCurseBaseMin}$ and
 $\Cres{COneCurseBaseMax}$, above 0 only for Dream-7B-Base (\CresCI{COneCurseDreamBaseDecTopkConfKFour}). More may be hidden: in simulation we miss a true curse of
 \ETwoSimTruthContext{} by $\ETwoSimBiasCurseContext$ (\S\ref{sec:validation}).
-Nor is it a property of instruct models: in the $2{\times}2$, LLaDA-8B-Instruct's is
+Nor is it a property of instruct models: LLaDA-8B-Instruct's is
 \CresCI{COneFacInstructFinewebCurseDec} on FineWeb-Edu, where winners of large fields are right \emph{more} often at equal confidence, and
 \CresCI{COneFacInstructGsmCurseDec} on few-shot GSM8K.
 
