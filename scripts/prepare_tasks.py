@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Download the task test splits (GSM8K, MBPP, HumanEval) at their pinned revisions.
+"""Download the task splits (GSM8K, MBPP, HumanEval test; GSM8K, MBPP train) at their pinned revisions.
 
     python scripts/prepare_tasks.py --out-dir runs/corpus/tasks \\
         --manifest artifacts/task_manifest.json
@@ -18,7 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from c3.data.tasks import TASKS, save_task
+from c3.data.tasks import TASKS, save_task, task_file
 from c3.provenance import collect as provenance
 from c3.util import hard_exit
 
@@ -32,7 +32,7 @@ def main() -> int:
 
     entries = []
     for task in a.tasks:
-        entry = save_task(task, Path(a.out_dir) / f"{task}_test.jsonl")
+        entry = save_task(task, Path(a.out_dir) / task_file(task))
         print(f"[tasks] {task}: {entry['n']} records @ {entry['revision'][:12]} -> "
               f"{Path(a.out_dir) / entry['file']}", flush=True)
         entries.append(entry)

@@ -39,7 +39,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from c3.data.scoring import TIMEOUT_S, score
-from c3.data.tasks import load_task
+from c3.data.tasks import base_task, load_task
 from c3.provenance import collect as provenance, sha256_file
 
 # run_t12.IDENTITY without the shard fields: what makes shards one run
@@ -201,7 +201,7 @@ def main(argv=None) -> int:
                    "n_timeout": sum(e == "timeout" for e in errs),
                    "n_syntax_error": sum(e.startswith(SYNTAX) for e in errs),
                    "n_no_answer": sum(e == "no number" for e in errs)}
-            if task == "gsm8k":
+            if base_task(task) == "gsm8k":
                 for m in ("lmeval_strict", "lmeval_flexible"):
                     km = sum(bool(v.get(m)) for v in vs)
                     row[f"n_correct_{m}"], row[f"accuracy_{m}"] = km, km / n

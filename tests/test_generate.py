@@ -302,7 +302,8 @@ def _calibrator_files(tmp_path):
         ell, agree, {"margin": margin})
     paths = []
     for name, cal in (("a.json", _calibrator()), ("b.json", pos)):
-        (tmp_path / name).write_text(json.dumps({"calibrator": cal.to_dict()}))
+        (tmp_path / name).write_text(json.dumps({"calibrator": cal.to_dict(),
+                                                 "traces": {"dataset": "gsm8k-train"}}))
         paths.append(str(tmp_path / name))
     return paths
 
@@ -422,13 +423,14 @@ def _osdt_run(**over):
     return {**run, **over}
 
 
-def _profiled(tmp_path, doc_id=0):
+def _profiled(tmp_path, doc_id=0, task="gsm8k-train"):
     from c3.traces.models import ToyDiffusionLM
 
     rec = _recs(3)[doc_id]
     path = tmp_path / "osdt.json"
     written = run_t12.profile_osdt_file(ToyDiffusionLM(noise_dispersion=0.3), rec,
-                                        task_prompt("gsm8k", rec, ChatTok()), _osdt_run(), path)
+                                        task_prompt("gsm8k", rec, ChatTok()), _osdt_run(task=task),
+                                        path)
     return path, written
 
 
@@ -458,9 +460,12 @@ def test_a_schedule_from_another_setting_is_refused(tmp_path, field, value):
 
 def test_a_schedule_profiled_on_a_report_problem_is_refused(tmp_path):
     pytest.importorskip("torch")
-    path, _ = _profiled(tmp_path, doc_id=1)
+    path, _ = _profiled(tmp_path, doc_id=1, task="gsm8k")
+    with pytest.raises(SystemExit, match="split manifest"):
+        run_t12.load_osdt_schedule(path, _osdt_run())
     manifest = tmp_path / "split.json"
     manifest.write_text(json.dumps({"0": 0, "1": 1, "2": 0}))
+    manifest.with_suffix(".meta.json").write_text(json.dumps({"task": "gsm8k"}))
     with pytest.raises(SystemExit, match="fit half"):
         run_t12.load_osdt_schedule(path, _osdt_run(), manifest)
     manifest.write_text(json.dumps({"0": 1, "1": 0, "2": 1}))
@@ -478,3 +483,100 @@ def test_osdt_runs_through_the_sweep_and_is_refused_without_a_schedule(tmp_path)
     sched = run_t12.load_osdt_schedule(_profiled(tmp_path)[0], _osdt_run())
     recs = _read(_sweep(tmp_path, ToyDiffusionLM(noise_dispersion=0.3), cfg, osdt=sched))
     assert [r["error"] for r in recs] == [None] * 3 and all(r["n_committed"] == 16 for r in recs)
+
+
+def test_humaneval_takes_mbpp_s_schedule_and_never_its_own(tmp_path):
+    pytest.importorskip("torch")
+    path, _ = _profiled(tmp_path, task="mbpp-train")
+    assert run_t12.load_osdt_schedule(path, _osdt_run(task="humaneval"))["task"] == "mbpp-train"
+    path, _ = _profiled(tmp_path, task="humaneval")
+    with pytest.raises(SystemExit, match="task"):
+        run_t12.load_osdt_schedule(path, _osdt_run(task="humaneval"))
+
+
+def test_a_schedule_s_problem_is_checked_against_the_same_files(tmp_path):
+    pytest.importorskip("torch")
+    path, _ = _profiled(tmp_path, task="gsm8k")
+    manifest = tmp_path / "split.json"
+    manifest.write_text(json.dumps({"0": 0}))
+    manifest.with_suffix(".meta.json").write_text(json.dumps({"task": "gsm8k"}))
+    assert run_t12.load_osdt_schedule(path, _osdt_run(), manifest)
+    for f in ("task_jsonl_sha256", "manifest_sha256"):
+        with pytest.raises(SystemExit, match=f):
+            run_t12.load_osdt_schedule(path, _osdt_run(**{f: "other"}), manifest)
+    with pytest.raises(SystemExit, match="gsm8k-train"):       # a full-test sweep
+        run_t12.load_osdt_schedule(path, _osdt_run(), manifest, half="all")
+
+
+@pytest.mark.parametrize("dataset,task,half,ok", [
+    ("gsm8k", "gsm8k", "report", True), ("gsm8k", "gsm8k", "all", False),
+    ("gsm8k-train", "gsm8k", "all", True), ("mbpp", "gsm8k", "report", False),
+    ("mbpp-train", "humaneval", "all", True), ("gsm8k-train", "humaneval", "all", False),
+    (None, "gsm8k", "report", False), ("humaneval", "humaneval", "all", False)])
+def test_a_calibrator_must_be_fitted_on_this_task_s_fitting_data(tmp_path, dataset, task, half, ok):
+    p = tmp_path / "cal.json"
+    p.write_text(json.dumps({"traces": {"dataset": dataset}}))
+    if ok:
+        run_t12.check_calibrators([str(p)], task, half)
+    else:
+        with pytest.raises(SystemExit, match="fitted on"):
+            run_t12.check_calibrators([str(p)], task, half)
+
+
+def test_run_t12_refuses_the_train_manifest_for_a_test_run(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys, "argv", [
+        "run_t12.py", "--task", "gsm8k", "--half", "fit", "--configs", "x.json", "--out-dir",
+        str(tmp_path), "--manifest", str(ROOT / "artifacts/split_manifest_gsm8k-train.json")])
+    with pytest.raises(SystemExit, match="doc_ids collide"):
+        run_t12.main()
+
+
+def test_a_grid_is_refused_with_other_inputs_than_its_knobs_were_set_with(tmp_path):
+    grid = tmp_path / "g.json"
+    run = {"task": "gsm8k", "half": "report", "model": "m", "calibrator_sha256_by_kind": None}
+    grid.write_text(json.dumps({"task": "gsm8k", "configs": [],
+                                "calibration": {"osdt_schedule_sha256": "s1", "model": "m"}}))
+    run_t12.check_grid_inputs(grid, {**run, "osdt_schedule_sha256": "s1"})
+    with pytest.raises(SystemExit, match="osdt_schedule_sha256"):
+        run_t12.check_grid_inputs(grid, {**run, "osdt_schedule_sha256": "s2"})
+    with pytest.raises(SystemExit, match="set with model m"):
+        run_t12.check_grid_inputs(grid, {**run, "osdt_schedule_sha256": "s1", "model": "n"})
+    grid.write_text(json.dumps([]))                    # a bare list of configurations
+    run_t12.check_grid_inputs(grid, {})
+
+
+@pytest.mark.parametrize("task", ["gsm8k", "mbpp", "humaneval"])
+def test_a_full_test_sweep_refuses_knobs_set_on_test_problems(tmp_path, task):
+    run = {"task": task, "half": "all", "model": "m", "calibrator_sha256_by_kind": {"k": "c"},
+           "osdt_schedule_sha256": None}
+    for name in ("gsm8k", "mbpp"):                     # set on split 0 of the test sets
+        with pytest.raises(SystemExit, match="fitted on"):
+            run_t12.check_grid_inputs(ROOT / f"prereg/t12_grid_{name}.json", run)
+    grid = tmp_path / "g.json"
+    cal = {"model": "m", "calibrator_sha256_by_kind": {"k": "c"}}
+    fit_task = "gsm8k-train" if task == "gsm8k" else "mbpp-train"
+    grid.write_text(json.dumps({"task": fit_task, "configs": [], "calibration": cal}))
+    run_t12.check_grid_inputs(grid, run)
+    del cal["calibrator_sha256_by_kind"]
+    grid.write_text(json.dumps({"task": fit_task, "configs": [], "calibration": cal}))
+    with pytest.raises(SystemExit, match="calibrator_sha256_by_kind"):
+        run_t12.check_grid_inputs(grid, run)
+
+
+def test_a_calibrator_of_another_model_is_refused(tmp_path):
+    p = tmp_path / "cal.json"
+    p.write_text(json.dumps({"traces": {"dataset": "gsm8k-train", "model": "dream-7b-instruct"}}))
+    run_t12.check_calibrators([str(p)], "gsm8k", "all", "dream-7b-instruct")
+    with pytest.raises(SystemExit, match="decodes llada-8b-instruct"):
+        run_t12.check_calibrators([str(p)], "gsm8k", "all", "llada-8b-instruct")
+
+
+def test_the_train_manifest_selects_the_problems_the_test_set_does_not_repeat():
+    recs = [{"doc_id": i} for i in range(464)]
+    man = ROOT / "artifacts/split_manifest_mbpp-train.json"
+    got = [r["doc_id"] for r in run_t12.select_records(recs, man, "fit", 0, 0, 1, train=True)]
+    assert len(got) == 459 and not {1, 57, 72, 103, 271} & set(got)
+    shards = [run_t12.select_records(recs, man, "fit", 0, s, 4, train=True) for s in range(4)]
+    assert sorted(r["doc_id"] for s in shards for r in s) == got
+    with pytest.raises(KeyError):                       # a test set's manifest must be complete
+        run_t12.select_records(recs, man, "fit", 0, 0, 1)

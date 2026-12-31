@@ -53,6 +53,8 @@ import threading
 import warnings
 from fractions import Fraction
 
+from .tasks import base_task
+
 TIMEOUT_S = 10.0
 _MEM_BYTES = 2 << 30
 _FSIZE_BYTES = 16 << 20
@@ -294,6 +296,7 @@ def score(task: str, rec: dict, completion: str, timeout: float = TIMEOUT_S) -> 
     ``extracted`` is the answer span (GSM8K) or the code that was run.  GSM8K
     verdicts add ``lmeval_strict`` and ``lmeval_flexible`` (bool).
     """
+    task = base_task(task)
     if task == "gsm8k":
         strict, flexible = lmeval_gsm8k(completion, rec["answer"])
         lm = {"lmeval_strict": strict, "lmeval_flexible": flexible}

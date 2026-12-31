@@ -57,6 +57,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from c3.data.tasks import TASKS, fitted_on, load_split
 from c3.decode.generate import (LMEVAL, PROMPTS, cut_at_strings, generate, lmeval_contexts,
                                 lmeval_prompt, load_fewshot_pool, stop_ids, task_prompt)
 from c3.decode.policies import CALIBRATED, POLICIES
@@ -139,22 +140,53 @@ def calibrator_meta(paths, calibrators: dict) -> dict:
 
 # What a schedule must share with the run that uses it: thresholds profiled under another
 # model, precision, task, prompt or block layout are not this run's OSDT.
-OSDT_MATCH = ("model", "model_revision", "precision", "task", "gen_length", "block_length",
-              "prompt")
+OSDT_MATCH = ("model", "model_revision", "precision", "gen_length", "block_length", "prompt")
 
 
-def fit_half_only(doc_id: int, manifest) -> None:
-    split = {int(k): int(v) for k, v in json.loads(Path(manifest).read_text()).items()}
-    if split.get(int(doc_id)) != 0:
-        raise SystemExit(f"OSDT was profiled on problem {doc_id}, which {manifest} does not put "
-                         f"in the fit half; the thresholds would be tuned on scored data")
+def check_fit_data(what: str, task: str | None, run_task: str, half: str) -> None:
+    """Refuse something fitted on ``task`` for a run of ``run_task`` it was not fitted for, or,
+    in a sweep of all problems, something fitted on a part of a test set."""
+    if task not in TASKS or task == "humaneval" or fitted_on(task) != fitted_on(run_task):
+        raise SystemExit(f"{what}: fitted on task {task}, which is not fitting data for {run_task}")
+    if half == "all" and not task.endswith("-train"):
+        raise SystemExit(f"{what}: fitted on {task} test problems; --half all scores the whole "
+                         f"test set, so it needs a fit on {fitted_on(run_task)}-train")
 
 
-def load_osdt_schedule(path, run: dict, manifest=None) -> dict:
+def check_calibrators(paths, run_task: str, half: str, model: str | None = None) -> None:
+    """``check_fit_data`` on the trace each ``--calibrator`` file says it was fitted on, which
+    must also be of the run's ``model`` when both are named."""
+    for p in paths or []:
+        d = json.loads(Path(p).read_text())
+        tr = d.get("traces") or {}
+        check_fit_data(str(p), tr.get("dataset"), run_task, half)
+        if model and tr.get("model") and tr["model"] != model:
+            raise SystemExit(f"{p}: fitted on traces of {tr['model']}, this run decodes {model}")
+
+
+def check_grid_inputs(configs_path, meta: dict) -> None:
+    """A grid from ``pick_knobs.py`` holds fitted knobs, so ``check_fit_data`` applies to the
+    task they were set on.  It also names the model, calibrators and schedule they were set
+    with; at another one's settings they no longer give the speeds they were picked for.
+    In a sweep of all problems a digest the grid lacks counts as a mismatch."""
+    d = json.loads(Path(configs_path).read_text())
+    cal = d.get("calibration") if isinstance(d, dict) else None
+    if not cal:
+        return
+    check_fit_data(str(configs_path), d.get("task"), meta["task"], meta["half"])
+    for f in ("model", "calibrator_sha256_by_kind", "osdt_schedule_sha256"):
+        want = cal.get(f)
+        if (want is not None or meta["half"] == "all") and want != meta.get(f):
+            raise SystemExit(f"{configs_path}: its knobs were set with {f} {want}, this run has "
+                             f"{meta.get(f)}")
+
+
+def load_osdt_schedule(path, run: dict, manifest=None, half: str = "report") -> dict:
     """The Phase 1 file ``--profile-osdt`` wrote, with block indices as ints again.
 
-    Refused unless it matches ``run`` on every ``OSDT_MATCH`` field and, given the split
-    ``manifest``, was profiled on a fit-half problem.
+    Refused unless it matches ``run`` on every ``OSDT_MATCH`` field and was profiled on
+    fitting data for the run's task: the task's train split (MBPP's for HumanEval), or a
+    problem the split ``manifest`` puts in the fit half of the task itself.
     """
     d = json.loads(Path(path).read_text())
     if d.get("kind") != "osdt_schedule":
@@ -162,8 +194,18 @@ def load_osdt_schedule(path, run: dict, manifest=None) -> dict:
     diff = {k: (d.get(k), run.get(k)) for k in OSDT_MATCH if d.get(k) != run.get(k)}
     if diff:
         raise SystemExit(f"{path}: profiled under different conditions (schedule, run): {diff}")
-    if manifest:
-        fit_half_only(d["doc_id"], manifest)
+    check_fit_data(str(path), d.get("task"), run["task"], half)
+    if not d["task"].endswith("-train"):
+        if d["task"] != run["task"] or not manifest:
+            raise SystemExit(f"{path}: profiled on {d['task']} test problem {d['doc_id']}; without "
+                             f"that task's split manifest it cannot be shown to be fit data")
+        for f in ("task_jsonl_sha256", "manifest_sha256"):
+            if d.get(f) != run.get(f):
+                raise SystemExit(f"{path}: {f} differs from this run's, so problem "
+                                 f"{d['doc_id']} may be another problem here")
+        if load_split(manifest, d["task"]).get(int(d["doc_id"])) != 0:
+            raise SystemExit(f"{path}: profiled on problem {d['doc_id']}, which {manifest} does not "
+                             f"put in the fit half; the thresholds would be tuned on scored data")
     # JSON turns the block keys into strings; OSDT looks blocks up by int and would fall
     # back to the static tau at every block without complaint.
     return {**d, "schedule": {int(b): v for b, v in d["schedule"].items()}}
@@ -179,8 +221,10 @@ def profile_osdt_file(model, record: dict, prompt_ids, run: dict, out, tau: floa
     x = np.concatenate([np.asarray(prompt_ids, np.int64),
                         np.full(run["gen_length"], int(model.mask_token_id), np.int64)])
     sched = profile_osdt(model, x, tau=tau, mode=mode, mu=mu, block_length=run["block_length"])
-    d = {"kind": "osdt_schedule", **{k: run.get(k) for k in OSDT_MATCH},
-         "doc_id": int(record["doc_id"]), "tau": tau, "mode": mode, "mu": mu,
+    d = {"kind": "osdt_schedule", "task": run["task"], **{k: run.get(k) for k in OSDT_MATCH},
+         "doc_id": int(record["doc_id"]),
+         "task_jsonl_sha256": run.get("task_jsonl_sha256"),
+         "manifest_sha256": run.get("manifest_sha256"), "tau": tau, "mode": mode, "mu": mu,
          "schedule": {str(b): v for b, v in sched.items()}, "provenance": run.get("provenance")}
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -211,12 +255,16 @@ def build_policy(cfg: dict, calibrators: dict | None = None, log_freq=None,
     return POLICIES[name](**kw)
 
 
-def select_records(records, manifest, half, limit, shard, num_shards):
-    """The task records of ``half`` (fit = 0, report = 1, all), first ``limit``, this shard."""
+def select_records(records, manifest, half, limit, shard, num_shards, train=False):
+    """The task records of ``half`` (fit = 0, report = 1, all), first ``limit``, this shard.
+
+    A ``train`` manifest leaves out the problems the test split repeats, so an id it lacks is
+    skipped.  In a test set's manifest a missing id is an error."""
     if half != "all":
         split = {int(k): int(v) for k, v in json.loads(Path(manifest).read_text()).items()}
         want = 0 if half == "fit" else 1
-        records = [r for r in records if split[int(r["doc_id"])] == want]
+        half_of = split.get if train else split.__getitem__
+        records = [r for r in records if half_of(int(r["doc_id"])) == want]
     records = sorted(records, key=lambda r: int(r["doc_id"]))
     if limit:
         records = records[:limit]
@@ -236,7 +284,7 @@ def lmeval_shard_contexts(a, tasks, records) -> dict:
     ``records``, drawn over the UNSHARDED selection (same half and limit, one shard), so a
     problem gets the same examples at any ``--num-shards``.  ``a`` is the parsed arguments,
     ``tasks`` every record of the task."""
-    full = select_records(tasks, a.manifest, a.half, a.limit, 0, 1)
+    full = select_records(tasks, a.manifest, a.half, a.limit, 0, 1, a.task.endswith("-train"))
     pool = load_fewshot_pool(a.task, a.fewshot_jsonl)
     return shard_contexts(a.task, full, records, pool, a.fewshot)
 
@@ -356,7 +404,7 @@ def main() -> int:
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--device-map", default=None, choices=["auto"])
     ap.add_argument("--max-memory", default=None, help="e.g. 0=9GiB,1=9GiB (Ada, fp16)")
-    ap.add_argument("--task", required=True, choices=["gsm8k", "mbpp", "humaneval"])
+    ap.add_argument("--task", required=True, choices=sorted(TASKS))
     ap.add_argument("--task-jsonl", default=None, help="the task file (default: the pinned hub revision)")
     ap.add_argument("--manifest", default=None, help="the committed task split, for --half fit/report")
     ap.add_argument("--half", choices=["fit", "report", "all"], required=True)
@@ -387,24 +435,39 @@ def main() -> int:
     ap.add_argument("--label", default="")
     ap.add_argument("--out-dir", required=True)
     a = ap.parse_args()
+    if a.half != "fit" and a.task.endswith("-train"):
+        raise SystemExit(f"{a.task} is fitting data only: use --half fit")
     if a.half != "all" and not a.manifest:
         raise SystemExit("--half fit/report needs --manifest")
     if (a.configs is None) == (a.profile_osdt is None):
         raise SystemExit("give exactly one of --configs (a sweep) or --profile-osdt")
+    if a.profile_osdt and a.task == "humaneval":
+        raise SystemExit("HumanEval has no fitting data: profile OSDT on mbpp-train")
     if a.profile_osdt and a.half != "fit":
         raise SystemExit("--profile-osdt needs --half fit: it sets the policy's thresholds")
     if a.prompt == "lmeval" and a.task not in LMEVAL:
         raise SystemExit(f"--prompt lmeval is defined for {sorted(LMEVAL)} only")
+
+    # Before the model is loaded: a manifest or a calibrator of other data than this task's.
+    if a.manifest:
+        load_split(a.manifest, a.task)
+    check_calibrators(a.calibrator, a.task, a.half, a.model)
 
     from c3.data.tasks import load_task
     from c3.traces.models import build_model, parse_max_memory, set_deterministic
 
     det = set_deterministic(0)
     tasks = load_task(a.task, a.task_jsonl)
-    records = select_records(tasks, a.manifest, a.half, a.limit, a.shard, a.num_shards)
+    records = select_records(tasks, a.manifest, a.half, a.limit, a.shard, a.num_shards,
+                             a.task.endswith("-train"))
     configs = load_configs(a.configs) if a.configs else []
     log_freq = None
     calibrators = load_calibrators(a.calibrator)
+    if a.configs:                                            # before the model loads
+        check_grid_inputs(a.configs, {
+            "task": a.task, "half": a.half, "model": a.model,
+            **calibrator_meta(a.calibrator, calibrators),
+            "osdt_schedule_sha256": sha256_file(a.osdt_schedule) if a.osdt_schedule else None})
     t_load = time.perf_counter()
     model = build_model(a.model, a.precision, path=a.model_path, device=a.device,
                         device_map=a.device_map, max_memory=parse_max_memory(a.max_memory))
@@ -451,7 +514,7 @@ def main() -> int:
         return 0
     osdt = None
     if a.osdt_schedule:
-        osdt = load_osdt_schedule(a.osdt_schedule, meta, a.manifest)
+        osdt = load_osdt_schedule(a.osdt_schedule, meta, a.manifest, a.half)
         meta.update(osdt_schedule=a.osdt_schedule,
                     osdt_schedule_sha256=sha256_file(a.osdt_schedule))
     run_sweep(model, tok, records, prompts, configs, Path(a.out_dir),

@@ -49,6 +49,8 @@ def _trace(tmp_path, with_position_features=True):
     docs = sorted(df["doc_id"].unique())
     man = tmp_path / "split_manifest_task.json"
     man.write_text(json.dumps({str(d): int(d % 2) for d in docs}))
+    path.with_suffix(".meta.json").write_text(json.dumps({"dataset": "task"}))
+    man.with_suffix(".meta.json").write_text(json.dumps({"task": "task"}))
     return df, path, man
 
 
@@ -405,3 +407,20 @@ def test_no_rows_keep_no_rows_rather_than_reducing_an_empty_block():
     mod = _fit_mod()
     df = pd.DataFrame({"doc_id": [], "state_id": [], "position": [], "span_start": []})
     assert mod.active_block_mask(df, 32).tolist() == []
+
+
+@pytest.mark.parametrize("dataset,named", [("gsm8k", "gsm8k-train"), (None, "gsm8k"),
+                                           ("gsm8k", None)])
+def test_a_manifest_of_other_data_is_refused(tmp_path, dataset, named):
+    """The train split's manifest calls every id fit, and its ids are the test set's ids."""
+    _, path, man = _trace(tmp_path)
+    path.with_suffix(".meta.json").write_text(json.dumps({"dataset": dataset}))
+    if named is None:
+        man.with_suffix(".meta.json").unlink()
+    else:
+        man.with_suffix(".meta.json").write_text(json.dumps({"task": named}))
+    out = tmp_path / "out.json"
+    p = subprocess.run([sys.executable, "scripts/fit_c3b_calibrator.py", "--traces", str(path),
+                        "--manifest", str(man), "--out", str(out)],
+                       cwd=ROOT, capture_output=True, text=True)
+    assert p.returncode != 0 and "doc_ids collide" in p.stderr and not out.exists()
