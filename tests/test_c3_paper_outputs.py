@@ -743,18 +743,25 @@ def paper_file_uses():
     return out
 
 
+# Ranges over several results: scripts/c3_text_macros.py writes them from the committed results.
+# tests/test_c3_text_macros.py checks that the committed file is that script's output.
+TEXT_MACROS = "c3/macros_c3_text.tex"
+
+
 def test_the_paper_uses_macros_the_script_defines(built):
     used = paper_macro_uses()
     assert len(used) >= 20
-    missing = sorted(used - set(built["macros"]))
+    ranges = set(parse_macros((ROOT / "artifacts" / TEXT_MACROS).read_text(encoding="utf-8")))
+    assert ranges and not ranges & set(built["macros"]), "a macro has two sources"
+    missing = sorted(used - set(built["macros"]) - ranges)
     assert not missing, f"the paper uses macros the script does not define: {missing}"
 
 
 def test_the_paper_inputs_files_the_script_writes(built):
     files = paper_file_uses()
     assert {"c3/macros_c3.tex", "t12/t12_matched_speed.tex", "t12/figures/t12_matched_speed.pdf",
-            "t12/t12_sanity_cost.tex"} <= files
-    for f in files:
+            "t12/t12_sanity_cost.tex", TEXT_MACROS} <= files
+    for f in files - {TEXT_MACROS}:
         assert (built["out"] / f).exists(), f"the paper reads artifacts/{f}; the script did not write it"
 
 
