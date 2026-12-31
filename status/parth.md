@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2026-12-31T17:00:16Z
-branch: HEAD
+updated: 2026-12-31T17:22:09Z
+branch: parth/c3-paper-macros
 ---
-Reviewed #114 (PASS). Next: train traces 158390-158395, then C3b step 1; blocked here until the VPN to Ada is back
+PR #115: rule for the final C3 result (deviation 33), needs both reviews. #114 PASSed. Train traces and C3b step 1 wait for the VPN to Ada
