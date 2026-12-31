@@ -127,3 +127,24 @@ def test_analyze_traces_reports_both_intervals(tmp_path):
     for a, b in zip(r["decomposition"], r["decomposition_two_stage"]):
         assert a["field"] == b["field"] and a["field_ci"] != b["field_ci"]
     assert set(r["contrasts_two_stage"]) == {"delta_own", "field", "residual"}
+
+
+def test_mask_kinds_reads_only_those_arms_and_keeps_their_names(tmp_path):
+    """Filtering while reading must give the numbers of the full read, under the full read's names."""
+    pytest.importorskip("torch")
+    from c3.traces.collect import CollectConfig, Document, collect
+    from c3.traces.models import ToyDiffusionLM
+    rng = np.random.default_rng(0)
+    docs = [Document(i, rng.integers(0, 60, 40), dataset="toy") for i in range(8)]
+    trace = collect(ToyDiffusionLM(), docs, CollectConfig(mask_rates=(0.9,), masks_per_rate=2, decoder_k=(2, 4)),
+                    tmp_path / "t.parquet", progress_every=0)
+    arms, got = ["uniform", "decoder:topk_conf:k4"], []
+    for extra in ([], ["--mask-kinds", *arms]):
+        out = tmp_path / f"o{len(extra)}"
+        subprocess.run([sys.executable, str(ROOT / "scripts" / "analyze_traces.py"), "--traces", str(trace),
+                        "--split", "half", "--n-boot", "50", "--min-masked", "32", "--skip-regression",
+                        "--no-smooth-ece", "--no-figures", "--out", str(out), *extra],
+                       check=True, capture_output=True, text=True, cwd=ROOT)
+        got.append(json.loads((out / "results.json").read_text())["by_mask_kind"])
+    assert set(got[1]) == set(arms) < set(got[0])
+    assert all(got[0][a] == got[1][a] for a in arms)

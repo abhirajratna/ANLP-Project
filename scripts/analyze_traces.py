@@ -37,8 +37,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import numpy as np
 
 from c3 import DEFAULT_KNOTS, DELTA_MIN, N_BOOT, N_POOLS, POOL_SIZES, RETAIN
-from c3.assemble import (SCALAR_COLUMNS, arm_labels, load_traces, position_and_pool_frames,
-                         trace_meta)
+from c3.assemble import (SCALAR_COLUMNS, arm_filter, arm_labels, load_traces,
+                         position_and_pool_frames, trace_meta)
 from c3.calibrators import crossfit_predictions, fit_on_half
 from c3.endpoints.e1 import delta_m, gap_slope_log2, native_gap
 from c3.endpoints.e2 import decompose, icc_residuals
@@ -54,7 +54,11 @@ _WORDS = {1: "One", 2: "Two", 4: "Four", 8: "Eight", 16: "Sixteen", 32: "ThirtyT
           64: "SixtyFour", 128: "OneTwentyEight", 256: "TwoFiftySix"}
 
 
-def load_input(spec: str):
+def load_input(spec: str, kinds=None):
+    """The trace and its meta; with ``kinds``, only those arms are read, under those names.
+
+    A FineWeb run holds 120M rows, of which the two primary arms are about a third.
+    """
     if spec.startswith("sim:"):
         from c3.sim.positions import simulate_positions
         parts = spec[4:].split(",")
@@ -63,7 +67,8 @@ def load_input(spec: str):
             k, v = p.split("=")
             kw[k] = type(_SIM_DEFAULTS.get(k, 0.0))(v) if k in _SIM_DEFAULTS else float(v)
         return simulate_positions(parts[0], **kw), {"source": spec}
-    df = load_traces(spec, columns=SCALAR_COLUMNS)
+    df = load_traces(spec, columns=SCALAR_COLUMNS,
+                     filters=[arm_filter(k) for k in kinds] if kinds else None)
     meta = {"source": spec, "sha256": sha256_file(spec)}
     tm = trace_meta(spec)          # a .dataset.json manifest is its own meta
     if tm:
@@ -416,7 +421,7 @@ def main() -> int:
     if not 0 <= args.cal_boot <= args.n_boot:
         ap.error("--cal-boot must be between 0 and --n-boot")
 
-    df, meta = load_input(args.traces)
+    df, meta = load_input(args.traces, args.mask_kinds)
     if args.exclude_docs:
         from c3.data.contamination import excluded_doc_ids
         drop = excluded_doc_ids(args.exclude_docs)
@@ -433,6 +438,11 @@ def main() -> int:
         args.min_masked = int(tcfg.get("min_masked", 32))
 
     df["arm"] = arm_labels(df)
+    for kind in args.mask_kinds or []:      # one k left of several would lose its (policy, k)
+        if ":" in kind:
+            base, policy, k = kind.split(":")
+            df.loc[(df["mask_kind"].astype(str) == base) & (df["policy"].astype(str) == policy)
+                   & (df["k"] == int(k.removeprefix("k"))), "arm"] = kind
     kinds = args.mask_kinds or sorted(df["arm"].unique().tolist())
     codes = np.unique(df["doc_id"].to_numpy(np.int64))
     counts = doc_boot_counts(codes.size, args.n_boot, seed=args.seed, label="analyze-traces")

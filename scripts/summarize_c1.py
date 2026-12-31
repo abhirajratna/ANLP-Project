@@ -77,14 +77,17 @@ def main() -> int:
         label, _, d = spec.partition("=")
         res = json.loads((Path(d) / "results.json").read_text())
         for arm, r in res["by_mask_kind"].items():
+            # merge_c1_corrected.py drops E2 and ECE from the exploratory arms it did not rerun.
+            if not r.get("field_contrast") and (a.primary_arms is None or arm in a.primary_arms):
+                raise SystemExit(f"[summarize] {label} {arm}: a Holm-family arm has no E2 contrast")
             rows.append({
                 "model": label, "arm": arm, "n_docs": r["n_docs"],
                 "delta_1": _delta(r, 1), "delta_32": _delta(r, 32),
-                "contrast": r["contrast"], "field_contrast": r["field_contrast"],
+                "contrast": r["contrast"], "field_contrast": r.get("field_contrast"),
                 "beta_z_nofe": _coef(r, "eq2_nofe", "beta_z"),
                 "beta_z_fe": _coef(r, "eq2_fe", "beta_z"),
                 "gamma": {g: _coef(r, "eq3_fe", g) for g in ("gamma_2", "gamma_3", "gamma_4")},
-                "ece": r["ece"]["ece"],
+                "ece": r.get("ece", {}).get("ece"),
                 "source": d})
     primary = [i for i, r in enumerate(rows)
                if a.primary_arms is None or r["arm"] in a.primary_arms]
@@ -110,7 +113,8 @@ def main() -> int:
     for i, r in enumerate(rows):
         if i not in primary:
             for key in ("contrast", "field_contrast"):
-                r[key]["holm_family"] = "exploratory"
+                if r[key]:
+                    r[key]["holm_family"] = "exploratory"
         gs = [g for g in ("gamma_2", "gamma_3", "gamma_4") if r["gamma"][g]
               and r["gamma"][g].get("p_boot") is not None]
         if gs:
@@ -135,7 +139,7 @@ def main() -> int:
            "Model & arm & docs & $\\Delta(1)$ & $\\Delta(32)$ & E1 contrast & E2 field & "
            "$\\beta_z$ no FE & $\\beta_z$ FE \\\\", "\\midrule"]
     for r in rows:
-        star = lambda c: "$^{*}$" if c.get("claimed") else ""  # noqa: E731
+        star = lambda c: "$^{*}$" if c and c.get("claimed") else ""  # noqa: E731
         tex.append(f"{r['model']} & {r['arm'].replace('_', '-')} & {r['n_docs']} & "
                    f"{f(r['delta_1'])} & {f(r['delta_32'])} & "
                    f"{f(r['contrast'])}{star(r['contrast'])} & "
@@ -149,7 +153,7 @@ def main() -> int:
         if not tag.isalpha():
             continue        # a model label LaTeX cannot name; its numbers are in summary.json
         for key, nm in (("contrast", "Contrast"), ("field_contrast", "Field")):
-            if "p_holm" not in r[key]:
+            if "p_holm" not in (r[key] or {}):
                 continue    # exploratory: no Holm p
             mac.append(f"\\newcommand{{\\{a.macro_prefix}{nm}Holm{tag}}}"
                        f"{{{r[key]['p_holm']:.4f}}}")

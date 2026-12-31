@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import c1_paper_outputs as P  # noqa: E402
 
 NEWCOMMAND = re.compile(r"^\\newcommand\{\\([^}]*)\}\{(.*)\}$")
-TABLES = ("c1_main", "c1_timesplit", "c1_main_col", "c1_beta", "c1_gamma", "c1_shared", "c1_sensitivity", "c1_e3",
+TABLES = ("c1_main", "c1_timesplit", "c1_e2_frozen", "c1_main_col", "c1_beta", "c1_gamma", "c1_shared", "c1_sensitivity", "c1_e3",
           "c1_t8",
           "c1_t8_precision")
 
@@ -96,8 +96,8 @@ def test_main_table_has_one_row_pair_per_arm_and_the_summary_decisions(results, 
         for i, mask in enumerate(P.PRIMARY_MASKS):
             row = next(r for r in summ["rows"] if r["model"] == label and r["arm"] == mask)
             r = rs[2 * arms.index(label) + i]
-            assert r[3] == ("yes" if row["contrast"]["holm_reject"] else "no")
-            assert r[5] == ("yes" if row["field_contrast"]["holm_reject"] else "no")
+            assert ("*" in r[2]) == bool(row["contrast"]["claimed"])
+            assert ("*" in r[4]) == bool(row["field_contrast"]["claimed"])
             res = json.loads((results / "c1" / label / "results.json").read_text())
             c = res["by_mask_kind"][mask]["contrast"]
             assert f"{abs(c['value']):.3f}" in r[2]
@@ -105,9 +105,18 @@ def test_main_table_has_one_row_pair_per_arm_and_the_summary_decisions(results, 
     # the time-split arm is not in the Holm summary: no decision, and it is in c1_timesplit only
     ts = rows(table(out, "c1_timesplit"))
     assert [r[0] for r in ts[::2]] == [P.display("LladaBaseTimeSplit")]
-    assert ts[0][3] == ts[0][5] == P.DASH
+    assert "*" not in ts[0][2] + ts[0][4]
     # markers share one superscript
     assert "$^{*}$$^{" not in tex and "$^{\\dagger}$$^{" not in tex
+
+
+def test_main_table_parts_sum_to_e1(results, tmp_path):
+    rs = rows(table(run(results, tmp_path, "--no-figures"), "c1_main"))
+    val = lambda c: float(re.match(r"\$(-?[\d.]+)\$", c).group(1))  # noqa: E731
+    done = [r for r in rs if P.DASH not in r[2:6]]
+    assert done
+    for r in done:
+        assert val(r[3]) + val(r[4]) + val(r[5]) == pytest.approx(val(r[2]), abs=0.0021), r
 
 
 def test_sensitivity_shows_the_variants_that_exist_and_dashes_the_rest(results, tmp_path):
@@ -138,7 +147,7 @@ def test_missing_summary_means_no_holm_decisions_and_no_holm_macros(results, tmp
     shutil.rmtree(results / "c1" / "summary")
     out = run(results, tmp_path, "--no-figures")
     rs = rows(table(out, "c1_main"))
-    assert all(r[3] == r[5] == P.DASH for r in rs)
+    assert not any("*" in r[2] + r[4] for r in rs)
     names = macro_defs(out / "tables" / "c1" / "macros_c1.tex")
     assert not any(n.startswith("COneHolm") for n in names)
     assert "COneFieldContrastLladaBaseUni" in names           # still there: not a summary number
@@ -295,6 +304,19 @@ def test_native_macros_per_level_with_doc_counts():
     assert "\\newcommand{\\COneLladaInstructGsmNativeThirtyTwoDecTopkConfKFour}{0.079}" in body
     assert "{\\COneLladaInstructGsmNativeDocsThirtyTwoDecTopkConfKFour}{651}" in body
     assert "TwoFiftySix" not in body                     # 2 documents: below NATIVE_MIN_DOCS
+    assert "NativeRatio" not in body                     # a range needs every primary arm
+
+
+def test_native_ratio_range_over_the_primary_arms():
+    ece = dict(zip(P.MAIN_ARMS, (0.01, 0.02, 0.02, 0.02, 0.02, 0.02, 0.04)))
+    row = {"level": 32, "delta": 0.05, "ci_low": 0.03, "ci_high": 0.07, "n_docs": 50}
+    R = type("R", (), {"labels": list(P.MAIN_ARMS), "kind": lambda self, l, k, v=None:
+                       {"native": {"rows": [row]}} if k.startswith("decoder") else {"ece": {"ece": ece[l]}}})()
+    m = P.Macros()
+    P.native_macros(R, m)
+    body = "\n".join(m.lines)
+    assert "{\\COneNativeRatioMin}{1.2}" in body and "{\\COneNativeRatioMax}{5.0}" in body
+    assert "{\\COneNativeAboveECE}{6}" in body           # the arm with ECE 0.04 is inside the interval
 
 
 

@@ -265,9 +265,60 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       intervals covered it in 0% (frozen), 2-8% ((iii) alone) and 96-98% ((ii)+(iii)) of 100
       runs of 600 documents. (i) follows from the definition of the m=1 population. The report
       half had already been read for the 31 Oct report, so the corrected E2 is a post hoc
-      correction, not a pre-registered test.
+      correction, not a pre-registered test. **Corrected 30 Dec 2026:** the 96-98% came from
+      scratch runs and overstates the coverage. The committed script (`scripts/e2_coverage.py`,
+      `artifacts/t0/e2_coverage_v1.json`, 100 runs of 600 documents) gives, for the E2 contrast,
+      97% and 99% where the truth is 0, and 89% where the miscalibration depends on context: the
+      corrected E2 still reads high there, by 0.0035 on a truth of 0.008.
     - **Seen before this entry was written:** an exploratory rerun of the four instruct arms
       (2,000 resamples). E2 kept its sign in all 8 cells; for LLaDA-8B-Instruct on MBPP, k=4
       decoder states, it fell from 0.036 to 0.008 with an interval that includes 0.
     - **Reporting.** The corrected E2 is the main result, with the frozen E2 beside it in the
       appendix for every arm.
+    - **Result (30 Dec 2026, `artifacts/c1/corrected`, all ten arms).** E1 reproduces to
+      rounding, the frozen E2 to 2e-7. The claim rule (declared, and Holm over the same 14
+      cells) holds for 10 corrected E2 cells instead of 14. The four that drop out: k=4 decoder
+      states of both base models and of LLaDA-8B-Instruct on MBPP (interval includes 0), and
+      uniform states of LLaDA-8B-Instruct on GSM8K (declared, not rejected by Holm). The
+      committed-token gap is 1.9 to 3.4 times the random-mask ECE (unrounded 1.86 to 3.41), not
+      1.8 to 4.4.
+
+21. **C1: a model x text 2x2 (new, exploratory).** Written, and revised after an internal audit,
+    before any of its new traces was read. The seven arms pair base models with FineWeb-Edu and
+    instruct models with tasks, so they cannot tell instruction tuning from the text.
+    - **Cells.** LLaDA-8B {Base, Instruct} x {FineWeb-Edu, GSM8K}, fp16, documents 0-499 of each
+      corpus, the C1 design unchanged. By the frozen manifests that is 248 fit and 252 report
+      documents on GSM8K, and 245 and 248 on FineWeb-Edu, where 7 are under 256 tokens and are
+      never collected; documents with no state of |M| >= 32 do not contribute, and the output
+      counts those that do. GSM8K uses one plain-text prompt with the first four training
+      examples, so both checkpoints read identical tokens. A document skipped for overflow in
+      one cell is dropped from every cell of its text and listed. Base on FineWeb-Edu is taken
+      from `c1-llada-base`. Its report half and that of the chat GSM8K arm were read for the
+      31 Oct report.
+    - **Quantities**, uniform and k=4 decoder states: E1 and its three parts (corrected
+      settings of deviation 20), Delta(m) at each m, and E1 at matched mask rates: E1 within the
+      bands (0.35, 0.55], (0.55, 0.75], (0.75, 1], averaged with equal weights. Effects: tuning
+      on each text, text in each checkpoint, both main effects and the interaction, fixed in
+      `scripts/c1_factorial.py` (`EFFECTS`). Also Instruct with the zero-shot chat prompt minus
+      the four-shot prompt on the same questions, and the comparison the seven arms could make
+      (Instruct chat GSM8K minus Base FineWeb-Edu).
+    - **What the effects can mean.** "Text" is corpus, prompt and span length together. GSM8K
+      answers average about 90 tokens against 256, so |M| >= 32 keeps higher mask rates there,
+      and E1 grows with the mask rate in decoder states of the chat arm. Text effects and the
+      interaction are therefore read from the matched-rate E1, with the plain one beside it.
+      Tuning effects compare equal state sizes within a text. The chat comparison also changes
+      the number of examples and the scored ending (end-of-turn token against a blank line) and
+      shares documents, not masks. Either checkpoint may have seen GSM8K's training examples or
+      questions.
+    - **Inference.** 95% document-bootstrap intervals (10,000; two-stage 1,000 for the parts),
+      paired within a text, independent across texts. No p-values, claims or Holm family. All
+      effects are reported whatever their sign. One model family: nothing is said about Dream.
+
+22. **C1: E1 by mask rate (new, exploratory).** Prompted by the audit of deviation 21. E1 is
+    computed within the mask-rate bands (0, 0.35], (0.35, 0.55], (0.55, 0.75], (0.75, 0.9] and
+    (0.9, 1] by `scripts/c1_mask_rate.py`, for every arm, both halves separately. The report
+    halves of the four instruct arms had been looked at this way (2,000 resamples) before this
+    entry was written: in k=4 decoder states E1 was +0.18 to +0.38 above a rate of 0.9 and
+    between -0.05 and +0.04 below it. The band edges were chosen before that look, except 0.9,
+    which was added for it. Intervals only, no claims. A decoding rule may use the fit halves
+    only.

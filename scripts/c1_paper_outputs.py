@@ -20,10 +20,13 @@ and writes, under ``--out-tables`` (default paper/tables/c1) and ``--out-figures
 (default paper/figures/c1):
 
   c1_main.tex          main table, page width (\\input in a table*): per arm and mask arm, E1 and
-                       E2 with 95% CI and the Holm decision, beta_z of Eq. 2 without (beta_z) and
+                       E2 with 95% CI, the other two parts of E1 (Own, Third; the three sum to
+                       E1), beta_z of Eq. 2 without (beta_z) and
                        with state FE (beta_z^FE), values only; the seven Holm arms
   c1_timesplit.tex     the same columns for the time-split arms (code archive)
   c1_main_col.tex      one column: E1 and E2 point estimates with the Holm / declared markers
+  c1_e2_frozen.tex     E2 and uniform/decoder ECE as pre-registered beside the corrected values
+                       (deviation 20); needs a root written by merge_c1_corrected.py
   c1_beta.tex          beta_z with 95% CIs, no FE and FE
   c1_gamma.tex         gamma_2..gamma_4 of Eq. 3 (with state FE) and the Holm p within the arm
   c1_shared.tex        the shared-error term E_m[pi(l,s) - a] at m = 1 and 32, and the within-state
@@ -265,18 +268,6 @@ def claimed_marker(h, key: str) -> str:
     return "*" if claimed((h or {}).get(key)) else ""
 
 
-def holm_cell(h, key: str) -> str:
-    c = (h or {}).get(key)
-    if not c:
-        return DASH
-    fam = c.get("holm_family")
-    if fam == "exploratory":
-        return "expl."
-    if "holm_reject" not in c:
-        return DASH
-    return "yes" if c["holm_reject"] else "no"
-
-
 def declared_marker(c) -> str:
     return "\\dagger" if c and c.get("declared") else ""
 
@@ -335,8 +326,13 @@ def point(e, nd: int, bad: str = "") -> str:
 
 
 CLAIMED_NOTE = ("% * = claimed: declared (dagger) and rejected by Holm in its family; the family size and\n"
-                "% any missing member are in \\COneHolmFootnote (macros_c1.tex).  Holm column: the decision\n"
-                "% of the Holm step alone (yes / no; expl. = exploratory arm, outside the families).\n")
+                "% any missing member are in \\COneHolmFootnote (macros_c1.tex).\n")
+
+
+def part(r, key: str) -> str:
+    """The (32) - (1) contrast of one term of the split, value only."""
+    v = _contrast(r, key)
+    return DASH if v is None else num(v, 3)
 
 
 def main_table(R: Results, time_split: bool = False) -> str:
@@ -346,20 +342,35 @@ def main_table(R: Results, time_split: bool = False) -> str:
         r, h = R.kind(label, mask), R.holm(label, mask)
         if r is None:
             return [DASH] * 6
-        e1, e2 = r.get("contrast"), r.get("field_contrast")
+        e1, e2 = r.get("contrast"), r.get("field_contrast")     # Own + E2 + Third = E1
         b0, m0 = beta(r, "eq2_nofe")
         b1, m1 = beta(r, "eq2_fe")
         return [est_ci(e1, 3, sup(claimed_marker(h, "contrast"), declared_marker(e1))),
-                holm_cell(h, "contrast"),
+                part(r, "delta_own"),
                 est_ci(e2, 3, sup(claimed_marker(h, "field_contrast"), declared_marker(e2))),
-                holm_cell(h, "field_contrast"),
+                part(r, "residual"),
                 point(b0, 2, m0), point(b1, 2, m1)]
 
-    head = ["Arm", "Masks", "E1", "Holm", "E2", "Holm", "$\\beta_z$", "$\\beta_z^{\\mathrm{FE}}$"]
+    head = ["Arm", "Masks", "E1", "Own", "E2", "Third", "$\\beta_z$", "$\\beta_z^{\\mathrm{FE}}$"]
     labels = [l for l in labels_for_main(R) if l.endswith("TimeSplit") == time_split]
     body = _arm_rows(R, labels, cells, 6)
-    return _table("lllclcll", head, body,
+    return _table("lllrlrll", head, body,
                   "results/c1/<Label>/results.json, results/c1/summary/c1_summary.json") + CLAIMED_NOTE
+
+
+def frozen_table(R: Results) -> str:
+    """Deviation 20: the pre-registered E2 (calibrators held fixed) and ECE (states of >= 32 masked
+    positions only) beside the corrected ones."""
+    def cells(label, mask):
+        r = R.kind(label, mask) or {}
+        ece = lambda k: num((r.get(k) or {}).get("ece"), 3) if r.get(k) else DASH  # noqa: E731
+        f, c = r.get("field_contrast_frozen"), r.get("field_contrast")
+        return [est_ci(f, 3, sup(declared_marker(f))), est_ci(c, 3, sup(declared_marker(c))),
+                ece("ece_frozen"), ece("ece")] if f else [DASH] * 4
+
+    head = ["Arm", "Masks", "E2, frozen", "E2, corrected", "ECE, frozen", "ECE, corrected"]
+    body = _arm_rows(R, labels_for_main(R), cells, 4)
+    return _table("llllrr", head, body, "results/c1/<Label>/results.json (merge_c1_corrected.py)")
 
 
 def main_col_table(R: Results) -> str:
@@ -703,6 +714,18 @@ def native_macros(R: Results, m: Macros) -> None:
             name = f"{p}{label}Native{_WORDS[level]}{arm_tag(mask)}"
             _est_macros(m, name, {"value": w["delta"], "ci": [w.get("ci_low"), w.get("ci_high")]})
             m.add(f"{p}{label}NativeDocs{_WORDS[level]}{arm_tag(mask)}", str(int(w["n_docs"])))
+    ratios = []
+    for label in MAIN_ARMS:
+        w = _native_at(R.kind(label, mask), 32)
+        ece = ((R.kind(label, "uniform") or {}).get("ece") or {}).get("ece")
+        if w and _ok(ece):
+            ratios.append((w["delta"] / ece, w["ci_low"] > ece))
+    if len(ratios) == len(MAIN_ARMS):           # a range over fewer arms would not say so
+        m.comment("that gap at 32-63 masked over the arm's uniform-state ECE: range over the primary "
+                  "arms, and the number of arms whose interval lies above the ECE")
+        m.add(f"{p}NativeRatioMin", f"{min(r for r, _ in ratios):.1f}")
+        m.add(f"{p}NativeRatioMax", f"{max(r for r, _ in ratios):.1f}")
+        m.add(f"{p}NativeAboveECE", str(sum(above for _, above in ratios)))
 
 
 def holm_footnote_macros(R: Results, m: Macros) -> None:
@@ -1248,7 +1271,7 @@ def main(argv=None) -> int:
 
     written = []
     for name, fn in (("c1_main", main_table), ("c1_timesplit", lambda R: main_table(R, time_split=True)),
-                     ("c1_main_col", main_col_table), ("c1_beta", beta_table),
+                     ("c1_e2_frozen", frozen_table), ("c1_main_col", main_col_table), ("c1_beta", beta_table),
                      ("c1_gamma", gamma_table), ("c1_shared", shared_table),
                      ("c1_sensitivity", sensitivity_table), ("c1_e3", e3_table),
                      ("c1_t8", t8_table), ("c1_t8_precision", precision_table)):

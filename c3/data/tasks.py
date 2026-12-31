@@ -20,6 +20,12 @@ Two choices, both recorded in every document's ``meta``:
 * MBPP uses the prompt of the MBPP paper (task text plus the three test
   asserts), zero-shot, which is what the Instruct models' reported numbers use.
 
+``prompt_format="fewshot"`` (GSM8K only) is for the model x text factorial of C1:
+four fixed training examples as plain ``Question: ... Answer: ...`` text, no chat
+tokens, so a base and an instruction-tuned checkpoint with one tokeniser read
+identical inputs.  The answer's span then ends with the blank line that closes
+every example, in place of the end-of-turn token.
+
 Datasets are pinned to hub revisions so the 1,319 / 500 / 164 documents are
 fixed; HumanEval is here only for T12's pass@1.
 """
@@ -50,8 +56,35 @@ TASKS = {
                           "7dce6050a7d6d172f3cc5c32aa97f52fa1a2e544", 164),
 }
 
+PROMPT_FORMATS = ("chat", "fewshot")
+
 MBPP_PROMPT = ("You are an expert Python programmer, and here is your task: {text} "
                "Your code should pass these tests:\n\n{tests}")
+
+# The first four records of GSM8K's train split at the pinned revision, calculator tags removed.
+GSM8K_SHOTS = (
+    ("Natalia sold clips to 48 of her friends in April, and then she sold half as many "
+     "clips in May. How many clips did Natalia sell altogether in April and May?",
+     "Natalia sold 48/2 = 24 clips in May.\nNatalia sold 48+24 = 72 clips altogether in "
+     "April and May.\n#### 72"),
+    ("Weng earns $12 an hour for babysitting. Yesterday, she just did 50 minutes of "
+     "babysitting. How much did she earn?",
+     "Weng earns 12/60 = $0.2 per minute.\nWorking 50 minutes, she earned 0.2 x 50 = "
+     "$10.\n#### 10"),
+    ("Betty is saving money for a new wallet which costs $100. Betty has only half of the "
+     "money she needs. Her parents decided to give her $15 for that purpose, and her "
+     "grandparents twice as much as her parents. How much more money does Betty need to "
+     "buy the wallet?",
+     "In the beginning, Betty has only 100 / 2 = $50.\nBetty's grandparents gave her 15 * "
+     "2 = $30.\nThis means, Betty needs 100 - 50 - 30 - 15 = $5 more.\n#### 5"),
+    ("Julie is reading a 120-page book. Yesterday, she was able to read 12 pages and "
+     "today, she read twice as many pages as yesterday. If she wants to read half of the "
+     "remaining pages tomorrow, how many pages should she read?",
+     "Maila read 12 x 2 = 24 pages today.\nSo she was able to read a total of 12 + 24 = 36 "
+     "pages since yesterday.\nThere are 120 - 36 = 84 pages left to be read.\nSince she "
+     "wants to read half of the remaining pages tomorrow, then she should read 84/2 = 42 "
+     "pages.\n#### 42"),
+)
 
 _CALC = re.compile(r"<<[^<>]*>>")
 
@@ -126,30 +159,46 @@ def end_of_turn_id(tokenizer) -> int:
     return int(tokenizer.eos_token_id)
 
 
+def fewshot_prompt(question: str) -> str:
+    """The four fixed examples, then ``question``, up to and including ``Answer:``."""
+    shots = "".join(f"Question: {q}\nAnswer: {a}\n\n" for q, a in GSM8K_SHOTS)
+    return f"{shots}Question: {question}\nAnswer:"
+
+
 def format_documents(task: str, records: list[dict], tokenizer, max_answer_tokens: int = 256,
-                     strip_calc: bool = True):
+                     strip_calc: bool = True, prompt_format: str = "chat"):
     """Records -> :class:`c3.traces.collect.Document` with the answer as the span.
 
     The answer is truncated to ``max_answer_tokens`` (the plan's generation
-    length); a truncated answer loses its end-of-turn token.
+    length); a truncated answer loses its end-of-turn token (few-shot: its
+    closing blank line).
     """
     from ..traces.collect import Document
 
-    if not getattr(tokenizer, "chat_template", None):
+    if prompt_format not in PROMPT_FORMATS:
+        raise ValueError(f"unknown prompt format {prompt_format!r}; known: {PROMPT_FORMATS}")
+    if prompt_format == "fewshot":
+        if task != "gsm8k" or not strip_calc:
+            raise ValueError("the few-shot prompt exists for gsm8k with calculator tags stripped")
+    elif not getattr(tokenizer, "chat_template", None):
         raise ValueError(f"{task}: the tokenizer has no chat template; plan v2 runs tasks "
                          f"on the Instruct checkpoints")
-    eot = end_of_turn_id(tokenizer)
+    eot = end_of_turn_id(tokenizer) if prompt_format == "chat" else None
     docs = []
     for rec in records:
         q, a = question_answer(task, rec, strip_calc)
-        prompt = list(tokenizer.apply_chat_template([{"role": "user", "content": q}],
-                                                    add_generation_prompt=True, tokenize=True))
-        answer = list(tokenizer(a, add_special_tokens=False)["input_ids"]) + [eot]
+        if prompt_format == "fewshot":
+            prompt = list(tokenizer(fewshot_prompt(q), add_special_tokens=False)["input_ids"])
+            answer = list(tokenizer(f" {a}\n\n", add_special_tokens=False)["input_ids"])
+        else:
+            prompt = list(tokenizer.apply_chat_template([{"role": "user", "content": q}],
+                                                        add_generation_prompt=True, tokenize=True))
+            answer = list(tokenizer(a, add_special_tokens=False)["input_ids"]) + [eot]
         truncated = len(answer) > max_answer_tokens
         answer = answer[:max_answer_tokens]
         docs.append(Document(
             doc_id=int(rec["doc_id"]), ids=prompt + answer,
             span=(len(prompt), len(prompt) + len(answer)), dataset=task,
-            meta={"task_id": rec.get("task_id", rec["doc_id"]), "truncated": truncated,
+            meta={"task_id": rec.get("task_id", rec["doc_id"]), "truncated": truncated, "prompt_format": prompt_format,
                   "strip_calculator": bool(strip_calc and task == "gsm8k")}))
     return docs
