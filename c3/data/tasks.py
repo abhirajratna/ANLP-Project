@@ -75,6 +75,22 @@ def fitted_on(task: str) -> str:
     return "mbpp" if task == "humaneval" else base_task(task)
 
 
+def load_split(manifest: str | Path, task: str | None) -> dict[int, int]:
+    """``{doc_id: half}`` of a split manifest, refused unless it is ``task``'s own.
+
+    The doc_ids of a task and its train split collide, so a manifest read against the other
+    one's data marks report-half problems as fit without any id looking wrong.  The
+    ``.meta.json`` beside the manifest names its task; without one it is refused too.
+    """
+    meta = Path(manifest).with_suffix(".meta.json")
+    named = json.loads(meta.read_text()).get("task") if meta.exists() else None
+    if task is None or named != task:
+        raise SystemExit(f"{manifest} is the split of {named or 'an unnamed task'} ({meta.name}), "
+                         f"the data is {task or 'unnamed'}: their doc_ids collide, so report-half "
+                         f"problems could be read as fit")
+    return {int(k): int(v) for k, v in json.loads(Path(manifest).read_text()).items()}
+
+
 def problem_key(task: str, rec: dict) -> str:
     """The problem statement, lower-cased, punctuation and the word "python" dropped: MBPP
     repeats problems across its splits as "Write a function ..." / "Write a python function
@@ -232,5 +248,5 @@ def format_documents(task: str, records: list[dict], tokenizer, max_answer_token
             doc_id=int(rec["doc_id"]), ids=prompt + answer,
             span=(len(prompt), len(prompt) + len(answer)), dataset=task,
             meta={"task_id": rec.get("task_id", rec["doc_id"]), "truncated": truncated, "prompt_format": prompt_format,
-                  "strip_calculator": bool(strip_calc and task == "gsm8k")}))
+                  "strip_calculator": bool(strip_calc and base_task(task) == "gsm8k")}))
     return docs

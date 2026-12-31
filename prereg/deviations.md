@@ -462,3 +462,11 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     training split and takes MBPP's fits. The fit-half (`split == 0`) results of G1 remain
     development results. The policies were still designed on `split == 0`, so the `split == 1`
     slice is reported beside every full-test number, as before.
+    *Conformal budgets.* The guarantee needs calibration and test problems to be exchangeable.
+    Train against test is an assumption, and it may fail: the instruct models may have been
+    tuned on GSM8K train, which would make the budget too loose on test. The guarantee is
+    therefore stated as conditional on exchangeability. Before the knobs are frozen, the
+    realised risk of each train-fitted budget is measured on `split == 0` of the test set. If
+    the lower end of its 95% document-bootstrap interval is above alpha, the budget is
+    recalibrated on `split == 0` alone, the calibrator stays as fitted on train, and the
+    guarantee is claimed for `split == 1` only. Both budgets and both risks are reported.

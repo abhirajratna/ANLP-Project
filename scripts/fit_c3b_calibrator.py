@@ -47,6 +47,7 @@ from c3 import DEFAULT_KNOTS
 from c3.assemble import read_trace_table, trace_meta
 from c3.calibrators import (DECODE_FEATURES, POSITION_FEATURES, STRUCTURAL_FEATURES,
                             ContextLogistic, PositionLogistic, pool_weights)
+from c3.data.tasks import load_split
 from c3.frame import PositionFrame, hash_halves
 from c3.metrics import ece_equal_mass
 from c3.provenance import collect as provenance, sha256_file
@@ -489,7 +490,7 @@ def main() -> int:
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
-    split = {int(k): int(v) for k, v in json.loads(Path(a.manifest).read_text()).items()}
+    split = load_split(a.manifest, trace_meta(a.traces).get("dataset"))
     fit_docs = sorted(d for d, h in split.items() if h == 0)
     rows = load_fit_rows(a.traces, a.arms, fit_docs, a.position_features,
                          a.structural_features, a.block_length,

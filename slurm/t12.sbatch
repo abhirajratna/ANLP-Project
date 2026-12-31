@@ -28,7 +28,7 @@
 # gsm8k-train|mbpp-train for fitting with C3_HALF=fit), C3_HALF (fit|report|all), C3_TAG (output name), C3_CONFIGS
 # (grid JSON, relative to the repo), C3_LIMIT, C3_PROMPT (chat|lmeval), C3_FEWSHOT (5),
 # C3_CALIBRATOR (frozen calibrators, one per kind, separated by ';' because --export splits
-# on ','), C3_OSDT_SCHEDULE (from run_t12.py --profile-osdt), C3_NUM_SHARDS, C3_EXTRA_ARGS.  Records go
+# on ','; quote the whole --export value), C3_OSDT_SCHEDULE (from run_t12.py --profile-osdt), C3_NUM_SHARDS, C3_EXTRA_ARGS.  Records go
 # straight to /home2/$USER/c3-runs/t12/$C3_TAG (small, fsync'd per problem), so a
 # requeued task resumes where it stopped.  The report half is the sweep's, not a
 # pre-registered endpoint (plan to the final: "T12 is not a pre-registered endpoint").

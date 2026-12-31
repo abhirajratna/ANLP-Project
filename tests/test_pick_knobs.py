@@ -197,6 +197,7 @@ def make_run(root, name, task, configs, scale=1.0, klass_top=24, half="fit",
     run.mkdir()
     manifest = {str(d): (manifest_halves or {}).get(d, 0) for d in range(n_problems)}
     (root / manifest_name).write_text(json.dumps(manifest))
+    (root / manifest_name).with_suffix(".meta.json").write_text(json.dumps({"task": task}))
     meta = {"task": task, "half": half, "gen_length": 256, "block_length": 32,
             "precision": "fp16", "prompt": {"format": "chat", "fewshot": 0},
             "manifest": str(root / manifest_name)}
@@ -409,3 +410,38 @@ def test_c3b_and_osdt_can_both_be_picked_in_one_run(tmp_path):
     assert len(grid["configs"]) == 27
     for p in ("osdt", "c3b"):
         assert len([c for c in grid["configs"] if c["policy"] == p]) == 3
+
+
+def _edit(path, **over):
+    path.write_text(json.dumps({**json.loads(path.read_text()), **over}))
+
+
+def test_a_manifest_of_the_train_split_is_refused_for_a_test_run(tmp_path):
+    run = make_run(tmp_path, "cal", "gsm8k", cal_configs())
+    pk.load_run(run)
+    _edit(tmp_path / "manifest.meta.json", task="gsm8k-train")
+    with pytest.raises(SystemExit, match="gsm8k-train"):
+        pk.load_run(run)
+    (tmp_path / "manifest.meta.json").unlink()
+    with pytest.raises(SystemExit, match="unnamed"):
+        pk.load_run(run)
+
+
+@pytest.mark.parametrize("field", ["osdt_schedule_sha256", "calibrator_sha256_by_kind"])
+def test_shards_with_different_inputs_do_not_pool(tmp_path, field):
+    run = make_run(tmp_path, "cal", "gsm8k", cal_configs())
+    first = json.loads((run / "t12.shard0of1.meta.json").read_text())
+    (run / "t12.shard1of2.meta.json").write_text(json.dumps({**first, "shard": 1}))
+    pk.load_run(run)                                    # only the shard number differs
+    _edit(run / "t12.shard1of2.meta.json", **{field: "other"})
+    with pytest.raises(SystemExit, match=field):
+        pk.load_run(run)
+
+
+def test_the_grid_names_the_files_its_knobs_were_set_with(tmp_path):
+    run = make_run(tmp_path, "cal", "gsm8k", cal_configs())
+    _edit(run / "t12.shard0of1.meta.json", osdt_schedule_sha256="s1",
+          calibrator_sha256_by_kind={"context_logistic": "c1"})
+    cal = pk.pick_runs([run])["gsm8k"]["calibration"]
+    assert cal["osdt_schedule_sha256"] == "s1"
+    assert cal["calibrator_sha256_by_kind"] == {"context_logistic": "c1"}

@@ -57,7 +57,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from c3.data.tasks import TASKS, fitted_on
+from c3.data.tasks import TASKS, fitted_on, load_split
 from c3.decode.generate import (LMEVAL, PROMPTS, cut_at_strings, generate, lmeval_contexts,
                                 lmeval_prompt, load_fewshot_pool, stop_ids, task_prompt)
 from c3.decode.policies import CALIBRATED, POLICIES
@@ -143,14 +143,36 @@ def calibrator_meta(paths, calibrators: dict) -> dict:
 OSDT_MATCH = ("model", "model_revision", "precision", "gen_length", "block_length", "prompt")
 
 
-def fit_half_only(doc_id: int, manifest) -> None:
-    split = {int(k): int(v) for k, v in json.loads(Path(manifest).read_text()).items()}
-    if split.get(int(doc_id)) != 0:
-        raise SystemExit(f"OSDT was profiled on problem {doc_id}, which {manifest} does not put "
-                         f"in the fit half; the thresholds would be tuned on scored data")
+def check_fit_data(what: str, task: str | None, run_task: str, half: str) -> None:
+    """Refuse something fitted on ``task`` for a run of ``run_task`` it was not fitted for, or,
+    in a sweep of all problems, something fitted on a part of a test set."""
+    if task not in TASKS or task == "humaneval" or fitted_on(task) != fitted_on(run_task):
+        raise SystemExit(f"{what}: fitted on task {task}, which is not fitting data for {run_task}")
+    if half == "all" and not task.endswith("-train"):
+        raise SystemExit(f"{what}: fitted on {task} test problems; --half all scores the whole "
+                         f"test set, so it needs a fit on {fitted_on(run_task)}-train")
 
 
-def load_osdt_schedule(path, run: dict, manifest=None) -> dict:
+def check_calibrators(paths, run_task: str, half: str) -> None:
+    """``check_fit_data`` on the trace each ``--calibrator`` file says it was fitted on."""
+    for p in paths or []:
+        d = json.loads(Path(p).read_text())
+        check_fit_data(str(p), (d.get("traces") or {}).get("dataset"), run_task, half)
+
+
+def check_grid_inputs(configs_path, meta: dict) -> None:
+    """A grid from ``pick_knobs.py`` names the calibrators and the schedule its knobs were set
+    with; at another file's settings they no longer give the speeds they were picked for."""
+    d = json.loads(Path(configs_path).read_text())
+    cal = d.get("calibration") if isinstance(d, dict) else None
+    for f in ("calibrator_sha256_by_kind", "osdt_schedule_sha256"):
+        want = (cal or {}).get(f)
+        if want is not None and want != meta.get(f):
+            raise SystemExit(f"{configs_path}: its knobs were set with {f} {want}, this run has "
+                             f"{meta.get(f)}")
+
+
+def load_osdt_schedule(path, run: dict, manifest=None, half: str = "report") -> dict:
     """The Phase 1 file ``--profile-osdt`` wrote, with block indices as ints again.
 
     Refused unless it matches ``run`` on every ``OSDT_MATCH`` field and was profiled on
@@ -161,15 +183,20 @@ def load_osdt_schedule(path, run: dict, manifest=None) -> dict:
     if d.get("kind") != "osdt_schedule":
         raise SystemExit(f"{path}: not an OSDT schedule (kind {d.get('kind')!r})")
     diff = {k: (d.get(k), run.get(k)) for k in OSDT_MATCH if d.get(k) != run.get(k)}
-    if d["task"] == "humaneval" or fitted_on(d["task"]) != fitted_on(run["task"]):
-        diff["task"] = (d["task"], run["task"])
     if diff:
         raise SystemExit(f"{path}: profiled under different conditions (schedule, run): {diff}")
+    check_fit_data(str(path), d.get("task"), run["task"], half)
     if not d["task"].endswith("-train"):
         if d["task"] != run["task"] or not manifest:
             raise SystemExit(f"{path}: profiled on {d['task']} test problem {d['doc_id']}; without "
                              f"that task's split manifest it cannot be shown to be fit data")
-        fit_half_only(d["doc_id"], manifest)
+        for f in ("task_jsonl_sha256", "manifest_sha256"):
+            if d.get(f) != run.get(f):
+                raise SystemExit(f"{path}: {f} differs from this run's, so problem "
+                                 f"{d['doc_id']} may be another problem here")
+        if load_split(manifest, d["task"]).get(int(d["doc_id"])) != 0:
+            raise SystemExit(f"{path}: profiled on problem {d['doc_id']}, which {manifest} does not "
+                             f"put in the fit half; the thresholds would be tuned on scored data")
     # JSON turns the block keys into strings; OSDT looks blocks up by int and would fall
     # back to the static tau at every block without complaint.
     return {**d, "schedule": {int(b): v for b, v in d["schedule"].items()}}
@@ -186,7 +213,9 @@ def profile_osdt_file(model, record: dict, prompt_ids, run: dict, out, tau: floa
                         np.full(run["gen_length"], int(model.mask_token_id), np.int64)])
     sched = profile_osdt(model, x, tau=tau, mode=mode, mu=mu, block_length=run["block_length"])
     d = {"kind": "osdt_schedule", "task": run["task"], **{k: run.get(k) for k in OSDT_MATCH},
-         "doc_id": int(record["doc_id"]), "tau": tau, "mode": mode, "mu": mu,
+         "doc_id": int(record["doc_id"]),
+         "task_jsonl_sha256": run.get("task_jsonl_sha256"),
+         "manifest_sha256": run.get("manifest_sha256"), "tau": tau, "mode": mode, "mu": mu,
          "schedule": {str(b): v for b, v in sched.items()}, "provenance": run.get("provenance")}
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -406,6 +435,11 @@ def main() -> int:
     if a.prompt == "lmeval" and a.task not in LMEVAL:
         raise SystemExit(f"--prompt lmeval is defined for {sorted(LMEVAL)} only")
 
+    # Before the model is loaded: a manifest or a calibrator of other data than this task's.
+    if a.manifest:
+        load_split(a.manifest, a.task)
+    check_calibrators(a.calibrator, a.task, a.half)
+
     from c3.data.tasks import load_task
     from c3.traces.models import build_model, parse_max_memory, set_deterministic
 
@@ -461,9 +495,10 @@ def main() -> int:
         return 0
     osdt = None
     if a.osdt_schedule:
-        osdt = load_osdt_schedule(a.osdt_schedule, meta, a.manifest)
+        osdt = load_osdt_schedule(a.osdt_schedule, meta, a.manifest, a.half)
         meta.update(osdt_schedule=a.osdt_schedule,
                     osdt_schedule_sha256=sha256_file(a.osdt_schedule))
+    check_grid_inputs(a.configs, meta)
     run_sweep(model, tok, records, prompts, configs, Path(a.out_dir),
               f"t12.shard{a.shard}of{a.num_shards}", meta, calibrators, log_freq, a.clamp,
               until, a.allow_mixed_commits, osdt)

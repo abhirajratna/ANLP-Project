@@ -302,7 +302,8 @@ def _calibrator_files(tmp_path):
         ell, agree, {"margin": margin})
     paths = []
     for name, cal in (("a.json", _calibrator()), ("b.json", pos)):
-        (tmp_path / name).write_text(json.dumps({"calibrator": cal.to_dict()}))
+        (tmp_path / name).write_text(json.dumps({"calibrator": cal.to_dict(),
+                                                 "traces": {"dataset": "gsm8k-train"}}))
         paths.append(str(tmp_path / name))
     return paths
 
@@ -464,6 +465,7 @@ def test_a_schedule_profiled_on_a_report_problem_is_refused(tmp_path):
         run_t12.load_osdt_schedule(path, _osdt_run())
     manifest = tmp_path / "split.json"
     manifest.write_text(json.dumps({"0": 0, "1": 1, "2": 0}))
+    manifest.with_suffix(".meta.json").write_text(json.dumps({"task": "gsm8k"}))
     with pytest.raises(SystemExit, match="fit half"):
         run_t12.load_osdt_schedule(path, _osdt_run(), manifest)
     manifest.write_text(json.dumps({"0": 1, "1": 0, "2": 1}))
@@ -490,3 +492,50 @@ def test_humaneval_takes_mbpp_s_schedule_and_never_its_own(tmp_path):
     path, _ = _profiled(tmp_path, task="humaneval")
     with pytest.raises(SystemExit, match="task"):
         run_t12.load_osdt_schedule(path, _osdt_run(task="humaneval"))
+
+
+def test_a_schedule_s_problem_is_checked_against_the_same_files(tmp_path):
+    pytest.importorskip("torch")
+    path, _ = _profiled(tmp_path, task="gsm8k")
+    manifest = tmp_path / "split.json"
+    manifest.write_text(json.dumps({"0": 0}))
+    manifest.with_suffix(".meta.json").write_text(json.dumps({"task": "gsm8k"}))
+    assert run_t12.load_osdt_schedule(path, _osdt_run(), manifest)
+    for f in ("task_jsonl_sha256", "manifest_sha256"):
+        with pytest.raises(SystemExit, match=f):
+            run_t12.load_osdt_schedule(path, _osdt_run(**{f: "other"}), manifest)
+    with pytest.raises(SystemExit, match="gsm8k-train"):       # a full-test sweep
+        run_t12.load_osdt_schedule(path, _osdt_run(), manifest, half="all")
+
+
+@pytest.mark.parametrize("dataset,task,half,ok", [
+    ("gsm8k", "gsm8k", "report", True), ("gsm8k", "gsm8k", "all", False),
+    ("gsm8k-train", "gsm8k", "all", True), ("mbpp", "gsm8k", "report", False),
+    ("mbpp-train", "humaneval", "all", True), ("gsm8k-train", "humaneval", "all", False),
+    (None, "gsm8k", "report", False), ("humaneval", "humaneval", "all", False)])
+def test_a_calibrator_must_be_fitted_on_this_task_s_fitting_data(tmp_path, dataset, task, half, ok):
+    p = tmp_path / "cal.json"
+    p.write_text(json.dumps({"traces": {"dataset": dataset}}))
+    if ok:
+        run_t12.check_calibrators([str(p)], task, half)
+    else:
+        with pytest.raises(SystemExit, match="fitted on"):
+            run_t12.check_calibrators([str(p)], task, half)
+
+
+def test_run_t12_refuses_the_train_manifest_for_a_test_run(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys, "argv", [
+        "run_t12.py", "--task", "gsm8k", "--half", "fit", "--configs", "x.json", "--out-dir",
+        str(tmp_path), "--manifest", str(ROOT / "artifacts/split_manifest_gsm8k-train.json")])
+    with pytest.raises(SystemExit, match="doc_ids collide"):
+        run_t12.main()
+
+
+def test_a_grid_is_refused_with_other_inputs_than_its_knobs_were_set_with(tmp_path):
+    grid = tmp_path / "g.json"
+    grid.write_text(json.dumps({"configs": [], "calibration": {"osdt_schedule_sha256": "s1"}}))
+    run_t12.check_grid_inputs(grid, {"osdt_schedule_sha256": "s1"})
+    with pytest.raises(SystemExit, match="osdt_schedule_sha256"):
+        run_t12.check_grid_inputs(grid, {"osdt_schedule_sha256": "s2"})
+    grid.write_text(json.dumps([]))                    # a bare list of configurations
+    run_t12.check_grid_inputs(grid, {})
