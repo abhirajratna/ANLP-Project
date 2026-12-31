@@ -196,17 +196,13 @@ def findings(tasks: dict, no_struct: dict, active: dict) -> list:
             + " over all rows. The headline gain is therefore substantially carried by "
               "rows no decoder ranks; see decode_consistency.")
         out.append(
-            "The budget overshoot is itself largely an artefact of the same mismatch. At "
-            "beta = 0.05 the realised/predicted ratio goes "
+            "At beta = 0.05 the ratio of realised to predicted errors goes "
             + ", ".join(
                 f"{tasks[t]['budget_realisation'][0]['ratio']:.2f} -> "
                 f"{active[t]['budget_realisation'][0]['ratio']:.2f} on {t}"
                 for t in order if t in active and tasks[t].get("budget_realisation")
                 and active[t].get("budget_realisation"))
-            + " when the fit is restricted, so the population, not the calibrator, is "
-              "what the budget was missing. Gemini Carbon reports that adding spline "
-              "tail knots at p98/p99/p998 does not move GSM8K's ratio; that check was "
-              "run on another machine and is not reproduced by this artifact.")
+            + " when the fit and the check are restricted to the active block.")
     for t in order:
         g = tasks[t]["top1_gain_over_ell"]
         lo = g["active_block"]["ci"][0]
