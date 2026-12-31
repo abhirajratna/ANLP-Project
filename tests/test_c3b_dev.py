@@ -30,7 +30,7 @@ def bench(tmp_path, monkeypatch):
     task.write_text("".join(json.dumps({"doc_id": d, "task": "gsm8k-train", "question": "q", "prompt": "q",
                                         "answer": "so #### 7"}) + "\n" for d in range(7473)))
 
-    def run(name, configs, speed, right=lambda c, d: True, docs=docs, fail=(), limit=None, **over):
+    def run(name, configs, speed, right=lambda c, d: True, docs=docs, fail=(), limit=0, **over):
         out = tmp_path / name
         out.mkdir()
         meta = {"half": "fit", "task": "gsm8k-train", "model": "m", "prompt": {"format": "chat"}, "gen_length": GEN,
@@ -169,6 +169,42 @@ def test_a_calibrator_without_the_chosen_features_is_refused(tmp_path):
         D.check_features(meta_bad, bad, step1)
     with pytest.raises(SystemExit, match="not the C3b calibrator of the runs"):
         D.check_features(meta, bad, step1)
+
+
+@pytest.mark.parametrize("limit", [0, 2])
+def test_the_output_of_a_real_run_is_accepted(tmp_path, monkeypatch, limit):
+    """run_t12.py's own main on the toy model, so the metadata read here is what it writes."""
+    pytest.importorskip("torch")
+    import c3.traces.models as M
+    import run_t12
+    from tests.test_generate import ChatTok
+
+    docs = [1, 3, 4, 6]
+    task, man, ids, grid = (tmp_path / n for n in ("t.jsonl", "split.json", "ids.json", "grid.json"))
+    task.write_text("".join(json.dumps({"doc_id": d, "task": "gsm8k-train", "question": f"q{d}", "prompt": f"q{d}",
+                                        "answer": "so #### 7"}) + "\n" for d in range(7473)))
+    man.write_text(json.dumps({str(d): 0 for d in range(7473)}))
+    (tmp_path / "split.meta.json").write_text(json.dumps({"task": "gsm8k-train"}))
+    ids.write_text(json.dumps({"task": "gsm8k-train", "doc_ids": docs}))
+    grid.write_text(json.dumps([{"policy": "topk_conf", "k": 4}, {"policy": "threshold", "tau": .5}]))
+    model = M.ToyDiffusionLM(noise_dispersion=.3)
+    model.tokenizer = ChatTok()
+    monkeypatch.setattr(M, "build_model", lambda *a, **k: model)
+    monkeypatch.setattr(M, "set_deterministic", lambda seed: {})
+    monkeypatch.setattr(D, "DOC_IDS", ids)
+    out = tmp_path / "out"
+    monkeypatch.setattr(sys, "argv", [
+        "run_t12.py", "--task", "gsm8k-train", "--task-jsonl", str(task), "--manifest", str(man), "--half", "fit",
+        "--doc-ids", str(ids), "--configs", str(grid), "--gen-length", "32", "--device", "cpu", "--out-dir", str(out),
+        *(["--limit", str(limit)] if limit else [])])
+    assert run_t12.main() == 0
+    want = docs[:limit or None]
+    assert D.every_problem([out], limit or None) == want
+    meta, recs = D.read([out])
+    assert len(recs) == 2 and D.finished(recs, want) == set(want)
+    assert all(D.speed(r, want, meta["gen_length"]) > 0 for r in recs.values())
+    with pytest.raises(SystemExit, match="ran with --limit"):
+        D.every_problem([out], None if limit else 2)
 
 
 def test_an_unfinished_speed_run_and_another_problem_list_are_refused(bench):

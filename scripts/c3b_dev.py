@@ -137,7 +137,7 @@ def every_problem(dirs, limit: int | None = None) -> list[int]:
         ids: set[int] = set()
         for m in Path(d).glob("t12.shard*.meta.json"):
             meta = json.loads(m.read_text())
-            if meta.get("limit") != limit:
+            if (meta.get("limit") or None) != limit:              # run_t12.py writes 0 for no limit
                 raise SystemExit(f"{d}: ran with --limit {meta.get('limit')}, expected {limit}")
             ids |= {int(i) for i in meta["doc_ids"]}
             for c in meta["configs"]:
