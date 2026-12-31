@@ -316,6 +316,16 @@ def _calibrator_files(tmp_path):
     return paths
 
 
+def test_a_block_progress_fit_is_refused_at_another_decode_length(tmp_path):
+    f = tmp_path / "c.json"
+    f.write_text(json.dumps({"calibrator": {"kind": "position_logistic"}, "gen_length": 256,
+                             "field_features": ["block_progress"],
+                             "traces": {"dataset": "gsm8k-train", "block_length": 32}}))
+    run_t12.check_calibrators([str(f)], "gsm8k", "all", gen_length=256)
+    with pytest.raises(SystemExit, match="256 slots"):
+        run_t12.check_calibrators([str(f)], "gsm8k", "all", gen_length=128)
+
+
 def test_each_calibrated_policy_gets_the_calibrator_of_its_kind(tmp_path):
     from c3.calibrators import ContextLogistic, PositionLogistic
 
@@ -606,3 +616,16 @@ def test_the_train_manifest_selects_the_problems_the_test_set_does_not_repeat():
     assert sorted(r["doc_id"] for s in shards for r in s) == got
     with pytest.raises(KeyError):                       # a test set's manifest must be complete
         run_t12.select_records(recs, man, "fit", 0, 0, 1)
+
+
+def test_the_first_problems_schedule_keeps_its_name_when_more_are_profiled(tmp_path):
+    got = [p.name for p in run_t12.profile_paths(tmp_path / "osdt_m_gsm8k-train.json", 3)]
+    assert got == ["osdt_m_gsm8k-train.json", "osdt_m_gsm8k-train_p2.json", "osdt_m_gsm8k-train_p3.json"]
+
+
+def test_profiling_needs_a_limit(monkeypatch):
+    monkeypatch.setattr("sys.argv", ["run_t12.py", "--model", "llada-8b-instruct", "--precision", "fp16", "--task",
+                                     "gsm8k-train", "--half", "fit", "--profile-osdt", "x.json",
+                                     "--out-dir", "o", "--manifest", "m.json"])
+    with pytest.raises(SystemExit, match="give --limit"):
+        run_t12.main()

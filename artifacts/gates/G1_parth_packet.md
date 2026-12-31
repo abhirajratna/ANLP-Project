@@ -132,3 +132,13 @@ attends to. The G3 fits use block-decoded traces.
    decoder over every masked position. The changes are small; deviation 30 lists both versions.
 
 **Question for Antigravity:** does the G1 approval stand with the claim reduced to MBPP, and G3 measuring the rest?
+
+### 4.7 Ruling (2026-12-31)
+
+The co-PI ruling on the team bus (`20261231T132237Z-abhiraj-9c08`) answers 4.6: **G1 approval stands, with the claims as reduced in 4.2 and 4.6.**
+The conformal budgets of this gate stay withdrawn for block decoding.
+
+The same ruling holds back the full G3 test sweep until C3b has been developed further on train or split 0. The plan is
+deviation 32: every variant is listed in advance and reported, the development check chooses between them and is not
+repeated until something is significant, and no result is promised. 4.5's question 2 is settled there too: block features
+are fitted on block-decoded train traces only, without `block_progress`.

@@ -26,7 +26,7 @@ import numpy as np
 
 from fit_c3b_calibrator import load_fit_rows, refuse_overwrite, trace_design
 from c3.assemble import arm_filter, read_trace_table, trace_meta
-from c3.calibrators import PositionLogistic
+from c3.calibrators import BLOCK_FEATURES, PositionLogistic
 from c3.crc import budget_loss_matrix, crc_threshold
 from c3.data.tasks import base_task, load_split
 from c3.provenance import collect as provenance, sha256_file
@@ -124,7 +124,8 @@ def main(argv=None) -> int:
     structural = tuple(fit["structural_features"])
     rows = load_fit_rows(a.traces, fit["arms"], want,
                          tuple(f for f in cal.position_features if f not in structural),
-                         structural, int(fit["block_length"]), active_block_only=True)
+                         structural, int(fit["block_length"]), active_block_only=True,
+                         block_features=[f for f in cal.field_features if f in BLOCK_FEATURES])
     names = list(cal.position_features) + list(cal.field_features)
     grid = np.asarray(fit["crc"]["grid"], np.float64)
     L, docs = budget_loss_matrix(cal.predict_arrays(rows.pos.ell, rows.features(names)),

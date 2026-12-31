@@ -8,7 +8,8 @@
 
 Every decoder is measured on the same problems: those that all of them finished.  ``--pair A B``
 adds the paired difference A - B, on one document bootstrap; each decoder's ``own`` - ``raw``
-is always given for the calibrated ones.
+is always given for the calibrated ones.  Each decoder also gets the AUROC of its answers' length
+alone (shorter = more confident) and the number of answers that never stop.
 """
 from __future__ import annotations
 
@@ -25,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from c3.data.tasks import load_split
 from c3.provenance import collect as provenance, sha256_file
-from c3.seqcal import (AGGREGATES, METRICS, N_BINS, SCORES, estimate, sequence_confidence,
+from c3.seqcal import (AGGREGATES, METRICS, N_BINS, SCORES, auroc, estimate, n_tokens, sequence_confidence,
                        sequence_metrics)
 from c3.stats import doc_boot_counts
 from score_t12 import read_records
@@ -58,9 +59,13 @@ def join(records: list, verdicts: list) -> tuple[str, dict]:
 
 def analyse(by: dict, docs: list, pairs, n_boot: int, seed: int = 0) -> dict:
     counts = doc_boot_counts(len(docs), n_boot, seed, label="seq-calibration")
-    m = {}
+    m, answer = {}, {}
     for cfg, rows in by.items():
         y = [rows[d][1] for d in docs]
+        length = np.array([n_tokens(rows[d][0]) for d in docs], np.float64)
+        answer[cfg] = {"n_unstopped": sum(rows[d][0]["stop_index"] is None for d in docs),
+                       "mean_tokens": float(length.mean()),
+                       "auroc_of_length": estimate(auroc(-length, y)[0], auroc(-length, y, counts))}
         for s in SCORES:
             for g in AGGREGATES:
                 m[cfg, s, g] = sequence_metrics(
@@ -71,7 +76,7 @@ def analyse(by: dict, docs: list, pairs, n_boot: int, seed: int = 0) -> dict:
 
     calibrated = [c for c, rows in by.items() if rows[docs[0]][0].get("commit_pi") is not None]
     grid = [(s, g) for s in SCORES for g in AGGREGATES]
-    return {"configs": {c: {f"{s}_{g}": {k: estimate(*m[c, s, g][k]) for k in METRICS}
+    return {"answers": answer, "configs": {c: {f"{s}_{g}": {k: estimate(*m[c, s, g][k]) for k in METRICS}
                             for s, g in grid} for c in by},
             "own_minus_raw": {c: {g: diff((c, "own", g), (c, "raw", g)) for g in AGGREGATES}
                               for c in calibrated},

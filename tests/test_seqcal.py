@@ -98,6 +98,8 @@ def test_the_script_pairs_on_common_problems_and_keeps_to_its_half(tmp_path):
     assert c["c3b"]["own_geo"]["accuracy"]["value"] == pytest.approx(acc)
     assert c["c3b"]["own_geo"]["gap"]["value"] == pytest.approx(.7 - acc)
     assert c["a"]["own_geo"] == c["a"]["raw_geo"] and list(r["own_minus_raw"]) == ["c3b"]
+    assert r["answers"]["a"]["auroc_of_length"]["value"] == .5       # every toy answer is as long
+    assert r["answers"]["a"]["n_unstopped"] == 59 and r["answers"]["a"]["mean_tokens"] == 8
     (p,) = r["pairs"]
     assert p["raw_geo"]["brier"]["value"] == pytest.approx(
         c["c3b"]["raw_geo"]["brier"]["value"] - c["a"]["raw_geo"]["brier"]["value"])

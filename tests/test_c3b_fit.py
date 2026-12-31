@@ -444,6 +444,7 @@ def test_the_active_block_fit_sees_the_state_features_the_decoder_computes(tmp_p
     """End to end: a block-decoded trace against ``decode`` on the same reference."""
     torch = pytest.importorskip("torch")  # noqa: F841
     from c3.decode.loop import decode
+    from c3.calibrators import BLOCK_FEATURES, CHANGE_FEATURES
     from c3.decode.policies import TopKConfidence
     from c3.traces.collect import CollectConfig, Document, collect
     from c3.traces.models import ToyDiffusionLM
@@ -453,18 +454,19 @@ def test_the_active_block_fit_sees_the_state_features_the_decoder_computes(tmp_p
     collect(ToyDiffusionLM(), [Document(0, ref, dataset="toy")],
             CollectConfig(decoder_k=(2,), include_uniform=False, include_uniform_matched=False,
                           block_length=8), path)
-    rows = _fit_mod().load_fit_rows(str(path), ["decoder:topk_conf:k2"], [0], ("margin",),
-                                    ("log_dist_unmasked", "block_rel_pos"), 8, active_block_only=True)
-    names = ("median_ell", "mask_rate", "log_n_masked", "log_dist_unmasked", "block_rel_pos", "margin")
+    rows = _fit_mod().load_fit_rows(str(path), ["decoder:topk_conf:k2"], [0], ("margin", *CHANGE_FEATURES),
+                                    ("log_dist_unmasked", "block_rel_pos"), 8, active_block_only=True,
+                                    block_features=BLOCK_FEATURES, gen_length=24)
+    names = (*BLOCK_FEATURES, *CHANGE_FEATURES, "median_ell", "mask_rate", "log_n_masked", "log_dist_unmasked", "block_rel_pos", "margin")
     got = rows.features(names)
 
     class Spy(TopKConfidence):
-        needs_state = needs_structural = True
+        needs_state = needs_structural = needs_block_state = needs_change = True
         seen = []
 
         def select(self, stats, ctx):
             n = ctx.positions.size
-            self.seen.append({**{k: np.full(n, v) for k, v in ctx.state.items()},
+            self.seen.append({**{k: np.full(n, v) for k, v in {**ctx.state, **ctx.block_state}.items()},
                               **{k: np.asarray(stats[k]) for k in names if k in stats}})
             return super().select(stats, ctx)
 
@@ -474,3 +476,4 @@ def test_the_active_block_fit_sees_the_state_features_the_decoder_computes(tmp_p
     for f in names:
         want = np.concatenate([s[f] for s in Spy.seen])
         assert got[f] == pytest.approx(want, abs=1e-4), f
+    assert got["no_prev"].any() and not got["no_prev"].all() and got["top1_changed"].any()

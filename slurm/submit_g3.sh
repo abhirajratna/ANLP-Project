@@ -3,9 +3,11 @@
 # official train splits.  Submits and returns; run one stage, look at it, then the next.
 #
 #   bash slurm/submit_g3.sh osdt             # OSDT schedules; also writes the train task files
+#   bash slurm/submit_g3.sh osdt5            # the next four problems' schedules (deviation 32)
 #   bash slurm/submit_g3.sh pilot            # 20 documents per arm, to compare with decode()
 #   bash slurm/submit_g3.sh collect          # LLaDA then Dream, GSM8K train (1,500) + MBPP train
 #   bash slurm/submit_g3.sh test             # split == 0 of the test sets, for deviation 28's check
+#   bash slurm/submit_g3.sh dev <tag> <grid> <C3b calibrator> [limit]   # LLaDA, development problems
 #   bash slurm/submit_g3.sh merge <run>
 #   DRY_RUN=1 bash slurm/submit_g3.sh collect          # print the sbatch lines only
 #   C3_MODELS=llada-8b-instruct C3_TASKS=mbpp bash slurm/submit_g3.sh test
@@ -55,10 +57,11 @@ trace() {   # trace <run> <model> <task> [limit]
 }
 
 case "${1:-}" in
-osdt)
+osdt|osdt5)
+    n=1; [ "$1" = osdt5 ] && n=5
     for m in $MODELS; do for t in $TASKS; do t="$t-train";
-        submit "g3-osdt-$m-$t" --job-name="c3-osdt-$t" \
-            --export="ALL,C3_MODEL=$m,C3_TASK=$t,C3_HALF=fit,C3_LIMIT=1,C3_TAG=g3-osdt-$m-$t,C3_PROFILE_OSDT=$PERSIST/t12/osdt_${m}_$t.json" \
+        submit "g3-$1-$m-$t" --job-name="c3-osdt-$t" \
+            --export="ALL,C3_MODEL=$m,C3_TASK=$t,C3_HALF=fit,C3_LIMIT=$n,C3_TAG=g3-$1-$m-$t,C3_PROFILE_OSDT=$PERSIST/t12/osdt_${m}_$t.json" \
             slurm/t12.sbatch
     done; done
     ;;
@@ -71,13 +74,22 @@ collect)
 test)
     for m in $MODELS; do for t in $TASKS; do trace "g3test-$m-$t-split0" "$m" "$t"; done; done
     ;;
+dev)    # deviation 32, step 2: first prereg/g3_dev_speed.json with limit 50, then scripts/c3b_dev.py
+    TAG="${2:?usage: submit_g3.sh dev <tag> <grid> <calibrator> [limit]}"
+    GRID="${3:?grid}" CAL="${4:?calibrator}" LIMIT="${5:-}" SHARDS=2
+    [ -s "$GRID" ] && [ -s "$CAL" ] || { echo "[g3] FATAL: $GRID or $CAL is missing"; exit 1; }
+    [ -z "$LIMIT" ] || SHARDS=1
+    submit "$TAG" --array="0-$((SHARDS - 1))" --job-name="c3-$TAG" \
+        --export="ALL,C3_MODEL=llada-8b-instruct,C3_TASK=gsm8k-train,C3_HALF=fit,C3_TAG=$TAG,C3_NUM_SHARDS=$SHARDS,C3_CONFIGS=$GRID,C3_CALIBRATOR=$CAL${LIMIT:+,C3_LIMIT=$LIMIT},C3_EXTRA_ARGS=--doc-ids artifacts/c3/g3_dev_docs_gsm8k-train.json" \
+        slurm/t12.sbatch
+    ;;
 merge)
     RUN="${2:?usage: submit_g3.sh merge <run>}"
     submit "merge:$RUN" --job-name="c3-merge-$RUN" --export="ALL,C3_RUN=$RUN,C3_GPUS=2" \
         slurm/merge_validate.sbatch
     ;;
 *)
-    sed -n '2,16p' "$0"
+    sed -n '2,17p' "$0"
     exit 2
     ;;
 esac
