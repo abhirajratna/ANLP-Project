@@ -490,7 +490,8 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     speed-matched ones, and its `claim()` returns the alphas and the scope a row may cite.
 
 29. **C1 inside the decoder's block (new, exploratory; 31 Dec 2026).** Written, and revised after parth's and
-    ojas's reviews, before any block-decoded trace was collected. C1 draws its pools from every masked position
+    ojas's reviews, before any block-decoded trace was analysed (the last revision, 3aa0304, came two minutes after the
+    collection jobs started). C1 draws its pools from every masked position
     of a state. A block decoder (section 6, blocks of 32) ranks only the masked positions of the first unfinished
     block, so the field its winner beats is smaller, and C1's traces do not visit its states.
     - *Data.* LLaDA-8B-Instruct, fp16, GSM8K test with the chat prompt, teacher-forced, decoded in blocks of 32
@@ -526,6 +527,20 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       recorded it as too long or non-finite.
     - *Limits.* One model and one task. A teacher-forced span ends with the reference answer, while a decode has 256
       slots, so the states lack the blocks after the answer.
+    - *Outcome (31 Dec 2026).* The fit half was analysed first (commit bb9dbb5, job 158446) and committed before the
+      report half was run. The code did not change between them. The report half was run once (same commit, job 158462).
+      Report half, k = 4, pools from the block: E1 is -0.027 [-0.034, -0.020] over all states, 0.042 [0.026, 0.058] in
+      full blocks, and below 0 in each of the four other fill groups and in the later blocks. So the rule says "depends on
+      how full the block is". The span E1 is 0.050 [0.043, 0.057] and block minus span -0.077 [-0.083, -0.070]: the smaller
+      field shows less growth. The curse is -0.006 [-0.013, 0.001] and -0.007 [-0.014, 0.001]: it holds 0 with both knot
+      sets. The sentence on own miscalibration is not used, as the pooled E1 is not above 0. The fit half gives the same
+      E1 verdict. k = 2 and 8 also do; at k = 2 the curse is below 0 with both knot sets. Files:
+      `artifacts/c1/block/c1_block_llada_instruct_gsm8k_{fit,report}_v1.json`; Section 4.1 and the appendix table.
+      The full-block value mixes two opposite effects (found by ojas's agent in review of the result): Delta(32) - Delta(1) is
+      0.164 [0.130, 0.197] in the first block and -0.054 [-0.075, -0.033] in later full blocks (fit half 0.200 and -0.041).
+      The rule did not foresee this split, so the paper gives both values beside the rule's sentence.
+      The table script was changed after the report half was read, only to print more of the stored values: the curse for
+      k = 2 and 8, and the two rows of full blocks.
 
 30. **Section 6: C3b's G1 results, corrected after abhiraj's audit (31 Dec 2026, before any G3 run).**
     (29 is abhiraj's, on block-decoded traces.) All numbers are from the fit half.

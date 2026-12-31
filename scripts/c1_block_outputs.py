@@ -40,7 +40,10 @@ def cells(res: dict) -> list[tuple[str, str, str, dict]]:
     for (a, b), word in zip(FILL, FILL_WORDS):
         name = f"{a} left (full)" if a == b else f"{a}--{b} left"
         out.append(("4", name, f"Fill{word}", p["by_fill"][f"{a}-{b}"]))
-    out.append(("4", f"full blocks, E1({BLOCK})", "HiThirtyTwo", k4[f"hi{BLOCK}"]["all"]))
+    full = k4[f"hi{BLOCK}"]
+    out += [("4", f"full blocks, E1({BLOCK})", "HiThirtyTwo", full["all"]),
+            ("4", "same, first block", "HiThirtyTwoFirst", full["first_block"]),
+            ("4", "same, later blocks", "HiThirtyTwoLater", full["later_blocks"])]
     for k, word in (("2", "KTwo"), ("8", "KEight")):
         out.append((k, "all states", word, res["arms"][f"k{k}"][f"hi{PRIMARY}"]["all"]))
     return out
@@ -56,14 +59,15 @@ def table(res: dict) -> str:
     head = ["$k$", "States", "Problems", "Pools from the block", "Pools from the answer", "Difference"]
     body = []
     for i, (k, name, _, c) in enumerate(cells(res)):
-        if i in (3, 3 + len(FILL), 4 + len(FILL)):
+        if i in (3, 3 + len(FILL), 6 + len(FILL)):
             body.append("\\addlinespace\n")
         n = str(c["block"]["n_docs"]) if "missing" not in c else DASH
         body.append(" & ".join([k, name, n, *(est_ci(e1(c, f), 3) for f, _ in FIELDS)]) + " \\\\\n")
-    curse = res["arms"]["k4"][f"hi{PRIMARY}"]["curse_block"]
     body.append("\\addlinespace\n")
-    for form, name in (("spline", "winner's curse, all states"), ("spline_tail", "same, more knots in the tail")):
-        body.append(" & ".join(["4", name, "", est_ci(curse[form], 3), "", ""]) + " \\\\\n")
+    for k in ("4", "2", "8"):
+        curse = res["arms"][f"k{k}"][f"hi{PRIMARY}"]["curse_block"]
+        for form, name in (("spline", "winner's curse, all states"), ("spline_tail", "same, more knots in the tail")):
+            body.append(" & ".join([k, name, "", est_ci(curse[form], 3), "", ""]) + " \\\\\n")
     return _table("llrlll", head, body, "the files of scripts/c1_block.py").replace(
         "scripts/c1_paper_outputs.py", "scripts/c1_block_outputs.py", 1)
 
@@ -109,8 +113,8 @@ def main(argv=None) -> int:
         raise SystemExit("the two halves are of different traces")
     t = Path(a.out_tables)
     t.mkdir(parents=True, exist_ok=True)
-    (t / "c1_block.tex").write_text(table(halves["report"]), encoding="utf-8")
-    (t / "macros_c1_block.tex").write_text(macros(halves), encoding="utf-8")
+    (t / "c1_block.tex").write_text(table(halves["report"]), encoding="utf-8", newline="\n")
+    (t / "macros_c1_block.tex").write_text(macros(halves), encoding="utf-8", newline="\n")
     for half, r in halves.items():
         print(f"[block-outputs] {half}: {r['arms']['k4'][f'hi{PRIMARY}']['decision']}")
     print("[block-outputs] c1_block.tex macros_c1_block.tex")
