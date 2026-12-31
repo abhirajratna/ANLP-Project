@@ -114,7 +114,7 @@ correlation with the exact (A) is \CTwoTTenProbeSpearmanDpar{} [\CTwoTTenProbeSp
 $D_{\text{par}}$ reflects how the model's predictions shift after its own greedy fills and does not estimate (A): at $\rho=1$, $k=8$ it is \CTwoTTenProbeDparRhoOneKEight{} nats per slot, far below (A). The gain is not
 established on the other fine-tune (Appendix~\ref{sec:c2-app}).
 
-\paragraph{On real text, $D_{\text{par}}$ rises with the mask rate.}
+\paragraph{On real text, $D_{\text{par}}$ is highest at high masking.}
 Over mask rates 0.1--0.9, at $k=8$ disagreement is \CTwoTTenDisKEight{} for the 110M model and
 \CTwoTTenLladaDisKEight{} for LLaDA, and $D_{\text{par}}$ per state
 \CTwoTTenDparKEight{} and \CTwoTTenLladaDparKEight{} nats. The mean is mostly rate 0.9:
