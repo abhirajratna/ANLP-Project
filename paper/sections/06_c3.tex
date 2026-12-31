@@ -92,7 +92,8 @@ raw $\sigma(\ell)$'s \Cres{CThreeTElevenGsmReportECERaw} on GSM8K and to \Cres{C
 %   block32 eligible set: risk_unforced < alpha at every alpha 0.01..0.6, k = 2, 4, 8, both tasks; at alpha 0.25
 %   unforced 0.069..0.094, forced share 0.35..0.50, risk_forced 0.45..0.53.  monotone_share 1.0 (300 states per k).
 There, tokens C3a commits above the cutoff are wrong less often than $\alpha$ at every $\alpha$ in
-$[0.01,0.6]$ (0.07--0.09 at $\alpha=0.25$); forced single commits (35--50\% of states) are wrong
+$[0.01,0.6]$ (\Cres{CThreeTElevenUnforcedRiskMin}--\Cres{CThreeTElevenUnforcedRiskMax} at $\alpha=0.25$); forced single commits
+(\Cres{CThreeTElevenForcedSharePctMin}--\Cres{CThreeTElevenForcedSharePctMax}\% of states) are wrong
 about half the time.
 It is then applied to free generation, which starts
 from 256 masks; its fit states lie inside a reference answer. Of C3a's steps, \Cres{CThreeTTwelveGsmOutsideShare} (GSM8K) and
@@ -119,7 +120,7 @@ on the shared problems (95\% percentile bootstrap,
 \paragraph{Result.}
 At matched speed on GSM8K, C3a is indistinguishable in accuracy from the threshold and
 entropy-bounded decoders (C3a $-$ threshold \CresCI{CThreeTTwelveGsmMatchedDiffThresholdSpeedTwo})
-and \Cres{CThreeTTwelveGsmMatchedDiffMarginSpeedTwo} to \Cres{CThreeTTwelveGsmMatchedDiffPcSamplerSpeedTwo}
+and \Cres{CThreeTTwelveGsmFixedGainMin} to \Cres{CThreeTTwelveGsmFixedGainMax}
 more accurate than top-$k$, margin and PC-Sampler, all fixed-count (Table~\ref{tab:c3-speed}): the gain is in how
 many tokens are committed per step, which a raw threshold already achieves. Margin and PC-Sampler
 ran with a fixed count only, so their scores are not separated from that choice.
@@ -130,5 +131,5 @@ ran with a fixed count only, so their scores are not separated from that choice.
 On MBPP (the \Cres{CThreeTTwelveMbppN} of 250 problems all decoders finished before compute ran
 out; a later run of all 250, on two machines and so set in advance as a check only, agrees,
 code archive) it is again indistinguishable from
-both; fixed-count decoders, 11\% faster, are unpaired at speed 2; at speeds 1 and 3 C3a is
-0.017 to 0.083 more accurate (margin's intervals hold 0).
+both; fixed-count decoders, \Cres{CThreeTTwelveMbppFixedFasterPct}\% faster, are unpaired at speed 2; at speeds 1 and 3 C3a is
+\Cres{CThreeTTwelveMbppFixedGainMin} to \Cres{CThreeTTwelveMbppFixedGainMax} more accurate (margin's intervals hold 0).
