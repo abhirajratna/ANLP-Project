@@ -5,11 +5,14 @@
 
 Writes macros_g3.tex and bare tabulars:
 
-    g3_main.tex            C3b against the threshold at 4 and 8 tokens per step, with both accuracies, their
-                           average, the split == 1 slice, and the sentence the rule allows
-    g3_baselines.tex       C3b minus every baseline at 2, 4 and 8, 95% intervals; HumanEval below
-    g3_baselines_split1.tex   the same on split == 1, 90% intervals (what "beats every baseline" needs too)
-    g3_settings_<task>.tex   every setting decoded: speed, accuracy, failed problems
+    g3_main.tex            C3b against the threshold at 4 and 8 tokens per step: both accuracies, the differences,
+                           their average with its interval, and the sentence the rule allows
+    g3_baselines_<model>.tex   C3b minus every baseline at 2, 4 and 8, with intervals
+    g3_settings_<task>.tex     every setting decoded: speed, accuracy, failed problems
+
+The main table has a second row per cell for the report half (split == 1); the other two have a second file,
+..._split1.tex.  Intervals are 95% on the full test set and 90% on the report half, as the rule reads them.
+HumanEval has no halves.  Each tabular fits the text width of the ACL style (455 pt).
 
 Nothing is computed here: each number and each verdict is the main test's own.  Accuracies and differences
 are fractions with 3 decimals, as in the rest of the paper.  A row at a baseline's end setting, because it cannot
@@ -20,6 +23,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import textwrap
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -35,9 +39,10 @@ DECODER = {"c3b": ("CThreeB", "C3b"), "threshold": ("Threshold", "Threshold"), "
 SPEED = {"2": "Two", "4": "Four", "8": "Eight"}
 # Every sentence g3_main_test.py can give; an unknown one stops the script.
 VERDICT = {G.BETTER: "C3b better", G.WORSE: "C3b worse", "no difference detected": "no difference detected",
-           "gain not established on split == 1": "gain not established on the unused half",
+           "gain not established on split == 1": "gain not shown on the report half",
            "no claim: not significant after Holm": "no claim (Holm)", "not tested: no main claim": "not tested",
            "no claim: the main test was not made": "no claim (test not made)"}
+PART = {"full": ("ci", 95), "split1": ("ci90", 90)}        # the interval of each slice, and its level
 DASH, MARK = "---", "$^\\ddagger$"
 
 
@@ -70,62 +75,60 @@ def label(name: str) -> str:
 
 
 def main_table(r: dict) -> str:
-    rows = [" & & \\multicolumn{3}{c}{4 tokens per step} & \\multicolumn{3}{c}{8 tokens per step} & "
-            "\\multicolumn{2}{c}{Average: C3b $-$ threshold} & \\\\",
-            "\\cmidrule(lr){3-5}\\cmidrule(lr){6-8}\\cmidrule(lr){9-10}",
-            " & $N$ & C3b & Thr. & Difference & C3b & Thr. & Difference & All [95\\%] & Unused half [90\\%] & Result \\\\",
-            "\\midrule"]
+    rows = [" & & \\multicolumn{3}{c}{4 tokens per step} & \\multicolumn{3}{c}{8 tokens per step} & Average difference & \\\\",
+            "\\cmidrule(lr){3-5}\\cmidrule(lr){6-8}",
+            " & $N$ & C3b & Thr. & Diff. & C3b & Thr. & Diff. & [95\\%; report half 90\\%] & Result \\\\", "\\midrule"]
+
+    def pair(name, full, half, verdict):
+        """The row of the full set and that of the report half; the verdict runs over both."""
+        said = textwrap.wrap(verdict, 20) + [""]
+        return [" & ".join([name, *full, said[0]]) + " \\\\", " & ".join(["\\ \\ report half", *half, said[1]]) + " \\\\"]
+
     for n in order(x for x in r["detail"] if parts(x)[1] in G.TESTED):
-        full, c = r["detail"][n]["full"], r["cells"].get(n)
-        cells = [label(n), str(full["n"])]
-        for t in G.MAIN_SPEEDS:
-            x = full["c3b_minus"][G.MAIN][f"{t:g}"]
-            used = t in full["main_speeds_used"]
-            cells += [num(x["c3b"]["value"]), num(x["baseline"]["value"]), est(x["difference"])] if used else [DASH] * 3
-        cells += [est(c["difference"]), est(c["split1"], "ci90"), VERDICT[c["verdict"]]] if c else [DASH, DASH, "no claim"]
-        rows.append(" & ".join(cells) + " \\\\")
-    m = r["main"]
-    rows += ["\\midrule", "\\textbf{Mean of the four} & & & & & & & & " + (
-        f"{est(m)} & {est(m['split1'], 'ci90')} & {VERDICT[m['verdict']]}" if m else
-        f"{DASH} & {DASH} & {VERDICT['no claim: the main test was not made']}") + " \\\\"]
-    return tabular("lrrrlrrllll", rows)
+        c, lines = r["cells"].get(n), []
+        for part, (ci, _) in PART.items():
+            d = r["detail"][n][part]
+            cells = [str(d["n"])]
+            for t in G.MAIN_SPEEDS:
+                x = d["c3b_minus"][G.MAIN][f"{t:g}"]
+                cells += [num(x[k]["value"]) for k in ("c3b", "baseline", "difference")] if t in d["main_speeds_used"] else [DASH] * 3
+            lines.append(cells + [est(c["difference" if part == "full" else "split1"], ci) if c else DASH])
+        rows += pair(label(n), *lines, VERDICT[c["verdict"]] if c else "no claim")
+    m, none = r["main"], [""] * 7
+    rows += ["\\midrule", *pair("\\textbf{Mean of four}", none + [est(m)], none + [est(m["split1"], "ci90")], VERDICT[m["verdict"]])
+             ] if m else ["\\midrule", *pair("\\textbf{Mean of four}", none + [DASH], none + [DASH],
+                                             VERDICT["no claim: the main test was not made"])]
+    return tabular("lrrrrrrrll", rows)
 
 
-def baseline_table(r: dict, part: str, ci: str) -> str:
-    names = [n for n in order(r["detail"]) if part in r["detail"][n]]
-    by_task = {t: [n for n in names if parts(n)[1] == t] for t in TASK}
-    rows, width = [], max((len(v) for v in by_task.values()), default=0)
-    for t, cells in by_task.items():
-        if not cells:
-            continue
-        rows += ["\\midrule"] if rows else []
-        pad = " &" * (3 * (width - len(cells)))
-        rows.append(f"\\textbf{{{TASK[t][1]}}} & " + " & ".join(
-            f"\\multicolumn{{3}}{{c}}{{{MODEL[parts(n)[0]][1]} ($N={r['detail'][n][part]['n']}$)}}" for n in cells) + pad + " \\\\")
-        rows.append("C3b $-$ & " + " & ".join(f"at {s}" for _ in cells for s in SPEED) + pad + " \\\\")
+def baseline_table(r: dict, model: str, part: str) -> str:
+    ci, level = PART[part]
+    rows = [f"C3b $-$ [{level}\\%] & at 2 & at 4 & at 8 \\\\"]
+    for n in order(x for x in r["detail"] if parts(x)[0] == model and part in r["detail"][x]):
+        d = r["detail"][n][part]
+        rows += ["\\midrule", f"\\multicolumn{{4}}{{l}}{{\\textbf{{{label(n)}}} ($N={d['n']}$)}} \\\\"]
         for p in G.BASELINES:
             line = [DECODER[p][1]]
-            for n in cells:
-                got = r["detail"][n][part]["c3b_minus"].get(p)
-                for s in SPEED:
-                    x = (got or {}).get(s) or {}
-                    line.append(DASH if "difference" not in x else est(x["difference"], ci)
-                                + ("" if x["at_target"] else f"{MARK} (at {x['speed']:.1f})"))
-            rows.append(" & ".join(line) + pad + " \\\\")
-    return tabular("l" + "lll" * width, rows)
+            for s in SPEED:
+                x = d["c3b_minus"].get(p, {}).get(s, {})
+                line.append(DASH if "difference" not in x else est(x["difference"], ci)
+                            + ("" if x["at_target"] else f"{MARK} (at {x['speed']:.1f})"))
+            rows.append(" & ".join(line) + " \\\\")
+    return tabular("llll", rows)
 
 
-def settings_table(r: dict, task: str) -> str:
-    rows = ["Decoder & Setting & Tokens/step & Accuracy [95\\%] & Failed \\\\"]
+def settings_table(r: dict, task: str, part: str) -> str:
+    ci, level = PART[part]
+    rows = [f"Decoder & Setting & Tokens/step & Accuracy [{level}\\%] & Failed \\\\"]
     for n in order(x for x in r["detail"] if parts(x)[1] == task):
-        full, more = r["detail"][n]["full"], r["detail"][n]["inputs"].get("extra")
-        rows += ["\\midrule", f"\\multicolumn{{5}}{{l}}{{\\textbf{{{label(n)}}} ($N={full['n']}$)"
+        d, more = r["detail"][n][part], r["detail"][n]["inputs"].get("extra")
+        rows += ["\\midrule", f"\\multicolumn{{5}}{{l}}{{\\textbf{{{label(n)}}} ($N={d['n']}$)"
                  + ("; one setting added after its speeds were read (deviation 33)" if more else "") + "} \\\\"]
         for p in DECODER:
-            for x in full["settings"].get(p, []):
+            for x in d["settings"].get(p, []):
                 knobs = x["config"].split("[", 1)[1].rstrip("]").replace("_", "\\_").replace(",", ", ")
-                rows.append(f"{DECODER[p][1]} & \\texttt{{{knobs}}} & ${x['tokens_per_step']:.2f}$ & {est(x['accuracy'])} & "
-                            f"{full['n_failed'][x['config']]} \\\\")
+                rows.append(f"{DECODER[p][1]} & \\texttt{{{knobs}}} & ${x['tokens_per_step']:.2f}$ & {est(x['accuracy'], ci)} & "
+                            f"{d['n_failed'][x['config']]} \\\\")
     return tabular("llrlr", rows)
 
 
@@ -141,32 +144,37 @@ def macros(r: dict) -> list[tuple[str, str]]:
     out.append(("Boot", f"{r['n_boot']:,}".replace(",", "{,}")))
     if m:
         add("MainDiff", m)
-        add("MainUnusedDiff", m["split1"], "ci90")
+        add("MainReportDiff", m["split1"], "ci90")
     for n in order(r["detail"]):
         k = MODEL[parts(n)[0]][0] + TASK[parts(n)[1]][0]
-        out.append((k + "N", str(r["detail"][n]["full"]["n"])))
         c = r["cells"].get(n)
         if c:
             out.append((k + "Verdict", VERDICT[c["verdict"]]))
             add(k + "Diff", c["difference"])
-            add(k + "UnusedDiff", c["split1"], "ci90")
+            add(k + "ReportDiff", c["split1"], "ci90")
             if "p_holm" in c:
                 out.append((k + "PHolm", f"{c['p_holm']:.3f}" if c["p_holm"] >= .001 else "\\ensuremath{<}0.001"))
-        for p, rows in r["detail"][n]["full"]["c3b_minus"].items():
-            for s, x in rows.items():
-                if "difference" not in x:
-                    continue
-                end = "" if x["at_target"] else "End"       # not at the target: the name says so
-                add(f"{k}Diff{DECODER[p][0]}{SPEED[s]}{end}", x["difference"])
-                if end:
-                    out.append((f"{k}{DECODER[p][0]}{SPEED[s]}EndSpeed", f"{x['speed']:.1f}"))
-                    # all three accuracies at that speed; the threshold may not reach it
-                    for who, e in (("CThreeB", x["c3b"]), ("Baseline", x["baseline"]), ("Threshold", x["threshold"])):
-                        if e:
-                            out.append((f"{k}{DECODER[p][0]}{SPEED[s]}EndAcc{who}", f"{e['value']:.3f}"))
-                if p == G.MAIN:
-                    out.append((f"{k}AccCThreeB{SPEED[s]}", f"{x['c3b']['value']:.3f}"))
-                    out.append((f"{k}AccThreshold{SPEED[s]}", f"{x['baseline']['value']:.3f}"))
+        for part, (ci, _) in PART.items():
+            d = r["detail"][n].get(part)
+            if d is None:
+                continue
+            k = MODEL[parts(n)[0]][0] + TASK[parts(n)[1]][0] + ("Report" if part == "split1" else "")
+            out.append((k + "N", str(d["n"])))
+            for p, rows in d["c3b_minus"].items():
+                for s, x in rows.items():
+                    if "difference" not in x:
+                        continue
+                    end = "" if x["at_target"] else "End"       # not at the target: the name says so
+                    add(f"{k}Diff{DECODER[p][0]}{SPEED[s]}{end}", x["difference"], ci)
+                    if end:
+                        out.append((f"{k}{DECODER[p][0]}{SPEED[s]}EndSpeed", f"{x['speed']:.1f}"))
+                        # all three accuracies at that speed; the threshold may not reach it
+                        for who, e in (("CThreeB", x["c3b"]), ("Baseline", x["baseline"]), ("Threshold", x["threshold"])):
+                            if e:
+                                out.append((f"{k}{DECODER[p][0]}{SPEED[s]}EndAcc{who}", f"{e['value']:.3f}"))
+                    if p == G.MAIN:
+                        out.append((f"{k}AccCThreeB{SPEED[s]}", f"{x['c3b']['value']:.3f}"))
+                        out.append((f"{k}AccThreshold{SPEED[s]}", f"{x['baseline']['value']:.3f}"))
     return out
 
 
@@ -198,10 +206,12 @@ def main(argv=None) -> int:
     say = notes(r)
     head = (f"% Generated by scripts/g3_paper_outputs.py from {Path(a.result).name} -- do not edit by hand.\n"
             f"% sha256 {sha256_file(a.result)}\n" + "".join(f"% NOTE {x}\n" for x in say))
-    files = {"g3_main.tex": main_table(r), "g3_baselines.tex": baseline_table(r, "full", "ci"),
-             "g3_baselines_split1.tex": baseline_table(r, "split1", "ci90"),
-             **{f"g3_settings_{t}.tex": settings_table(r, t) for t in TASK if any(parts(n)[1] == t for n in r["detail"])},
+    files = {"g3_main.tex": main_table(r),
              "macros_g3.tex": "".join(f"\\newcommand{{\\CThreeGThree{k}}}{{{v}}}\n" for k, v in macros(r))}
+    for part, end in (("full", ""), ("split1", "_split1")):
+        have = [parts(n) for n in r["detail"] if part in r["detail"][n]]
+        files |= {f"g3_baselines_{MODEL[m][0].lower()}{end}.tex": baseline_table(r, m, part) for m in MODEL if any(m == x for x, _ in have)}
+        files |= {f"g3_settings_{t}{end}.tex": settings_table(r, t, part) for t in TASK if any(t == x for _, x in have)}
     out = Path(a.out_dir)
     out.mkdir(parents=True, exist_ok=True)
     for name, text in files.items():
