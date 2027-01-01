@@ -404,6 +404,24 @@ def test_c3b_is_picked_when_a_run_calibrated_it(tmp_path):
     assert len(grid["configs"]) == 24
 
 
+def test_osdt_ends_short_of_a_target_at_its_end_setting(tmp_path):
+    """3.2 and 6.1 tokens per step: 2 and 8 are out of reach; one setting may serve two targets."""
+    for nfe, n in (((80, 42), 3), ((80, 78), 2)):
+        run = make_run(tmp_path, f"cal{n}", "gsm8k", cal_configs() + OSDT_CAL)
+        log = run / "t12.shard0of1.jsonl"
+        rows = [json.loads(x) for x in log.read_text().splitlines()]
+        for r in rows:
+            for cfg, f in zip(OSDT_CAL, nfe):
+                if r["config"] == pk.config_key(cfg):
+                    r.update(n_forward=f, tokens_per_step=256 / f)
+        log.write_text("".join(json.dumps(r) + "\n" for r in rows))
+        grid = pk.pick_runs([run])["gsm8k"]
+        picks = [p for p in grid["picks"] if p["policy"] == "osdt"]
+        assert [p["unmatched_at_target"] for p in picks] == [True, n == 2, True]
+        assert len([c for c in grid["configs"] if c["policy"] == "osdt"]) == n
+        assert all(p["config_key"] in grid["speed_of_config"] for p in picks)
+
+
 def test_on_a_train_split_the_main_pair_gets_a_fourth_setting_at_10(tmp_path):
     """Deviation 33; the grids of the test sets keep three speeds."""
     fast = [{"policy": "c3b", "beta": b} for b in (.05, 2.0)]
@@ -417,7 +435,7 @@ def test_on_a_train_split_the_main_pair_gets_a_fourth_setting_at_10(tmp_path):
     grid = pk.pick_runs([run])["gsm8k-train"]
     got = {p["policy"]: p for p in grid["picks"] if p["target_tokens_per_step"] == 10}
     assert set(got) == {"threshold", "c3b"} and all(p["speed"] == 4 for p in got.values())
-    assert len(grid["configs"]) == 26 and sorted(set(grid["speed_of_config"].values())) == [1, 2, 3, 4]
+    assert grid["targets"]["speed4"] == 10 and len(grid["configs"]) == 26 and sorted(set(grid["speed_of_config"].values())) == [1, 2, 3, 4]
 
 
 def test_c3b_and_osdt_can_both_be_picked_in_one_run(tmp_path):

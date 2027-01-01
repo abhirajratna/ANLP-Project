@@ -22,7 +22,7 @@ Input: one ``run_t12.py`` output directory per task, run with ``prereg/t12_cal.j
   target.  Knobs follow speed only, never fit-half accuracy.
 * A target above the fastest calibrated setting is served by that setting if it is within
   10% of the target.  Otherwise the run is refused (extend the grid by a new PR), except
-  KLASS at the top target: the fastest KLASS setting takes that slot, flagged
+  KLASS at the top target and OSDT at either end (deviation 33): the nearest setting takes that slot, flagged
   ``unmatched_at_target`` in ``picks`` with the speed it achieved.  Downstream matching
   reads it as '---' at 8 (history 2 caps KLASS at 32/3 = 10.7 tokens per step).
 * Refuses any run whose meta ``half`` is not ``fit``, which has no manifest to check against,
@@ -177,13 +177,15 @@ def pick_for_target(policy: str, points: list[tuple], target: float,
         fastest = max(range(len(ys)), key=ys.__getitem__)
         if ys[fastest] >= target * (1 - tolerance):
             return whole(fastest)
-        if policy == "klass" and target == max(TARGETS):
+        if policy == "osdt" or policy == "klass" and target == max(TARGETS):
             return whole(fastest, unmatched=True)
         raise OutOfRange(f"{policy}: fastest calibrated setting is {ys[fastest]:.2f} tok/step, "
                          f"target {target:g}")
     if j == 0:
         if ys[0] <= target * (1 + tolerance):
             return whole(0)
+        if policy == "osdt":                              # eps and kappa only lower its thresholds
+            return whole(0, unmatched=True)
         raise OutOfRange(f"{policy}: slowest calibrated setting is {ys[0]:.2f} tok/step, "
                          f"target {target:g}")
     y0, y1 = ys[j - 1], ys[j]                             # y0 < target <= y1
@@ -302,8 +304,10 @@ def build_grid(task: str, meas: dict, n_problems: int, meta: dict) -> dict:
             except OutOfRange as exc:
                 sys.exit(f"{task}: {exc}; the calibration grid does not bracket this target")
             cfg = {"policy": pol, **knobs}
-            chosen[pol].append(cfg)
-            slots[config_key(cfg)] = slot
+            # One end setting of OSDT may serve two targets: decoded once, under the first's slot.
+            if not (pol == "osdt" and cfg in chosen[pol]):
+                chosen[pol].append(cfg)
+                slots[config_key(cfg)] = slot
             picks.append({"policy": pol, "speed": slot, "target_tokens_per_step": target,
                           "config_key": config_key(cfg), "knobs": knobs, **info})
     for pol in policies:
@@ -323,7 +327,8 @@ def build_grid(task: str, meas: dict, n_problems: int, meta: dict) -> dict:
                  "task only (scripts/pick_knobs.py)."),
         "status": "calibrated", "task": task, "half_used_for_calibration": "fit",
         "speed_metric": SPEED_METRIC,
-        "targets": {"speed1": TARGETS[0], "speed2": TARGETS[1], "speed3": TARGETS[2]},
+        "targets": {"speed1": TARGETS[0], "speed2": TARGETS[1], "speed3": TARGETS[2],
+                    **({"speed4": EXTRA_TARGET} if task.endswith("-train") else {})},
         "matching": MATCHING,
         "calibration": {"n_problems": n_problems, "run_id": meta.get("run_id"),
                         "configs_sha256": meta.get("configs_sha256"),

@@ -5,6 +5,9 @@
     python scripts/g3_main_test.py --cell RUN GRID VERDICTS [--cell ...] --out artifacts/c3/g3_main_test.json
 
     python scripts/g3_main_test.py --speeds RUN GRID        # before anything is scored: are 4 and 8 reached?
+    python scripts/g3_main_test.py --speeds RUN GRID --extra-grid EXTRA.json    # if not: the one more setting
+
+Decode EXTRA.json like the sweep, into a directory of its own, and add ``--extra RUN2 EXTRA.json VERDICTS2``.
 
 One ``--cell`` per model and task: a ``run_t12.py --half all`` directory, the grid it ran (its speed slots
 name the settings; rows at a conformal budget have none) and the verdicts.  The main test needs all of
@@ -31,12 +34,16 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from c3.data.tasks import load_split  # noqa: E402
 from c3.provenance import collect as provenance, sha256_file  # noqa: E402
 from c3.stats import boot_pvalue, doc_boot_counts, holm, percentile_ci  # noqa: E402
+import pick_knobs as K  # noqa: E402
+from run_t12 import IDENTITY  # noqa: E402
 
 MODELS = ("llada-8b-instruct", "dream-7b-instruct")
 SIZE = {"gsm8k": 1319, "mbpp": 500, "humaneval": 164}
 TESTED = ("gsm8k", "mbpp")                    # HumanEval: no fitting data, 164 problems
 CELLS = [(m, t) for m in MODELS for t in TESTED]
 OURS, MAIN = "c3b", "threshold"
+BASELINES = ("threshold", "topk_conf", "margin", "entropy_bounded", "klass", "pc_sampler", "osdt", "c3a")
+N_SETTINGS = 4                                # of C3b and of the threshold, before the one more
 SPEEDS, MAIN_SPEEDS = (2.0, 4.0, 8.0), (4.0, 8.0)
 REACH = 0.10                                  # of the target: how far a line may be extended
 NARROW = 0.05                                 # a segment whose speeds differ by less is not extended
@@ -92,23 +99,78 @@ def load_cell(run, grid_path, verdicts_path=None) -> dict:
         raise SystemExit(f"{run}: {len(docs)} of {SIZE[task]} problems, {len(lost)} records missing, e.g. {lost[:3]}")
     get = lambda i: np.array([[rec[k, d][i] for d in docs] for k in keys], float)
     cell = {"model": model, "task": task, "docs": docs, "keys": keys, "settings": settings, "nfe": get(0),
+            "identity": _shardless(m), "extends": grid.get("extends"),
+            "configs": {K.config_key(c): c for c in grid["configs"] if K.config_key(c) in keys},
             "right": get(1), "gen_length": int(m["gen_length"]), "manifest": m.get("manifest"),
             "inputs": {"run": str(run), "run_ids": sorted({x["run_id"] for x in metas}),
                        "grid": {"path": str(grid_path), "sha256": sha256_file(grid_path)},
                        "verdicts": {"path": str(verdicts_path), "sha256": sha256_file(verdicts_path)} if verdicts_path else None,
                        "calibrator_sha256_by_kind": m.get("calibrator_sha256_by_kind"),
                        "task_jsonl_sha256": m.get("task_jsonl_sha256")}}
-    done = np.isfinite(cell["nfe"]).all(0)
-    if done.mean() < FINISHED:
-        raise SystemExit(f"{run}: every setting finished only {int(done.sum())} of {len(docs)} problems; failures: "
-                         f"{ {k: int(n) for k, n in zip(keys, np.isnan(cell['nfe']).sum(1)) if n} }")
+    check_finished(cell)
     return cell
 
 
-def _shardless(meta: dict) -> tuple:
-    return tuple(json.dumps(meta.get(f), sort_keys=True) for f in (
-        "model", "model_revision", "precision", "task", "task_jsonl_sha256", "half", "gen_length", "block_length",
-        "prompt", "configs_sha256", "calibrator_sha256_by_kind", "osdt_schedule_sha256"))
+def _shardless(meta: dict) -> dict:
+    return {f: meta.get(f) for f in IDENTITY if f not in ("shard", "num_shards")}
+
+
+def extra_grid(cell: dict, grid_path) -> dict | None:
+    """The grid of the one more setting that C3b or the threshold gets for a target it misses; None if neither
+    does.  Set from speed alone: extrapolated in the coordinates of ``pick_knobs.py``."""
+    one = curves(cell, np.empty((0, len(cell["docs"]))), np.ones(len(cell["docs"]), bool))
+    new = []
+    for p in (OURS, MAIN):
+        v = one[p][0][0]
+        miss = [t for t in MAIN_SPEEDS if not reaches(v, t)]
+        if not miss:
+            continue
+        slow = v.max() < miss[-1]
+        aim = K.EXTRA_TARGET if slow else min(K.TARGETS)
+        order = np.argsort(-v if slow else v)           # from the setting nearest the target
+        i = order[0]
+        far = [j for j in order if max(v[i], v[j]) / min(v[i], v[j]) >= 1 + NARROW]
+        if not far:
+            raise SystemExit(f"{p}: all its settings run at one speed, {v[i]:.2f}; no knob can be set from them")
+        ci, cj = (cell["configs"][cell["settings"][p][k]] for k in (i, far[0]))
+        w = np.log(aim / v[i]) / np.log(v[far[0]] / v[i])
+        x = tuple(a + w * (b - a) for a, b in zip(K._coords(p, ci), K._coords(p, cj)))
+        cfg = {"policy": p, **K._build(p, x, ci)}
+        if K.config_key(cfg) in cell["keys"]:
+            raise SystemExit(f"{p}: the new setting {K.config_key(cfg)} is one it already has")
+        new.append(cfg)
+    if not new:
+        return None
+    grid = json.loads(Path(grid_path).read_text(encoding="utf-8"))
+    return {"what": "Deviation 33: one more setting for a decoder that misses a target in this cell, from speed alone",
+            "task": grid.get("task"), "calibration": grid.get("calibration"), "extends": sha256_file(grid_path),
+            "cell": [cell["model"], cell["task"]], "configs": new, "picks": [],
+            "speed_of_config": {K.config_key(c): N_SETTINGS + 1 for c in new}}
+
+
+def join(cell: dict, extra: dict) -> dict:
+    """``cell`` with the settings of its extra run, which must differ from it in the grid only."""
+    same = {k: v for k, v in cell["identity"].items() if k != "configs_sha256"}
+    diff = [k for k, v in same.items() if extra["identity"].get(k) != v]
+    if extra["extends"] != cell["identity"]["configs_sha256"] or diff or extra["docs"] != cell["docs"]:
+        raise SystemExit(f"the extra run is not one of {cell['model']} on {cell['task']} (differs in {diff or 'the grid it extends'})")
+    if cell.get("extra"):
+        raise SystemExit(f"{cell['model']} on {cell['task']}: a second extra run; the rule allows one")
+    if set(extra["settings"]) - {OURS, MAIN} or any(len(v) != 1 for v in extra["settings"].values()):
+        raise SystemExit("an extra run holds one setting of C3b, of the threshold, or of each")
+    out = {**cell, "settings": {p: v + extra["settings"].get(p, []) for p, v in cell["settings"].items()},
+           "keys": cell["keys"] + extra["keys"], "configs": {**cell["configs"], **extra["configs"]},
+           "nfe": np.vstack([cell["nfe"], extra["nfe"]]), "right": np.vstack([cell["right"], extra["right"]]),
+           "extra": extra["keys"], "inputs": {**cell["inputs"], "extra": extra["inputs"]}}
+    check_finished(out)
+    return out
+
+
+def check_finished(cell: dict) -> None:
+    done = np.isfinite(cell["nfe"]).all(0)
+    if done.mean() < FINISHED:
+        raise SystemExit(f"{cell['model']} on {cell['task']}: every setting finished only {int(done.sum())} of {done.size} "
+                         f"problems; failures: { {k: int(n) for k, n in zip(cell['keys'], np.isnan(cell['nfe']).sum(1)) if n} }")
 
 
 # --------------------------------------------------------------------------- accuracy at an exact speed
@@ -139,6 +201,8 @@ def read_at(speed: np.ndarray, acc: np.ndarray, target) -> np.ndarray:
     target or the end segment nearest to it."""
     order = np.argsort(speed, axis=1, kind="stable")
     x, y = np.log2(np.take_along_axis(speed, order, 1)), np.take_along_axis(acc, order, 1)
+    if x.shape[1] == 1:                       # one setting: only ever asked at its own speed
+        return y[:, 0]
     t = np.broadcast_to(np.log2(target), len(x))
     j = np.clip((x < t[:, None]).sum(1), 1, x.shape[1] - 1)[:, None]
     x0, x1 = np.take_along_axis(x, j - 1, 1)[:, 0], np.take_along_axis(x, j, 1)[:, 0]
@@ -197,22 +261,24 @@ def analyse_cell(cell: dict, counts: np.ndarray, where: np.ndarray, at: dict) ->
             "c3b_minus_threshold": estimate(draws) if draws is not None else None}, draws
 
 
-def verdict(full: dict, one: dict, loss: bool | None = None, gain: bool | None = None) -> str:
-    """The sentence the rule allows.  ``gain`` / ``loss``: what the test on the full set found (default: its 95%
-    interval)."""
-    gain = full["ci"][0] > 0 if gain is None else gain
-    loss = full["ci"][1] < 0 if loss is None else loss
-    if gain:
-        return BETTER if one["ci90"][0] > 0 else "gain not established on split == 1"
-    return WORSE if loss else "no difference detected"
+def verdict(full: dict, one: dict, holm: bool = True) -> str:
+    """The sentence the rule allows.  ``holm``: did a cell's test survive Holm?"""
+    if full["ci"][0] <= 0 <= full["ci"][1]:
+        return "no difference detected"
+    if not holm:
+        return "no claim: not significant after Holm"
+    if full["ci"][1] < 0:
+        return WORSE
+    return BETTER if one["ci90"][0] > 0 else "gain not established on split == 1"
 
 
 BETTER, WORSE = "C3b is better", "C3b is worse"
 
 
 def beats_every(cell: dict) -> bool:
-    """Every difference at the main speeds: 95% interval above 0, and the 90% one on split 1."""
-    return all("difference" in r and r["difference"][ci][0] > 0
+    """All eight baselines are there, and every difference at the main speeds has its 95% interval above 0, and the
+    90% one on split 1."""
+    return set(BASELINES) <= set(cell["full"]["c3b_minus"]) and all("difference" in r and r["difference"][ci][0] > 0
                for s, ci in (("full", "ci"), ("split1", "ci90"))
                for rows in cell[s]["c3b_minus"].values() for r in (rows[f"{t:g}"] for t in MAIN_SPEEDS))
 
@@ -224,6 +290,11 @@ def analyse(cells: list[dict], splits: dict, n_boot: int = 10_000, without: dict
     if len(set(have)) != len(have) or set(CELLS) - set(have) != set(without):
         raise SystemExit(f"the main test needs each of {CELLS} once, or a reason for each missing one (--without); "
                          f"given {have}, without {sorted(without)}")
+    for c in cells:
+        for p in (OURS, MAIN):
+            n = len(c["settings"].get(p, ()))
+            if n != N_SETTINGS + sum(k.startswith(p + "[") for k in c.get("extra", ())):
+                raise SystemExit(f"{c['model']} on {c['task']}: {n} settings of {p}; the rule gives it {N_SETTINGS}")
     out, draws, docs, counts = {}, {}, {}, {}
     for c in cells:
         t, at = c["task"], plan(c)
@@ -243,7 +314,8 @@ def analyse(cells: list[dict], splits: dict, n_boot: int = 10_000, without: dict
     names = [f"{m}/{t}" for m, t in CELLS if (m, t) not in without]
     claims = {n: {"difference": out[n]["full"]["c3b_minus_threshold"], "split1": out[n]["split1"]["c3b_minus_threshold"],
                   "speeds": out[n]["full"]["main_speeds_used"], "signs_differ": out[n]["full"]["signs_differ"],
-                  "verdict": "no claim: the main test was not made", "beats_every_baseline": False} for n in names}
+                  "verdict": "no claim: the main test was not made", "beats_every_baseline": False,
+                  "baselines_missing": sorted(set(BASELINES) - set(out[n]["full"]["c3b_minus"]))} for n in names}
     res = {"what": "C3b minus the raw threshold, accuracy at equal speed (deviation 33)", "main": None,
            "without": {f"{m}/{t}": why for (m, t), why in without.items()}, "cells": claims, "detail": out,
            "n_boot": n_boot, "seed": SEED}
@@ -259,8 +331,7 @@ def analyse(cells: list[dict], splits: dict, n_boot: int = 10_000, without: dict
         if res["main"]["verdict"] not in (BETTER, WORSE):
             k["verdict"] = "not tested: no main claim"
             continue
-        up = k["difference"]["value"] > 0
-        k["verdict"] = verdict(k["difference"], k["split1"], loss=bool(reject[i] and not up), gain=bool(reject[i] and up))
+        k["verdict"] = verdict(k["difference"], k["split1"], holm=bool(reject[i]))
         k["beats_every_baseline"] = k["verdict"] == BETTER and beats_every(out[n])
     return res
 
@@ -284,18 +355,36 @@ def main(argv=None) -> int:
                     help="a cell that cannot be had; nothing is claimed then")
     ap.add_argument("--speeds", nargs=2, action="append", default=[], metavar=("RUN", "GRID"),
                     help="only print the speeds, before anything is scored; exit 1 if C3b or the threshold misses 4 or 8")
+    ap.add_argument("--extra-grid", metavar="OUT", help="with one --speeds: write the one more setting it needs")
+    ap.add_argument("--extra", nargs=3, action="append", default=[], metavar=("RUN", "GRID", "VERDICTS"),
+                    help="the run of such a grid; it joins its cell")
     ap.add_argument("--out")
     a = ap.parse_args(argv)
     if a.speeds:
         if a.cell or a.out:
             raise SystemExit("--speeds goes alone: it is read before anything is scored")
-        return 0 if all([show_speeds(load_cell(*x)) for x in a.speeds]) else 1
+        cells = [load_cell(*x) for x in a.speeds]
+        good = all([show_speeds(c) for c in cells])
+        if a.extra_grid:
+            if len(cells) != 1 or Path(a.extra_grid).exists():
+                raise SystemExit("--extra-grid takes one --speeds and a new file name")
+            grid = extra_grid(cells[0], a.speeds[0][1])
+            if grid:
+                Path(a.extra_grid).write_text(json.dumps(grid, indent=1) + "\n", encoding="utf-8", newline="\n")
+                print(f"[g3] one more setting: {list(grid['speed_of_config'])} -> {a.extra_grid}")
+        return 0 if good else 1
     if not a.cell or not a.out:
         raise SystemExit("give --cell and --out, or --speeds")
     if Path(a.out).exists():
         raise SystemExit(f"{a.out} exists: artefacts are append-only, choose a new name")
     manifests = {t: ROOT / "artifacts" / f"split_manifest_{t}.json" for t in TESTED}
-    res = analyse([load_cell(*c) for c in a.cell], {t: load_split(p, t) for t, p in manifests.items()},
+    cells = [load_cell(*c) for c in a.cell]
+    for x in (load_cell(*e) for e in a.extra):
+        i = [n for n, c in enumerate(cells) if (c["model"], c["task"]) == (x["model"], x["task"])]
+        if not i:
+            raise SystemExit(f"an extra run of {x['model']} on {x['task']}, which is not among the cells")
+        cells[i[0]] = join(cells[i[0]], x)
+    res = analyse(cells, {t: load_split(p, t) for t, p in manifests.items()},
                   without={(m, t): why for m, t, why in a.without})
     res["manifests"] = {t: sha256_file(p) for t, p in manifests.items()}
     res["provenance"] = provenance()
