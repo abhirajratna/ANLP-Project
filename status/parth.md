@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2027-01-01T16:39:55Z
+updated: 2027-01-01T16:59:44Z
 branch: parth/c3-paper-macros
 ---
-Reviewed t12_speed_copy.py (no problems); waiting for the speed pilot's data and grid
+#132 merged; waiting for the speed pilot's data and grid (job 159483, due ~18:05Z)
