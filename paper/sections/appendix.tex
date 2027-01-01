@@ -36,10 +36,11 @@ with no examples and with \CTwoLladaProbeShots{} of the same schema and $\rho$ b
 slot in every cell. This measures in-context learning on this probe, not what LLaDA does on text it
 knows. With examples, at $\rho=0$ and $k=1$, (B) is \CTwoLladaProbeBSlotShot{} nats per slot, worse
 than a uniform guess over the allowed values (\CTwoLladaProbeBSlotUniform) and than the posterior
-mean of a Dirichlet(1) prior after counting the same examples (\CTwoLladaProbeBSlotReader): the model
-has not learned the list of values. (A) at $k=8$, $\rho=1$ under the confidence rule is
-\CTwoLladaProbeASlotKEightRhoOne{} per slot, above both references, so the run does not rule out the
-crossover of \S\ref{sec:c2-results} in an 8B model that knows the values.
+mean of a Dirichlet(1) prior after counting the same examples (\CTwoLladaProbeBSlotReader): it puts
+probability outside the allowed values or on the wrong ones among them; we did not separate the two.
+(A) at $k=8$, $\rho=1$ with examples under the confidence rule is
+\CTwoLladaProbeASlotKEightRhoOne{} per slot, above both $\rho=0$ references, so the run does not
+rule out the crossover of \S\ref{sec:c2-results} in an 8B model with better marginals.
 
 % 256 tokens: config.max_tokens in both T10 JSONs (the C1 length filter); ids: documents.last_doc_id.
 % Passes: 299.9M / 99.98M tokens (artifacts/probe/main_variant.json) over 200k instances of ~84 tokens (c3/probe).
