@@ -217,7 +217,8 @@ def state_units(doc_id, state_id) -> np.ndarray:
     return np.asarray(np.unique(pair, return_inverse=True)[1]).ravel().astype(np.int64)
 
 
-def budget_loss_matrix(p, agree, state_id, doc_id, betas) -> tuple[np.ndarray, np.ndarray]:
+def budget_loss_matrix(p, agree, state_id, doc_id, betas, adj: float = 0.0,
+                       position=None) -> tuple[np.ndarray, np.ndarray]:
     """``(losses, docs)``: per document, the share of a step's eligible positions it
     commits wrongly, replayed at every budget in ``betas``.
 
@@ -226,8 +227,14 @@ def budget_loss_matrix(p, agree, state_id, doc_id, betas) -> tuple[np.ndarray, n
 
     A state is the pair ``(doc_id, state_id)``: a sharded run numbers its states from
     zero in each shard, so the id alone does not name one.
+
+    ``adj`` > 0 replays ``budget_greedy``, whose order needs every row's sequence ``position``.
+    That order does not depend on beta either, so the loss stays monotone.
     """
-    from .decode.policies import _stable_order
+    from .decode.policies import _stable_order, budget_greedy
+
+    if adj and position is None:
+        raise ValueError("a neighbour cost needs the positions")
 
     p = np.asarray(p, dtype=np.float64)
     y = np.asarray(agree, dtype=np.float64)
@@ -246,6 +253,11 @@ def budget_loss_matrix(p, agree, state_id, doc_id, betas) -> tuple[np.ndarray, n
     if y.size and not np.all((y == 0.0) | (y == 1.0)):
         raise ValueError("agree must be 0 or 1; the loss counts wrong commits")
 
+    def greedy(pp, at):
+        by = np.argsort(at, kind="stable")      # the decoder lists a block left to right; ties follow that
+        o, _, _, spent = budget_greedy(pp[by], at[by], np.inf, adj, full=True)
+        return by[o], spent
+
     docs, doc_inv = np.unique(d, return_inverse=True)
     totals = np.zeros((docs.size, betas.size))
     n_states = np.zeros(docs.size)
@@ -258,8 +270,11 @@ def budget_loss_matrix(p, agree, state_id, doc_id, betas) -> tuple[np.ndarray, n
     for sl in np.split(np.arange(unit.size), np.flatnonzero(np.diff(unit[order])) + 1):
         rows = order[sl]
         pp, yy = p[rows], y[rows]
-        o = _stable_order(pp)
-        spent = np.cumsum(1.0 - pp[o])
+        if adj:
+            o, spent = greedy(pp, np.asarray(position)[rows])
+        else:
+            o = _stable_order(pp)
+            spent = np.cumsum(1.0 - pp[o])
         wrong = np.cumsum(1.0 - yy[o])
         # n(beta) for every beta at once; at least one position always commits.
         n = np.maximum(1, np.searchsorted(spent, betas, side="right"))

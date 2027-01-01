@@ -12,6 +12,9 @@ is above alpha the budget is recalibrated on those documents, with the calibrato
 on train, and its guarantee covers ``split == 1`` only; otherwise the train budget stays and
 its guarantee is conditional on exchangeability.  Both budgets and both risks are written in
 either case.  The rule was fixed before any G3 trace existed; there is nothing to tune here.
+
+``--budgets``: the output of ``c3b_adj_budget.py`` on this fit, when C3b has a neighbour cost.  Its budgets
+are checked in place of the fit's, replayed with that cost.
 """
 from __future__ import annotations
 
@@ -24,9 +27,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import numpy as np
 
-from fit_c3b_calibrator import load_fit_rows, refuse_overwrite, trace_design
+from c3b_adj_budget import scored_rows
+from fit_c3b_calibrator import refuse_overwrite, trace_design
 from c3.assemble import arm_filter, read_trace_table, trace_meta
-from c3.calibrators import BLOCK_FEATURES, PositionLogistic
 from c3.crc import budget_loss_matrix, crc_threshold
 from c3.data.tasks import base_task, load_split
 from c3.provenance import collect as provenance, sha256_file
@@ -108,6 +111,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--fit", required=True)
+    ap.add_argument("--budgets", default=None, help="c3b_adj_budget.py's output on this fit")
     ap.add_argument("--traces", required=True)
     ap.add_argument("--manifest", required=True, help="the TEST task's split manifest")
     ap.add_argument("--n-boot", type=int, default=10_000)
@@ -117,35 +121,36 @@ def main(argv=None) -> int:
 
     fit, meta = json.loads(Path(a.fit).read_text()), trace_meta(a.traces)
     check_inputs(fit, meta)
+    adj, crc = 0.0, fit["crc"]
+    if a.budgets:
+        b = json.loads(Path(a.budgets).read_text())
+        if b["inputs"]["fit"]["sha256"] != sha256_file(a.fit):
+            raise SystemExit(f"{a.budgets} holds budgets of another fit than {a.fit}")
+        adj, crc = float(b["adj"]), b["crc"]
     split = load_split(a.manifest, meta["dataset"])
     want = sorted(d for d, h in split.items() if h == 0)
     missing = check_coverage(a.traces, fit["arms"], want, meta)
-    cal = PositionLogistic.from_dict(fit["calibrator"])
-    structural = tuple(fit["structural_features"])
-    rows = load_fit_rows(a.traces, fit["arms"], want,
-                         tuple(f for f in cal.position_features if f not in structural),
-                         structural, int(fit["block_length"]), active_block_only=True,
-                         block_features=[f for f in cal.field_features if f in BLOCK_FEATURES])
-    names = list(cal.position_features) + list(cal.field_features)
-    grid = np.asarray(fit["crc"]["grid"], np.float64)
-    L, docs = budget_loss_matrix(cal.predict_arrays(rows.pos.ell, rows.features(names)),
-                                 rows.pos.agree, rows.pos.state_id, rows.pos.doc_id, grid)
+    rows, p = scored_rows(fit, a.traces, want)
+    grid = np.asarray(crc["grid"], np.float64)
+    L, docs = budget_loss_matrix(p, rows.pos.agree, rows.pos.state_id, rows.pos.doc_id, grid,
+                                 adj=adj, position=rows.pos.position)
     counts = doc_boot_counts(docs.size, a.n_boot, label="c3b-budget-transfer").astype(np.float64)
-    levels = transfer(L, grid, fit["crc"]["levels"], counts)
+    levels = transfer(L, grid, crc["levels"], counts)
 
     rec = {"what": "conformal budgets calibrated on train, checked on split == 0 of the test set",
            "task": base_task(meta["dataset"]), "holdout": "split == 0 only; split == 1 is not read",
            "rule": "recalibrate on split == 0 when the 95% interval of the risk lies above alpha "
                    "(deviation 28)",
            "n_docs": int(docs.size), "n_split0": len(want),
-           "missing_docs": missing,
+           "missing_docs": missing, "adj": adj,
            "n_boot": a.n_boot, "levels": levels,
            "note": "A risk above alpha whose interval includes alpha keeps the train budget; both "
                    "are printed so that a reader can see it. A recalibrated budget uses the "
                    "documents that triggered it, so its guarantee is not exact given the trigger; "
                    "the trigger needs high losses there, which make the budget smaller.",
            "inputs": {k: {"path": p, "sha256": sha256_file(p)} for k, p in
-                      (("fit", a.fit), ("traces", a.traces), ("manifest", a.manifest))},
+                      (("fit", a.fit), ("traces", a.traces), ("manifest", a.manifest),
+                       *((("budgets", a.budgets),) if a.budgets else ()))},
            "provenance": provenance()}
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
