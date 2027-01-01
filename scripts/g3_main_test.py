@@ -221,11 +221,15 @@ def check_finished(cell: dict) -> None:
 
 
 # --------------------------------------------------------------------------- accuracy at an exact speed
+def _weights(cell: dict, counts: np.ndarray, where: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """(draws x problems of the slice, row 0 the data itself; which of these problems every setting finished)."""
+    return (np.vstack([np.ones(int(where.sum())), counts]).astype(np.float64), np.isfinite(cell["nfe"]).all(0)[where])
+
+
 def curves(cell: dict, counts: np.ndarray, where: np.ndarray) -> dict:
     """{policy: (speed, accuracy)}, each draws x settings, row 0 the data itself.  ``where``: the slice."""
-    w = np.vstack([np.ones(int(where.sum())), counts]).astype(np.float64)
+    w, done = _weights(cell, counts, where)
     nfe, right = cell["nfe"][:, where], cell["right"][:, where]
-    done = np.isfinite(cell["nfe"]).all(0)[where]
     n_done = w[:, done].sum(1)[:, None]
     speed = cell["gen_length"] * n_done / (w[:, done] @ nfe[:, done].T)
     acc = (w @ right.T) / w.sum(1)[:, None]
@@ -294,6 +298,14 @@ def share_after_end(cell: dict, where: np.ndarray) -> list:
     return [float(x) for x in cell["after_end"][:, use].sum(1) / cell["nfe"][:, use].sum(1)]
 
 
+def end_draws(cell: dict, counts: np.ndarray, where: np.ndarray, policy: str) -> np.ndarray:
+    """``share_after_end`` of a decoder's settings in every resample: draws x settings, as in ``curves``."""
+    w, done = _weights(cell, counts, where)
+    i = [cell["keys"].index(k) for k in cell["settings"][policy]]
+    end, nfe = (cell[f][i][:, where][:, done] for f in ("after_end", "nfe"))
+    return (w[:, done] @ end.T) / (w[:, done] @ nfe.T)
+
+
 def rows_apart(cell: dict, counts: np.ndarray, where: np.ndarray, part: str) -> dict:
     """``at_budget``, one row per alpha, and ``published``, one per setting of deviation 38.  Speeds are over the problems
     that every setting finished, these rows included, so the lines are read on the same problems.  None: the line of
@@ -342,6 +354,8 @@ def analyse_cell(cell: dict, counts: np.ndarray, where: np.ndarray, at: dict) ->
                 row["threshold"] = estimate(read_at(*c[MAIN], u)) if ok else None
             if p == MAIN and t in MAIN_SPEEDS:
                 main[t] = mine - theirs
+                a, b = (read_at(c[q][0], end_draws(cell, counts, where, q), t) for q in (OURS, MAIN))
+                row["after_end"] = {"c3b": estimate(a), "baseline": estimate(b), "difference": estimate(a - b)}
         against[p][f"{t:g}"] = row
     draws = np.mean(list(main.values()), axis=0) if main else None
     return {"n": int(where.sum()), "n_failed": {k: int(np.isnan(cell["nfe"][i, where]).sum())
