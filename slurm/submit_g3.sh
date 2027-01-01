@@ -10,6 +10,8 @@
 #   bash slurm/submit_g3.sh dev <tag> <grid> <C3b calibrator> [limit]   # LLaDA, development problems
 #   bash slurm/submit_g3.sh fit              # C3a, and C3b with those features (after features)
 #   bash slurm/submit_g3.sh knobs            # speeds of every decoder's settings, 50 train problems (after fit, osdt)
+#   C3_ADJ=2 bash slurm/submit_g3.sh adjbudget   # budgets for the chosen neighbour cost, if it is above 0; then
+#                                            # C3_ADJ=2 for transfer as well
 #   bash slurm/submit_g3.sh transfer         # do the conformal budgets hold on split 0? (after fit)
 #   bash slurm/submit_g3.sh sweep            # the full test sets, once; every input committed
 #   C3_TASKS=gsm8k bash slurm/submit_g3.sh extra <model> <grid>   # deviation 33's one more setting
@@ -29,6 +31,7 @@ mkdir -p logs
 unset C3_LIMIT C3_NUM_SHARDS C3_PRESET C3_REPEAT C3_DOCS C3_BATCH_SIZE C3_MODEL_PATH C3_MODEL_REMOTE \
     C3_CONFIGS C3_CALIBRATOR C3_OSDT_SCHEDULE C3_PROMPT C3_FEWSHOT C3_MERGE_ARGS C3_CORPUS \
     C3_EXTRA_ARGS
+ADJ="${C3_ADJ:+,C3_ADJ=$C3_ADJ}"            # only adjbudget and transfer read it
 LOG="${C3_JOBS_LOG:-logs/g3_jobs.txt}"
 PERSIST="${C3_PERSIST:-/home2/$USER/c3-runs}"
 T="$PERSIST/corpus/tasks"
@@ -117,10 +120,10 @@ dev)    # deviation 32, step 2: first prereg/g3_dev_speed.json with limit 50, th
         --export="ALL,C3_MODEL=llada-8b-instruct,C3_TASK=gsm8k-train,C3_HALF=fit,C3_TAG=$TAG,C3_NUM_SHARDS=$SHARDS,C3_CONFIGS=$GRID,C3_CALIBRATOR=$CAL${LIMIT:+,C3_LIMIT=$LIMIT},C3_EXTRA_ARGS=--doc-ids artifacts/c3/g3_dev_docs_gsm8k-train.json" \
         slurm/t12.sbatch
     ;;
-features|fit)   # deviation 32, step 1, then the fits it decides, on the merged train traces; CPU only
+features|fit|adjbudget)   # deviation 32, step 1, then the fits it decides, and budgets for a neighbour cost, on the merged train traces; CPU only
     for m in $MODELS; do for t in $TASKS; do t="$t-train"; run="g3-$m-$t"
         submit "$1:$run" --job-name="c3-$1-$m-$t" \
-            --export="ALL,C3_STEP=$1,C3_RUN=$run,C3_MODEL=$m,C3_TASK=$t" slurm/c3b_features.sbatch
+            --export="ALL,C3_STEP=$1,C3_RUN=$run,C3_MODEL=$m,C3_TASK=$t$ADJ" slurm/c3b_features.sbatch
     done; done
     ;;
 transfer)   # LLaDA's split-0 test traces are C1's block-decoded runs, Dream's are the test stage's
@@ -131,7 +134,7 @@ transfer)   # LLaDA's split-0 test traces are C1's block-decoded runs, Dream's a
             *) run="g3test-$m-$t-split0" ;;
         esac
         submit "transfer:$m-$t" --job-name="c3-transfer-$m-$t" \
-            --export="ALL,C3_STEP=transfer,C3_RUN=$run,C3_MODEL=$m,C3_TASK=$t" slurm/c3b_features.sbatch
+            --export="ALL,C3_STEP=transfer,C3_RUN=$run,C3_MODEL=$m,C3_TASK=$t$ADJ" slurm/c3b_features.sbatch
     done; done
     ;;
 knobs)
@@ -162,7 +165,7 @@ merge)
         slurm/merge_validate.sbatch
     ;;
 *)
-    sed -n '2,23p' "$0"
+    sed -n '2,25p' "$0"
     exit 2
     ;;
 esac

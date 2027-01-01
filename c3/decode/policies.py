@@ -373,7 +373,7 @@ def budget_prefix(p: np.ndarray, beta: float) -> tuple[np.ndarray, int, float]:
 
 
 def budget_greedy(p: np.ndarray, positions: np.ndarray, beta: float,
-                  adj: float) -> tuple[np.ndarray, int, float]:
+                  adj: float, full: bool = False) -> tuple:
     """``budget_prefix`` when a position next to one already chosen in this step costs more.
 
     A position's cost is ``(1 - pi_hat) * (1 + adj)`` if a direct neighbour (distance 1) was
@@ -383,7 +383,8 @@ def budget_greedy(p: np.ndarray, positions: np.ndarray, beta: float,
     text without blocks: it is largest for a commit next to an earlier one of the same step.
 
     beta only decides where the sequence stops, never its order, so the sets committed at
-    growing beta are nested, which the conformal calibration of beta needs.
+    growing beta are nested, which the conformal calibration of beta needs.  ``full`` also returns
+    the running cost after every position, so that calibration can replay many beta at once.
     """
     c = 1.0 - np.asarray(p, dtype=np.float64)
     pos = np.asarray(positions, dtype=np.int64)
@@ -398,7 +399,8 @@ def budget_greedy(p: np.ndarray, positions: np.ndarray, beta: float,
         left[i] = False
         near |= np.abs(pos - pos[i]) == 1
     n = max(1, int(np.searchsorted(np.asarray(spent), beta, side="right")))
-    return np.asarray(order, dtype=np.int64), n, spent[n - 1]
+    out = np.asarray(order, dtype=np.int64), n, spent[n - 1]
+    return (*out, np.asarray(spent)) if full else out
 
 
 @dataclass
@@ -432,8 +434,8 @@ class C3b:
     ``fit_c3b_calibrator.budget_realisation`` reports the share of forced steps.
 
     *Neighbours.*  With ``adj`` > 0 the step is filled by ``budget_greedy``, which charges a
-    position more once its neighbour is in the same step.  A development variant (deviation 32):
-    no conformal budget has been calibrated for it.
+    position more once its neighbour is in the same step.  A development variant (deviation 32);
+    its conformal budgets come from ``scripts/c3b_adj_budget.py``, not from the fit.
     """
 
     beta: float

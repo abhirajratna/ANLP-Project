@@ -39,6 +39,11 @@ def add_budgets(grid: dict, transfer: dict, transfer_ref: dict) -> dict:
     got = transfer["inputs"]["fit"]["sha256"]
     if want != got:
         raise SystemExit(f"the grid's C3b calibrator is {want}, the budgets are of {got}")
+    adj = float(transfer.get("adj", 0.0))
+    theirs = {float(c.get("adj", 0.0)) for c in grid["configs"] if c["policy"] == "c3b"}
+    if theirs - {adj}:
+        raise SystemExit(f"the grid's C3b has neighbour cost {sorted(theirs)}, the budgets {adj:g}: "
+                         f"another rule (c3b_adj_budget.py, then c3b_budget_transfer.py --budgets)")
     configs, budgets = list(grid["configs"]), []
     have = {config_key(c) for c in configs}
     for r in transfer["levels"]:
@@ -46,7 +51,7 @@ def add_budgets(grid: dict, transfer: dict, transfer_ref: dict) -> dict:
         if r["beta"] is not None:
             if r["guarantee"] not in (SPLIT1, CONDITIONAL):
                 raise SystemExit(f"alpha {r['alpha']}: unknown guarantee {r['guarantee']!r}")
-            cfg = {"policy": "c3b", "beta": float(r["beta"])}
+            cfg = {"policy": "c3b", "beta": float(r["beta"]), **({"adj": adj} if adj else {})}
             key = config_key(cfg)
             if key not in have:             # two alphas may share a budget
                 configs.append(cfg)

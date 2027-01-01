@@ -669,8 +669,10 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       and reported whatever it shows; the G1 version is not run beside it there.
     - *Guarantee.* The conformal loss is agreement with the reference token by token, on teacher-forced states, so it
       does not see the damage neighbours do to each other. If adj > 0 is chosen, the budget is calibrated with
-      `budget_greedy`, whose committed sets are nested in beta, and the paper says what the guarantee leaves out. Until that is
-      written, `scripts/add_crc_budgets.py` adds plain-rule rows only.
+      `budget_greedy`, whose committed sets are nested in beta, and the paper says what the guarantee leaves out. Written 1 Jan
+      2027, before any development decode: `scripts/c3b_adj_budget.py` calibrates beta on the calibration half of the frozen fit, at the
+      same levels; the grid of budgets is the fit's, continued at the same ratio up to 1 + adj times its top, because a position costs up to
+      that much more. `scripts/c3b_budget_transfer.py` then checks these budgets as in deviation 28.
 
 33. **Section 6: what the full test sweep has to show (31 Dec 2026; revised 1 Jan 2027 after abhiraj's and ojas's reviews;
     before any development decode, any fit on the train traces and any C3b decode of a `split == 1` problem).** Deviation 26 says
