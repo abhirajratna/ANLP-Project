@@ -243,8 +243,8 @@ def real(sweep, tmp_path):
 
 
 def test_an_extra_setting_is_decoded_alone_and_joins_its_cell(sweep, tmp_path, monkeypatch):
-    """Entropy-bounded stands in for C3b, which needs a fitted calibrator."""
-    monkeypatch.setattr(G, "OURS", "entropy_bounded")
+    """Entropy-bounded stands in for a version of C3b, which needs a fitted calibrator."""
+    monkeypatch.setattr(G.K, "C3B", ("c3b", "entropy_bounded"))
     grid, more = tmp_path / "grid.json", tmp_path / "more.json"
     cfgs = [{"policy": "entropy_bounded", "gamma": g} for g in (.5, 20.)] + [{"policy": "threshold", "tau": t} for t in (.9, .02)]
     cfgs += [{"policy": "pc_sampler", "k": 4, "lam": .25, "alpha": 10.}]
@@ -260,12 +260,28 @@ def test_an_extra_setting_is_decoded_alone_and_joins_its_cell(sweep, tmp_path, m
     c = G.join(cell, extra)
     assert c["keys"] == cell["keys"] + extra["keys"] and c["nfe"].shape == (7, 6) and len(c["extra"]) == 2
     assert c["settings"]["threshold"] == cell["settings"]["threshold"] + [G.K.config_key(new[1])]
+    assert c["settings"]["c3b"] == [G.K.config_key(x) for x in (*cfgs[:2], new[0])] and c["version"] == "entropy_bounded"
+    with pytest.raises(SystemExit, match="version of C3b"):
+        G.join(cell, {**extra, "version": "c3b"})
     with pytest.raises(SystemExit, match="allows one"):
         G.join(c, extra)
     with pytest.raises(SystemExit, match="not one of"):
         G.join(cell, {**extra, "extends": "another grid"})
     with pytest.raises(SystemExit, match="precision"):
         G.join(cell, {**extra, "identity": {**extra["identity"], "precision": "fp32x"}})
+
+
+def test_one_version_of_c3b_in_the_sweep(real, monkeypatch):
+    cells = [{**make_cell(m, t, law, seed=i), "version": "c3b_cut"} for i, (m, t) in enumerate(G.CELLS)]
+    splits = {t: {d: d % 2 for d in range(n)} for t, n in N.items()}
+    assert G.analyse(cells, splits, 50)["version"] == "c3b_cut"
+    cells[2]["version"] = "c3b"
+    with pytest.raises(SystemExit, match="the sweep runs one version"):
+        G.analyse(cells, splits, 50)
+    run_dir, grid, verdicts, _ = real
+    monkeypatch.setattr(G.K, "C3B", ("topk_conf", "threshold"))
+    with pytest.raises(SystemExit, match="holds C3b as"):
+        G.load_cell(run_dir, grid, verdicts)
 
 
 def test_a_real_run_is_read(real):

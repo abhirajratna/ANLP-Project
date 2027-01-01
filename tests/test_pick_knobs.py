@@ -522,6 +522,32 @@ def test_one_neighbour_cost_is_kept_of_a_run_with_all_three(tmp_path):
         pk.pick_runs([run], 8.0)
 
 
+def test_one_version_of_c3b_is_kept(tmp_path):
+    """Deviation 35: the knob run holds the budget and both cutoffs, the sweep one of them."""
+    versions = [{"policy": "c3b", "adj": 0.0, "beta": b} for b in (.1, 1.0, 20.0)]
+    versions += [{"policy": p, "tau": t} for p in pk.CUTS for t in (.95, .5, .1)]
+    run = make_run(tmp_path, "cal", "gsm8k-train", cal_configs())
+    log = run / "t12.shard0of1.jsonl"
+    rows = [json.loads(x) for x in log.read_text().splitlines()]
+    like = [r for r in rows if r["policy"] == "topk_conf"]
+    for c, s in zip(versions, (1.5, 5, 12) * 3):
+        rows += [{**{k: v for k, v in r.items() if k != "k"}, **c, "config": pk.config_key(c),
+                  "n_forward": 256 / s, "tokens_per_step": s} for r in like]
+    log.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    with pytest.raises(SystemExit, match="several versions of C3b"):
+        pk.pick_runs([run])
+    with pytest.raises(SystemExit, match="no neighbour cost"):
+        pk.pick_runs([run], 2.0, "c3b_cut")
+    for v in pk.C3B:
+        grid = pk.pick_runs([run], version=v)["gsm8k-train"]
+        mine = [c for c in grid["configs"] if c["policy"] in pk.C3B]
+        assert {c["policy"] for c in mine} == {v} and len(mine) == 4                  # 2, 4, 8 and 10 tokens per step
+        if v != "c3b":
+            taus = [c["tau"] for c in mine]
+            assert taus == sorted(taus, reverse=True) and all(.1 < t < .95 for t in taus)
+            assert all(set(c) == {"policy", "tau"} for c in mine)
+
+
 def test_the_g3_knob_grid_can_be_read_by_run_t12_and_rises_in_speed():
     import run_t12
     cfgs = json.loads((Path(pk.__file__).resolve().parents[1] / "prereg" / "g3_knobs.json").read_text())["configs"]

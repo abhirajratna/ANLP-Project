@@ -13,7 +13,7 @@ Input: one ``run_t12.py`` output directory per task, run with ``prereg/t12_cal.j
   aggregate tokens per forward pass.  It is not the mean of per-problem ratios (those
   differ by ~10% at tau 0.9).  Only problems every configuration of the run finished count.
 * topk_conf, margin and pc_sampler are exact: k = 2, 4, 8 tokens per step (block 32).
-* threshold, entropy_bounded, klass, c3a, osdt and c3b: the knob is interpolated so that the
+* threshold, entropy_bounded, klass, c3a, osdt and c3b (with a cutoff: as threshold): the knob is interpolated so that the
   speed is 2, 4 and 8 tokens per step, linearly in log(speed) against logit(tau) /
   logit(alpha) / log(gamma) / (logit(tau), log(eps_kl)) / (logit(kappa), log(eps)) /
   log(beta) along the calibrated path,
@@ -42,7 +42,9 @@ from pathlib import Path
 
 TARGETS = (2.0, 4.0, 8.0)
 # Deviation 33: on a train split these two get a fourth setting, so that 8 lies between two of them.
-EXTRA_TARGET, EXTRA_POLICIES = 10.0, ("threshold", "c3b")
+CUTS = ("c3b_cut", "c3b_cut_strict")            # C3b with a cutoff, with the plain and with the strict label
+C3B = ("c3b",) + CUTS                           # its versions; "c3b" has a budget
+EXTRA_TARGET, EXTRA_POLICIES = 10.0, ("threshold",) + C3B
 TOLERANCE = 0.10
 SHARED = ("task", "model", "model_revision", "precision", "prompt", "gen_length", "block_length",
           "task_jsonl_sha256", "manifest_sha256", "configs_sha256", "calibrator_sha256",
@@ -53,7 +55,7 @@ KNOB_FIELDS = ("policy", "k", "tau", "alpha", "gamma", "eps_kl", "history", "fal
 # set whose knob can be interpolated; an optional one is picked only when the run actually
 # calibrated it, so adding osdt here does not oblige a frozen prereg grid to carry it.
 ADAPTIVE_REQUIRED = ("threshold", "entropy_bounded", "klass", "c3a")
-ADAPTIVE = ADAPTIVE_REQUIRED + ("osdt", "c3b")
+ADAPTIVE = ADAPTIVE_REQUIRED + ("osdt",) + C3B
 SPEED_METRIC = ("tokens/step of a configuration = gen_length * N / sum(n_forward) over its N "
                 "problems (aggregate, not the mean of per-problem ratios)")
 MATCHING = ("for each C3a setting and task, each baseline at its setting whose tokens/step "
@@ -107,13 +109,15 @@ def _osdt_cut(cfg: dict) -> float:
 
 
 def _axis(policy: str, cfg: dict) -> float:
+    if policy in CUTS:
+        policy = "threshold"                                  # the same knob
     return {"threshold": lambda: -cfg["tau"], "klass": lambda: -cfg["tau"],
             "entropy_bounded": lambda: cfg["gamma"], "c3a": lambda: cfg["alpha"],
             "osdt": lambda: -_osdt_cut(cfg), "c3b": lambda: cfg["beta"]}[policy]()
 
 
 def _coords(policy: str, cfg: dict) -> tuple:
-    if policy == "threshold":
+    if policy == "threshold" or policy in CUTS:
         return (logit(cfg["tau"]),)
     if policy == "c3a":
         return (logit(cfg["alpha"]),)
@@ -132,7 +136,7 @@ def _coords(policy: str, cfg: dict) -> tuple:
 
 
 def _build(policy: str, x: tuple, template: dict) -> dict:
-    if policy == "threshold":
+    if policy == "threshold" or policy in CUTS:
         return {"tau": round(expit(x[0]), 3)}
     if policy == "c3a":
         return {"alpha": round(expit(x[0]), 3)}
@@ -147,7 +151,7 @@ def _build(policy: str, x: tuple, template: dict) -> dict:
 
 
 def _knobs_of(policy: str, cfg: dict) -> dict:
-    keys = {"threshold": ("tau",), "c3a": ("alpha",), "entropy_bounded": ("gamma",),
+    keys = {"threshold": ("tau",), **{p: ("tau",) for p in CUTS}, "c3a": ("alpha",), "entropy_bounded": ("gamma",),
             "osdt": ("kappa", "eps"), "c3b": ("beta",),
             "klass": ("tau", "eps_kl", "history", "fallback")}[policy]
     return {**{k: cfg[k] for k in keys},
@@ -291,6 +295,8 @@ def build_grid(task: str, meas: dict, n_problems: int, meta: dict) -> dict:
     # is a malformed grid, not an opt-out, so it still falls into the check below.
     optional = [p for p in ADAPTIVE if p not in ADAPTIVE_REQUIRED and by_policy[p]]
     policies = list(ADAPTIVE_REQUIRED) + optional
+    if len(set(policies) & set(C3B)) > 1:
+        sys.exit(f"{task}: several versions of C3b {[p for p in C3B if p in policies]}; choose one with --version")
     picks, chosen = [], {p: [] for p in policies}
     for pol in policies:
         if len(by_policy[pol]) < 2:
@@ -322,7 +328,7 @@ def build_grid(task: str, meas: dict, n_problems: int, meta: dict) -> dict:
                  f"5): {meta.get('model') or 'model not recorded'} {meta.get('precision')}, zero-shot chat prompt, gen_length 256, "
                  f"block_length 32, greedy. {3 + len(policies)} decoders x 3 speeds, target "
                  "tokens/step 2 / 4 / 8 "
-                 "(speed 1 / 2 / 3)" + ("; threshold and c3b also at 10 (deviation 33)" if
+                 "(speed 1 / 2 / 3)" + ("; threshold and C3b also at 10 (deviation 33)" if
                                        task.endswith("-train") else "") + ". Knobs interpolated from FIT-half calibration runs of this "
                  "task only (scripts/pick_knobs.py)."),
         "status": "calibrated", "task": task, "half_used_for_calibration": "fit",
@@ -345,8 +351,13 @@ def build_grid(task: str, meas: dict, n_problems: int, meta: dict) -> dict:
     }
 
 
-def pick_runs(run_dirs, adj: float | None = None) -> dict[str, dict]:
-    """{task: grid} from fit-half calibration runs, one run per task.  ``adj``: the C3b variant to keep."""
+def pick_runs(run_dirs, adj: float | None = None, version: str | None = None) -> dict[str, dict]:
+    """{task: grid} from fit-half calibration runs, one run per task.  ``version`` and, for the budget, ``adj``: the
+    C3b to keep."""
+    if adj is not None:
+        if version not in (None, "c3b"):
+            sys.exit(f"{version} has no neighbour cost")
+        version = "c3b"
     grids = {}
     for run in run_dirs:
         meta, by = load_run(run)
@@ -354,12 +365,12 @@ def pick_runs(run_dirs, adj: float | None = None) -> dict[str, dict]:
         if task in grids:
             sys.exit(f"two runs for task {task}: one calibration run per task")
         meas, n = measure(by, int(meta["gen_length"]))      # before the choice: every variant on the same problems
-        if adj is not None:
-            drop = [k for k, m in meas.items() if m["config"]["policy"] == "c3b"
-                    and float(m["config"].get("adj", 0.0)) != adj]
+        if version is not None:
+            drop = [k for k, m in meas.items() if m["config"]["policy"] in C3B and (
+                m["config"]["policy"] != version or adj is not None and float(m["config"].get("adj", 0.0)) != adj)]
             meas = {k: m for k, m in meas.items() if k not in drop}
-            if not any(m["config"]["policy"] == "c3b" for m in meas.values()):
-                sys.exit(f"{run}: no c3b setting with adj {adj:g}")
+            if not any(m["config"]["policy"] == version for m in meas.values()):
+                sys.exit(f"{run}: no {version} setting" + (f" with adj {adj:g}" if adj is not None else ""))
         grids[task] = build_grid(task, meas, n, meta)
     return grids
 
@@ -388,8 +399,10 @@ def main(argv=None) -> int:
                     help="write t12_grid_<task>.json here (default: print only)")
     ap.add_argument("--adj", type=float, default=None,
                     help="keep C3b at this neighbour cost, the choice of c3b_dev.py (deviation 32)")
+    ap.add_argument("--version", choices=C3B, default=None,
+                    help="keep this version of C3b, the choice of c3b_dev.py (deviation 35)")
     a = ap.parse_args(argv)
-    grids = pick_runs(a.runs, a.adj)
+    grids = pick_runs(a.runs, a.adj, a.version)
     for grid in grids.values():
         print(report(grid))
     if a.out_dir:

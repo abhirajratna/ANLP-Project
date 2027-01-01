@@ -1,5 +1,5 @@
 {
- "what": "G3 knob calibration, train problems only (submit_g3.sh knobs: one run per model and task, 50 problems): tokens/step of each adaptive decoder over a bracketing knob range. GSM8K: the first 50 of the 500 development problems, on which no calibrator or budget is fitted. MBPP has none left over: the first 50 of its 459. Read for speed only, by scripts/pick_knobs.py --adj A; C3b is here at every neighbour cost of deviation 32, so this run need not wait for that choice. Top-k, margin and PC-Sampler are exact. The ranges are October's (prereg/t12_cal.json) with tau 0.05 added, and OSDT and C3b new. If a target is not bracketed, the grid is extended by a PR.",
+ "what": "G3 knob calibration, train problems only (submit_g3.sh knobs: one run per model and task, 50 problems): tokens/step of each adaptive decoder over a bracketing knob range. GSM8K: the first 50 of the 500 development problems, on which no calibrator or budget is fitted. MBPP has none left over: the first 50 of its 459. Read for speed only, by scripts/pick_knobs.py --adj A; C3b is here at every neighbour cost of deviation 32 and with both cutoffs of deviation 35 (--version), so this run need not wait for that choice. Top-k, margin and PC-Sampler are exact. The ranges are October's (prereg/t12_cal.json) with tau 0.05 added, and OSDT and C3b new. If a target is not bracketed, the grid is extended by a PR.",
  "configs": [
   {"policy": "threshold", "tau": 0.99},
   {"policy": "threshold", "tau": 0.95},
@@ -57,6 +57,20 @@
   {"policy": "c3b", "adj": 8.0, "beta": 1.2},
   {"policy": "c3b", "adj": 8.0, "beta": 5.0},
   {"policy": "c3b", "adj": 8.0, "beta": 15.0},
-  {"policy": "c3b", "adj": 8.0, "beta": 45.0}
+  {"policy": "c3b", "adj": 8.0, "beta": 45.0},
+  {"policy": "c3b_cut", "tau": 0.98},
+  {"policy": "c3b_cut", "tau": 0.92},
+  {"policy": "c3b_cut", "tau": 0.8},
+  {"policy": "c3b_cut", "tau": 0.6},
+  {"policy": "c3b_cut", "tau": 0.35},
+  {"policy": "c3b_cut", "tau": 0.15},
+  {"policy": "c3b_cut", "tau": 0.05},
+  {"policy": "c3b_cut_strict", "tau": 0.95},
+  {"policy": "c3b_cut_strict", "tau": 0.85},
+  {"policy": "c3b_cut_strict", "tau": 0.65},
+  {"policy": "c3b_cut_strict", "tau": 0.4},
+  {"policy": "c3b_cut_strict", "tau": 0.2},
+  {"policy": "c3b_cut_strict", "tau": 0.08},
+  {"policy": "c3b_cut_strict", "tau": 0.02}
  ]
 }

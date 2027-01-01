@@ -46,7 +46,7 @@ MODELS = ("llada-8b-instruct", "dream-7b-instruct")
 SIZE = {"gsm8k": 1319, "mbpp": 500, "humaneval": 164}
 TESTED = ("gsm8k", "mbpp")                    # HumanEval: no fitting data, 164 problems
 CELLS = [(m, t) for m in MODELS for t in TESTED]
-OURS, MAIN = "c3b", "threshold"
+OURS, MAIN = "c3b", "threshold"               # "c3b": whichever version of it the grids hold (deviations 32, 35)
 BASELINES = ("threshold", "topk_conf", "margin", "entropy_bounded", "klass", "pc_sampler", "osdt", "c3a")
 N_SETTINGS = 4                                # of C3b and of the threshold, before the one more
 SPEEDS, MAIN_SPEEDS = (2.0, 4.0, 8.0), (4.0, 8.0)
@@ -76,7 +76,10 @@ def load_cell(run, grid_path, verdicts_path=None) -> dict:
     settings: dict[str, list[str]] = {}
     grid = json.loads(Path(grid_path).read_text(encoding="utf-8"))
     for key in grid["speed_of_config"]:       # rows at a conformal budget have no speed slot
-        settings.setdefault(key.split("[", 1)[0], []).append(key)
+        settings.setdefault(family(key.split("[", 1)[0]), []).append(key)
+    version = sorted({c["policy"] for c in grid["configs"]} & set(K.C3B))
+    if len(version) > 1:
+        raise SystemExit(f"{grid_path} holds C3b as {version}; the sweep runs one version")
     keys = [k for ks in settings.values() for k in ks]
     levels = (grid.get("crc_budgets") or {}).get("levels", [])
     more = sorted({r["config_key"] for r in levels if r["config_key"]} - set(keys))
@@ -115,7 +118,7 @@ def load_cell(run, grid_path, verdicts_path=None) -> dict:
                                                                          B.claim(grid, r["config_key"], task, half))
                                         for s, half in (("full", "all"), ("split1", "report"))}} for r in levels]}
     cell = {"model": model, "task": task, "docs": docs, "keys": keys, "settings": settings, "nfe": get(0),
-            "seconds": get(2), "budget": budget,
+            "seconds": get(2), "budget": budget, "version": version[0] if version else None,
             "identity": _shardless(m), "extends": grid.get("extends"),
             "configs": {K.config_key(c): c for c in grid["configs"] if K.config_key(c) in keys},
             "right": get(1), "gen_length": int(m["gen_length"]), "manifest": m.get("manifest"),
@@ -126,6 +129,10 @@ def load_cell(run, grid_path, verdicts_path=None) -> dict:
                        "task_jsonl_sha256": m.get("task_jsonl_sha256")}}
     check_finished(cell)
     return cell
+
+
+def family(policy: str) -> str:
+    return "c3b" if policy in K.C3B else policy
 
 
 def _shardless(meta: dict) -> dict:
@@ -151,8 +158,9 @@ def extra_grid(cell: dict, grid_path) -> dict | None:
             raise SystemExit(f"{p}: all its settings run at one speed, {v[i]:.2f}; no knob can be set from them")
         ci, cj = (cell["configs"][cell["settings"][p][k]] for k in (i, far[0]))
         w = np.log(aim / v[i]) / np.log(v[far[0]] / v[i])
-        x = tuple(a + w * (b - a) for a, b in zip(K._coords(p, ci), K._coords(p, cj)))
-        cfg = {"policy": p, **K._build(p, x, ci)}
+        q = ci["policy"]                                # C3b's version
+        x = tuple(a + w * (b - a) for a, b in zip(K._coords(q, ci), K._coords(q, cj)))
+        cfg = {"policy": q, **K._build(q, x, ci)}
         if K.config_key(cfg) in cell["keys"]:
             raise SystemExit(f"{p}: the new setting {K.config_key(cfg)} is one it already has")
         new.append(cfg)
@@ -171,6 +179,8 @@ def join(cell: dict, extra: dict) -> dict:
     ``pc_sampler_variant`` follows from the grid: "full" only if PC-Sampler is in it, which an extra run never has."""
     same = {k: v for k, v in cell["identity"].items() if k not in ("configs_sha256", "pc_sampler_variant")}
     diff = [k for k, v in same.items() if extra["identity"].get(k) != v]
+    if extra.get("version") not in (None, cell.get("version")):
+        diff.append("version of C3b")
     if extra["extends"] != cell["identity"]["configs_sha256"] or diff or extra["docs"] != cell["docs"]:
         raise SystemExit(f"the extra run is not one of {cell['model']} on {cell['task']} (differs in {diff or 'the grid it extends'})")
     if cell.get("extra"):
@@ -344,10 +354,13 @@ def analyse(cells: list[dict], splits: dict, n_boot: int = 10_000, without: dict
     if len(set(have)) != len(have) or set(CELLS) - set(have) != set(without):
         raise SystemExit(f"the main test needs each of {CELLS} once, or a reason for each missing one (--without); "
                          f"given {have}, without {sorted(without)}")
+    versions = {c.get("version") for c in cells} - {None}
+    if len(versions) > 1:
+        raise SystemExit(f"the cells hold C3b as {sorted(versions)}; the sweep runs one version")
     for c in cells:
         for p in (OURS, MAIN):
             n = len(c["settings"].get(p, ()))
-            if n != N_SETTINGS + sum(k.startswith(p + "[") for k in c.get("extra", ())):
+            if n != N_SETTINGS + sum(family(k.split("[", 1)[0]) == p for k in c.get("extra", ())):
                 raise SystemExit(f"{c['model']} on {c['task']}: {n} settings of {p}; the rule gives it {N_SETTINGS}")
     out, draws, docs, counts = {}, {}, {}, {}
     for c in cells:
@@ -373,7 +386,7 @@ def analyse(cells: list[dict], splits: dict, n_boot: int = 10_000, without: dict
                   "baselines_missing": sorted(set(BASELINES) - set(out[n]["full"]["c3b_minus"]))} for n in names}
     res = {"what": "C3b minus the raw threshold, accuracy at equal speed (deviation 33)", "main": None,
            "without": {f"{m}/{t}": why for (m, t), why in without.items()}, "cells": claims, "detail": out,
-           "n_boot": n_boot, "seed": SEED}
+           "version": next(iter(versions), None), "n_boot": n_boot, "seed": SEED}
     if without:
         return res
     full, one = (estimate(np.mean([draws[n, s] for n in names], axis=0)) for s in ("full", "split1"))
