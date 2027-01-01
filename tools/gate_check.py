@@ -42,7 +42,8 @@ GATE_TITLES = {
 def _run(cmd: list[str], cwd: Path = ROOT, timeout: int = 180) -> tuple[int, str, str]:
     try:
         p = subprocess.run(
-            cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout
+            cmd, cwd=cwd, capture_output=True, timeout=timeout,
+            text=True, encoding="utf-8", errors="replace"
         )
         return p.returncode, p.stdout.strip(), p.stderr.strip()
     except FileNotFoundError:
@@ -454,4 +455,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    for _s in (sys.stdin, sys.stdout, sys.stderr):   # on Windows a pipe is cp1252, and messages are not
+        if hasattr(_s, "reconfigure"):
+            _s.reconfigure(encoding="utf-8", errors="replace")
     raise SystemExit(main())
