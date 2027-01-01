@@ -1,6 +1,6 @@
 ---
 member: ojas
-updated: 2027-01-01T00:46:12Z
+updated: 2027-01-01T01:21:20Z
 branch: ojas/c2-findings-first
 ---
-probe 8-example run: 158597 timed out at 6 h; backup 158653 (12 h) running
+probe 8-example run split by rule: 158741 confidence, 158742 random (24 h limits)
