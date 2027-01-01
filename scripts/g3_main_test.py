@@ -4,13 +4,16 @@
     python scripts/score_t12.py RUN --task-jsonl T.jsonl --out RUN.score.json --per-record RUN.verdicts.jsonl
     python scripts/g3_main_test.py --cell RUN GRID VERDICTS [--cell ...] --out artifacts/c3/g3_main_test.json
 
-One ``--cell`` per model and task: a ``run_t12.py --half all`` directory, the grid it ran (its speed picks
-name the settings; rows at a conformal budget are left out) and the verdicts.  The main test needs all of
-LLaDA and Dream on GSM8K and MBPP.  HumanEval may be added; it takes part in no test.
+    python scripts/g3_main_test.py --speeds RUN GRID        # before anything is scored: are 4 and 8 reached?
+
+One ``--cell`` per model and task: a ``run_t12.py --half all`` directory, the grid it ran (its speed slots
+name the settings; rows at a conformal budget have none) and the verdicts.  The main test needs all of
+LLaDA and Dream on GSM8K and MBPP; without one of them (``--without``) nothing is claimed.  HumanEval may be
+added; it takes part in no test.
 
 A decoder's accuracy at a target speed lies on the straight line in log2(speed) between its neighbouring
-settings, extended by at most 10% of the target.  A decoder that cannot reach the target is compared at the
-nearest speed it does reach, and that row says so.  Everything is recomputed in each resample of problems.
+settings, extended by at most 10% of the target.  A baseline that cannot reach the target is taken at its end
+setting, and C3b is read at that setting's speed.  Everything is recomputed in each resample of problems.
 """
 from __future__ import annotations
 
@@ -38,11 +41,13 @@ SPEEDS, MAIN_SPEEDS = (2.0, 4.0, 8.0), (4.0, 8.0)
 REACH = 0.10                                  # of the target: how far a line may be extended
 NARROW = 0.05                                 # a segment whose speeds differ by less is not extended
 FINISHED = 0.95                               # of the problems, by every setting
+SEED = 20261231
 
 
 # ------------------------------------------------------------------------------------ reading a cell
-def load_cell(run, grid_path, verdicts_path) -> dict:
-    """{model, task, docs, settings: {policy: [key, ...]}, nfe, right}: arrays are settings x problems."""
+def load_cell(run, grid_path, verdicts_path=None) -> dict:
+    """{model, task, docs, settings: {policy: [key, ...]}, nfe, right}: arrays are settings x problems.
+    Without verdicts (speeds only), ``right`` is NaN."""
     metas = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(Path(run).glob("t12.shard*.meta.json"))]
     if not metas:
         raise SystemExit(f"{run}: no t12.shard*.meta.json")
@@ -62,7 +67,7 @@ def load_cell(run, grid_path, verdicts_path) -> dict:
         settings.setdefault(key.split("[", 1)[0], []).append(key)
     keys = [k for ks in settings.values() for k in ks]
     verdict = {}
-    for line in Path(verdicts_path).read_text(encoding="utf-8").splitlines():
+    for line in Path(verdicts_path).read_text(encoding="utf-8").splitlines() if verdicts_path else ():
         v = json.loads(line)
         k = (v["run_id"], v["config"], int(v["doc_id"]))
         if v["task"] != task or verdict.setdefault(k, bool(v["correct"])) != bool(v["correct"]):
@@ -78,9 +83,9 @@ def load_cell(run, grid_path, verdicts_path) -> dict:
                 raise SystemExit(f"{run}: {k} is there twice")
             bad = bool(r.get("error")) or r.get("completion") is None
             v = verdict.get((r["run_id"], *k))
-            if v is None and not bad:
+            if v is None and not bad and verdicts_path:
                 raise SystemExit(f"{verdicts_path}: no verdict for {k}")
-            rec[k] = (np.nan if bad else float(r["n_forward"]), bool(v) and not bad)
+            rec[k] = (np.nan if bad else float(r["n_forward"]), (bool(v) and not bad) if verdicts_path else np.nan)
     docs = sorted({d for _, d in rec})
     lost = [(k, d) for k in keys for d in docs if (k, d) not in rec]
     if len(docs) != SIZE[task] or lost:
@@ -90,7 +95,7 @@ def load_cell(run, grid_path, verdicts_path) -> dict:
             "right": get(1), "gen_length": int(m["gen_length"]), "manifest": m.get("manifest"),
             "inputs": {"run": str(run), "run_ids": sorted({x["run_id"] for x in metas}),
                        "grid": {"path": str(grid_path), "sha256": sha256_file(grid_path)},
-                       "verdicts": {"path": str(verdicts_path), "sha256": sha256_file(verdicts_path)},
+                       "verdicts": {"path": str(verdicts_path), "sha256": sha256_file(verdicts_path)} if verdicts_path else None,
                        "calibrator_sha256_by_kind": m.get("calibrator_sha256_by_kind"),
                        "task_jsonl_sha256": m.get("task_jsonl_sha256")}}
     done = np.isfinite(cell["nfe"]).all(0)
@@ -119,24 +124,23 @@ def curves(cell: dict, counts: np.ndarray, where: np.ndarray) -> dict:
     return {p: (speed[:, [at[k] for k in ks]], acc[:, [at[k] for k in ks]]) for p, ks in cell["settings"].items()}
 
 
-def reachable(speeds: np.ndarray, target: float) -> float:
-    """``target``, or the nearest speed the decoder reaches when its line may not be extended that far."""
+def reaches(speeds: np.ndarray, target: float) -> bool:
+    """Does the line through settings of these speeds give ``target``, extended no further than allowed?"""
     s = np.sort(speeds)
     lo, hi = s[0], s[-1]
     if lo <= target <= hi or np.isclose(target, lo) or np.isclose(target, hi):
-        return float(target)
+        return True
     end, near = (lo, s[:2]) if target < lo else (hi, s[-2:])
-    ok = abs(end - target) <= REACH * target and near[-1] / near[0] >= 1 + NARROW
-    return float(target if ok else end)
+    return bool(abs(end - target) <= REACH * target and near[-1] / near[0] >= 1 + NARROW)
 
 
-def read_at(speed: np.ndarray, acc: np.ndarray, target: float) -> np.ndarray:
-    """Accuracy at ``target`` in every draw: linear in log2(speed), on the segment that holds the target or
-    the end segment nearest to it."""
+def read_at(speed: np.ndarray, acc: np.ndarray, target) -> np.ndarray:
+    """Accuracy at ``target`` (one speed, or one per draw): linear in log2(speed), on the segment that holds the
+    target or the end segment nearest to it."""
     order = np.argsort(speed, axis=1, kind="stable")
     x, y = np.log2(np.take_along_axis(speed, order, 1)), np.take_along_axis(acc, order, 1)
-    t = np.log2(target)
-    j = np.clip((x < t).sum(1), 1, x.shape[1] - 1)[:, None]
+    t = np.broadcast_to(np.log2(target), len(x))
+    j = np.clip((x < t[:, None]).sum(1), 1, x.shape[1] - 1)[:, None]
     x0, x1 = np.take_along_axis(x, j - 1, 1)[:, 0], np.take_along_axis(x, j, 1)[:, 0]
     y0, y1 = np.take_along_axis(y, j - 1, 1)[:, 0], np.take_along_axis(y, j, 1)[:, 0]
     gap = np.where(x1 > x0, x1 - x0, 1.0)
@@ -144,20 +148,23 @@ def read_at(speed: np.ndarray, acc: np.ndarray, target: float) -> np.ndarray:
 
 
 def estimate(draws: np.ndarray) -> dict:
-    return {"value": float(draws[0]), "ci": list(percentile_ci(draws[1:]))}
+    return {"value": float(draws[0]), "ci": list(percentile_ci(draws[1:])), "ci90": list(percentile_ci(draws[1:], .10))}
 
 
 # --------------------------------------------------------------------------------------- the analysis
 def plan(cell: dict) -> dict:
-    """{(baseline, target): speed at which it is compared with C3b, or None}, from the full data; the slices
-    use the same speeds."""
+    """{(baseline, target): None, ("target", speed) or ("end", index of its end setting)}, from the full data;
+    kept in every resample and slice.  None: no speed at which C3b can be read too, or the threshold misses."""
     one = curves(cell, np.empty((0, len(cell["docs"]))), np.ones(len(cell["docs"]), bool))
-    mine = one[OURS][0][0]
-    out = {}
+    mine, out = one[OURS][0][0], {}
     for p in (q for q in one if q != OURS):
+        v = one[p][0][0]
         for t in SPEEDS:
-            u = reachable(one[p][0][0], t)
-            out[p, t] = u if reachable(mine, u) == u else None
+            i = int(np.argmin(abs(np.log(v / t))))
+            if reaches(v, t):
+                out[p, t] = ("target", t) if reaches(mine, t) else None
+            else:
+                out[p, t] = ("end", i) if p != MAIN and reaches(mine, v[i]) else None
     return out
 
 
@@ -166,104 +173,141 @@ def analyse_cell(cell: dict, counts: np.ndarray, where: np.ndarray, at: dict) ->
     c = curves(cell, counts, where)
     table = {p: [{"config": k, "tokens_per_step": float(s[0, i]), "accuracy": estimate(a[:, i])}
                  for i, k in enumerate(cell["settings"][p])] for p, (s, a) in c.items()}
-    against, main = {p: {} for p in c if p != OURS}, []
-    for (p, t), u in at.items():
-        row = {"speed": u, "at_target": u == t}
-        if u is not None:
-            mine, theirs = read_at(*c[OURS], u), read_at(*c[p], u)
-            row.update(c3b=estimate(mine), baseline=estimate(theirs), difference=estimate(mine - theirs))
-            if p != MAIN and u != t:          # the threshold beside a baseline that misses the target
-                s = c[MAIN][0][0]
-                row["threshold"] = estimate(read_at(*c[MAIN], u)) if reachable(s, u) == u else None
-            if p == MAIN and u == t and t in MAIN_SPEEDS:
-                main.append((t, mine - theirs))
+    against, main = {p: {} for p in c if p != OURS}, {}
+    for (p, t), how in at.items():
+        row = {"speed": None, "at_target": how is not None and how[0] == "target"}
+        if how is not None:
+            speed, acc = c[p]
+            u = t if row["at_target"] else speed[:, how[1]]
+            theirs = read_at(speed, acc, t) if row["at_target"] else acc[:, how[1]]
+            mine = read_at(*c[OURS], u)
+            row.update(speed=float(np.ravel(u)[0]), c3b=estimate(mine), baseline=estimate(theirs),
+                       difference=estimate(mine - theirs))
+            if not row["at_target"]:          # the threshold beside a baseline that misses the target
+                ok = reaches(c[MAIN][0][0], row["speed"])
+                row["threshold"] = estimate(read_at(*c[MAIN], u)) if ok else None
+            if p == MAIN and t in MAIN_SPEEDS:
+                main[t] = mine - theirs
         against[p][f"{t:g}"] = row
-    rows = [against[p][f"{t:g}"] for p in against for t in MAIN_SPEEDS]
-    draws = np.mean([d for _, d in main], axis=0) if main else None
+    draws = np.mean(list(main.values()), axis=0) if main else None
     return {"n": int(where.sum()), "n_failed": {k: int(np.isnan(cell["nfe"][i, where]).sum())
                                                 for i, k in enumerate(cell["keys"])},
-            "settings": table, "c3b_minus": against,
-            "beats_every_baseline": all("difference" in r and r["difference"]["ci"][0] > 0 for r in rows),
-            "main_speeds_used": [t for t, _ in main],
+            "settings": table, "c3b_minus": against, "main_speeds_used": list(main),
+            "signs_differ": len({bool(d[0] > 0) for d in main.values()}) > 1,
             "c3b_minus_threshold": estimate(draws) if draws is not None else None}, draws
 
 
-def verdict(full: dict, slice1: float) -> str:
-    lo, hi = full["ci"]
-    if lo > 0:
-        return "C3b is better" if slice1 > 0 else "no claim: split == 1 has the other sign"
-    return "C3b is worse" if hi < 0 else "no difference detected"
+def verdict(full: dict, one: dict, loss: bool | None = None, gain: bool | None = None) -> str:
+    """The sentence the rule allows.  ``gain`` / ``loss``: what the test on the full set found (default: its 95%
+    interval)."""
+    gain = full["ci"][0] > 0 if gain is None else gain
+    loss = full["ci"][1] < 0 if loss is None else loss
+    if gain:
+        return BETTER if one["ci90"][0] > 0 else "gain not established on split == 1"
+    return WORSE if loss else "no difference detected"
 
 
-def analyse(cells: list[dict], splits: dict, n_boot: int = 10_000) -> dict:
-    """``splits``: {task: {doc_id: half}} for GSM8K and MBPP."""
-    have = [(c["model"], c["task"]) for c in cells]
-    if len(set(have)) != len(have) or not set(CELLS) <= set(have):
-        raise SystemExit(f"the main test needs each of {CELLS} once; given {have}")
-    out, draws = {}, {}
-    masks, counts = {}, {}
+BETTER, WORSE = "C3b is better", "C3b is worse"
+
+
+def beats_every(cell: dict) -> bool:
+    """Every difference at the main speeds: 95% interval above 0, and the 90% one on split 1."""
+    return all("difference" in r and r["difference"][ci][0] > 0
+               for s, ci in (("full", "ci"), ("split1", "ci90"))
+               for rows in cell[s]["c3b_minus"].values() for r in (rows[f"{t:g}"] for t in MAIN_SPEEDS))
+
+
+def analyse(cells: list[dict], splits: dict, n_boot: int = 10_000, without: dict | None = None) -> dict:
+    """``splits``: {task: {doc_id: half}} for GSM8K and MBPP.  ``without``: {(model, task): reason} of missing
+    cells; then nothing is claimed."""
+    have, without = [(c["model"], c["task"]) for c in cells], dict(without or {})
+    if len(set(have)) != len(have) or set(CELLS) - set(have) != set(without):
+        raise SystemExit(f"the main test needs each of {CELLS} once, or a reason for each missing one (--without); "
+                         f"given {have}, without {sorted(without)}")
+    out, draws, docs, counts = {}, {}, {}, {}
     for c in cells:
-        t = c["task"]
+        t, at = c["task"], plan(c)
         name = f"{c['model']}/{t}"
+        if docs.setdefault(t, c["docs"]) != c["docs"]:
+            raise SystemExit(f"{t}: the two models were run on different problems")
         slices = {"full": np.ones(len(c["docs"]), bool)}
         if t in TESTED:
             slices["split1"] = np.array([splits[t][d] == 1 for d in c["docs"]])
-        out[name] = {}
-        at = plan(c)
+        out[name] = {"inputs": c["inputs"]}
         for s, where in slices.items():
             if (t, s) not in counts:          # the same resamples for both models and every decoder
-                masks[t, s] = c["docs"]
-                counts[t, s] = doc_boot_counts(int(where.sum()), n_boot, label=f"g3-main-{t}-{s}")
-            elif masks[t, s] != c["docs"]:
-                raise SystemExit(f"{t}: the two models were run on different problems")
-            r, d = analyse_cell(c, counts[t, s], where, at)
-            out[name][s] = r
-            if t in TESTED:
-                if d is None:
-                    raise SystemExit(f"{name}: C3b and the threshold share neither 4 nor 8 tokens per step")
-                draws[name, s] = d
-        out[name]["inputs"] = c["inputs"]
-    names = [f"{m}/{t}" for m, t in CELLS]
-    main = {s: estimate(np.mean([draws[n, s] for n in names], axis=0)) for s in ("full", "split1")}
-    tested = main["full"]["ci"][0] > 0 or main["full"]["ci"][1] < 0
+                counts[t, s] = doc_boot_counts(int(where.sum()), n_boot, SEED, label=f"g3-main-{t}-{s}")
+            out[name][s], draws[name, s] = analyse_cell(c, counts[t, s], where, at)
+        if t in TESTED and draws[name, "full"] is None:
+            without[c["model"], t] = "C3b and the threshold share neither 4 nor 8 tokens per step"
+    names = [f"{m}/{t}" for m, t in CELLS if (m, t) not in without]
+    claims = {n: {"difference": out[n]["full"]["c3b_minus_threshold"], "split1": out[n]["split1"]["c3b_minus_threshold"],
+                  "speeds": out[n]["full"]["main_speeds_used"], "signs_differ": out[n]["full"]["signs_differ"],
+                  "verdict": "no claim: the main test was not made", "beats_every_baseline": False} for n in names}
+    res = {"what": "C3b minus the raw threshold, accuracy at equal speed (deviation 33)", "main": None,
+           "without": {f"{m}/{t}": why for (m, t), why in without.items()}, "cells": claims, "detail": out,
+           "n_boot": n_boot, "seed": SEED}
+    if without:
+        return res
+    full, one = (estimate(np.mean([draws[n, s] for n in names], axis=0)) for s in ("full", "split1"))
+    res["main"] = {**full, "split1": one, "verdict": verdict(full, one), "speeds": {n: claims[n]["speeds"] for n in names}}
     p = [boot_pvalue(draws[n, "full"][1:]) for n in names]
     adj, reject = holm(p)
-    claims = {}
     for i, n in enumerate(names):
-        full, one = (out[n][s]["c3b_minus_threshold"] for s in ("full", "split1"))
-        claims[n] = {"difference": full, "split1": one, "p": p[i], "p_holm": float(adj[i])}
-        if not tested:
-            claims[n]["verdict"] = "not tested: the main interval holds 0"
-        elif not reject[i]:
-            claims[n]["verdict"] = "no difference detected"
-        elif full["value"] < 0:
-            claims[n]["verdict"] = "C3b is worse"
-        else:
-            claims[n]["verdict"] = ("C3b is better" if one["value"] > 0 else "no claim: split == 1 has the other sign")
-    return {"what": "C3b minus the raw threshold, accuracy at equal speed (deviation 33)",
-            "main": {**main["full"], "split1": main["split1"], "speeds": list(MAIN_SPEEDS),
-                     "verdict": verdict(main["full"], main["split1"]["value"]),
-                     "split1_sign_agrees": main["full"]["value"] * main["split1"]["value"] > 0},
-            "cells": claims, "detail": out, "n_boot": n_boot}
+        k = claims[n]
+        k.update(p=p[i], p_holm=float(adj[i]))
+        if res["main"]["verdict"] not in (BETTER, WORSE):
+            k["verdict"] = "not tested: no main claim"
+            continue
+        up = k["difference"]["value"] > 0
+        k["verdict"] = verdict(k["difference"], k["split1"], loss=bool(reject[i] and not up), gain=bool(reject[i] and up))
+        k["beats_every_baseline"] = k["verdict"] == BETTER and beats_every(out[n])
+    return res
+
+
+def show_speeds(cell: dict) -> bool:
+    """Print each setting's speed and whether C3b and the threshold reach the main speeds.  Reads no verdict."""
+    one = curves(cell, np.empty((0, len(cell["docs"]))), np.ones(len(cell["docs"]), bool))
+    good = True
+    for p, (v, _) in one.items():
+        miss = [t for t in MAIN_SPEEDS if not reaches(v[0], t)]
+        good &= not (miss and p in (OURS, MAIN))
+        print(f"[g3] {cell['model']}/{cell['task']} {p}: {', '.join(f'{x:.2f}' for x in v[0])} tokens per step"
+              + (f"; does not reach {miss}" if miss else ""))
+    return good
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--cell", nargs=3, action="append", required=True, metavar=("RUN", "GRID", "VERDICTS"))
-    ap.add_argument("--out", required=True)
+    ap.add_argument("--cell", nargs=3, action="append", default=[], metavar=("RUN", "GRID", "VERDICTS"))
+    ap.add_argument("--without", nargs=3, action="append", default=[], metavar=("MODEL", "TASK", "REASON"),
+                    help="a cell that cannot be had; nothing is claimed then")
+    ap.add_argument("--speeds", nargs=2, action="append", default=[], metavar=("RUN", "GRID"),
+                    help="only print the speeds, before anything is scored; exit 1 if C3b or the threshold misses 4 or 8")
+    ap.add_argument("--out")
     a = ap.parse_args(argv)
+    if a.speeds:
+        if a.cell or a.out:
+            raise SystemExit("--speeds goes alone: it is read before anything is scored")
+        return 0 if all([show_speeds(load_cell(*x)) for x in a.speeds]) else 1
+    if not a.cell or not a.out:
+        raise SystemExit("give --cell and --out, or --speeds")
     if Path(a.out).exists():
         raise SystemExit(f"{a.out} exists: artefacts are append-only, choose a new name")
     manifests = {t: ROOT / "artifacts" / f"split_manifest_{t}.json" for t in TESTED}
-    res = analyse([load_cell(*c) for c in a.cell], {t: load_split(p, t) for t, p in manifests.items()})
+    res = analyse([load_cell(*c) for c in a.cell], {t: load_split(p, t) for t, p in manifests.items()},
+                  without={(m, t): why for m, t, why in a.without})
     res["manifests"] = {t: sha256_file(p) for t, p in manifests.items()}
     res["provenance"] = provenance()
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(res, indent=1) + "\n", encoding="utf-8", newline="\n")
-    show = lambda e: f"{100 * e['value']:+.1f} [{100 * e['ci'][0]:+.1f}, {100 * e['ci'][1]:+.1f}]"
-    print(f"[g3] main: {show(res['main'])} points, split == 1 {show(res['main']['split1'])}: {res['main']['verdict']}")
+    show = lambda e, ci="ci": f"{100 * e['value']:+.1f} [{100 * e[ci][0]:+.1f}, {100 * e[ci][1]:+.1f}]"
+    m = res["main"]
+    print(f"[g3] main: {show(m)} points, split == 1 {show(m['split1'], 'ci90')} (90%): {m['verdict']}" if m else
+          f"[g3] the main test is not made: {res['without']}")
     for n, c in res["cells"].items():
-        print(f"[g3] {n}: {show(c['difference'])}, split == 1 {show(c['split1'])}, Holm p {c['p_holm']:.4f}: {c['verdict']}")
+        at = " and ".join(f"{t:g}" for t in c["speeds"])
+        print(f"[g3] {n} at {at}: {show(c['difference'])}, split == 1 {show(c['split1'], 'ci90')} (90%): {c['verdict']}")
     return 0
 
 

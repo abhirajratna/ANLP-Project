@@ -45,7 +45,7 @@ def test_a_different_speed_alone_is_no_difference_and_a_gain_is_found():
     """The settings of the two decoders sit up to 12% apart; on one law they must come out level."""
     r = run(law)
     assert r["main"]["value"] == pytest.approx(0, abs=.006) and r["main"]["verdict"] == "no difference detected"
-    assert {c["verdict"] for c in r["cells"].values()} == {"not tested: the main interval holds 0"}
+    assert {c["verdict"] for c in r["cells"].values()} == {"not tested: no main claim"}
     r = run(lambda *a: law(*a, gain=.06))
     assert r["main"]["value"] == pytest.approx(.06, abs=.02) and r["main"]["verdict"] == "C3b is better"
     assert {c["verdict"] for c in r["cells"].values()} == {"C3b is better"}
@@ -54,10 +54,26 @@ def test_a_different_speed_alone_is_no_difference_and_a_gain_is_found():
 
 
 def test_a_gain_that_split_1_does_not_share_is_no_claim():
-    r = run(lambda p, x, d: law(p, x, d) + (p == "c3b") * np.where(d % 2 == 0, .3, -.05))
-    assert r["main"]["ci"][0] > 0 and r["main"]["split1"]["value"] < 0
-    assert r["main"]["verdict"].startswith("no claim") and not r["main"]["split1_sign_agrees"]
-    assert all(c["verdict"].startswith("no claim") for c in r["cells"].values())
+    """Split 1 has the same sign, but its own interval holds 0."""
+    r = run(lambda p, x, d: law(p, x, d) + (p == "c3b") * np.where(d % 2 == 0, .1, .003))
+    one = r["main"]["split1"]
+    assert r["main"]["ci"][0] > 0 and one["value"] > 0 > one["ci90"][0]
+    assert r["main"]["verdict"] == "gain not established on split == 1"
+    assert {c["verdict"] for c in r["cells"].values()} == {"not tested: no main claim"}
+
+
+def test_a_cell_needs_split_1_too():
+    """One cell's gain is on split 0 only; the other three carry the main claim."""
+    def acc(p, x, d):
+        return law(p, x, d, .08)
+    cells = [make_cell(m, t, acc, seed=i) for i, (m, t) in enumerate(G.CELLS)]
+    only0 = lambda p, x, d: law(p, x, d) + (p == "c3b") * np.where(d % 2 == 0, .16, 0)
+    cells[0] = make_cell(*G.CELLS[0], only0)
+    r = G.analyse(cells, {t: {d: d % 2 for d in range(n)} for t, n in N.items()}, 400)
+    assert r["main"]["verdict"] == G.BETTER
+    got = [c["verdict"] for c in r["cells"].values()]
+    assert got == ["gain not established on split == 1"] + [G.BETTER] * 3
+    assert not r["cells"]["llada-8b-instruct/gsm8k"]["beats_every_baseline"]
 
 
 def test_accuracy_is_read_on_the_line_in_log_speed():
@@ -69,10 +85,9 @@ def test_accuracy_is_read_on_the_line_in_log_speed():
 
 
 def test_how_far_a_line_reaches():
-    s = np.array([2.0, 4.0, 7.3])
-    assert G.reachable(s, 4.0) == 4.0 and G.reachable(s, 8.0) == 8.0
-    assert G.reachable(np.array([2.0, 4.0, 7.1]), 8.0) == 7.1
-    assert G.reachable(np.array([2.0, 7.4, 7.5]), 8.0) == 7.5       # two equal speeds give no slope
+    assert G.reaches(np.array([2.0, 4.0, 7.3]), 4.0) and G.reaches(np.array([2.0, 4.0, 7.3]), 8.0)
+    assert not G.reaches(np.array([2.0, 4.0, 7.1]), 8.0)
+    assert not G.reaches(np.array([2.0, 7.4, 7.5]), 8.0)            # two equal speeds give no slope
 
 
 def test_one_draw_equals_the_same_problems_written_out():
@@ -89,21 +104,35 @@ def test_one_draw_equals_the_same_problems_written_out():
         assert speed[b + 1] == pytest.approx(256 * len(fin) / c["nfe"][:4, fin].sum(1))
 
 
-def test_a_baseline_that_cannot_reach_a_target_is_compared_where_it_ends():
-    speed = {**SPEED, "klass": (2.0, 4.0, 4.9)}
-    r = run(lambda *a: law(*a, gain=.1), speed=speed)["detail"]["llada-8b-instruct/gsm8k"]["full"]
-    row = r["c3b_minus"]["klass"]["8"]
-    assert row["speed"] == pytest.approx(4.9, abs=.05) and not row["at_target"] and row["threshold"] is not None
-    assert r["c3b_minus"]["klass"]["4"]["at_target"] and r["beats_every_baseline"]
-    slow = {**SPEED, "threshold": (1.9, 4.2, 6.0)}
-    r = run(law, speed=slow)["detail"]["llada-8b-instruct/gsm8k"]["full"]
-    assert r["main_speeds_used"] == [4.0]
+def test_a_baseline_that_cannot_reach_a_target_is_taken_at_its_end_setting():
+    """Also when it saturates: two nearly equal speeds must not widen the interval (abhiraj)."""
+    wide = {}
+    for near in (4.0, 4.85):
+        r = run(lambda *a: law(*a, gain=.1), speed={**SPEED, "klass": (2.0, near, 4.9)})
+        cell = r["detail"]["llada-8b-instruct/gsm8k"]["full"]
+        row = cell["c3b_minus"]["klass"]["8"]
+        assert row["speed"] == pytest.approx(4.9, abs=.05) and not row["at_target"] and row["threshold"] is not None
+        assert row["baseline"]["value"] == cell["settings"]["klass"][2]["accuracy"]["value"]
+        assert r["cells"]["llada-8b-instruct/gsm8k"]["beats_every_baseline"]
+        wide[near] = np.ptp(row["difference"]["ci"])
+    assert wide[4.85] < 1.1 * wide[4.0]
 
 
-def test_all_four_cells_are_needed():
-    c = [make_cell(m, t, law) for m, t in G.CELLS[:3]]
+def test_a_missed_target_is_dropped_and_a_cell_without_any_stops_the_main_test():
+    r = run(law, speed={**SPEED, "threshold": (1.9, 4.2, 6.0)})
+    assert r["cells"]["llada-8b-instruct/gsm8k"]["speeds"] == [4.0] and r["main"]["speeds"]["dream-7b-instruct/mbpp"] == [4.0]
+    r = run(lambda *a: law(*a, gain=.2), speed={**SPEED, "threshold": (1.5, 2.0, 2.2)})
+    assert r["main"] is None and len(r["without"]) == 4 and not r["cells"]
+
+
+def test_a_missing_cell_needs_a_reason_and_ends_every_claim():
+    c = [make_cell(m, t, lambda *a: law(*a, gain=.2)) for m, t in G.CELLS[:3]]
+    split = {t: {d: d % 2 for d in range(n)} for t, n in N.items()}
     with pytest.raises(SystemExit, match="needs each of"):
-        G.analyse(c, {t: {d: d % 2 for d in range(n)} for t, n in N.items()}, 10)
+        G.analyse(c, split, 10)
+    r = G.analyse(c, split, 100, {G.CELLS[3]: "lost"})
+    assert r["main"] is None and r["without"] == {"dream-7b-instruct/mbpp": "lost"}
+    assert {x["verdict"] for x in r["cells"].values()} == {"no claim: the main test was not made"}
 
 
 @pytest.fixture
@@ -147,6 +176,18 @@ def test_a_real_run_is_read(real):
     assert c["nfe"].shape == (2, 6) and (c["nfe"][0] == 8).all() and c["gen_length"] == 32
     v = [json.loads(x) for x in Path(verdicts).read_text().splitlines()]
     assert c["right"].sum() == sum(x["correct"] for x in v if x["config"] in keys[:2])
+
+
+def test_speeds_are_read_without_verdicts(real, capsys, monkeypatch):
+    run_dir, grid, _, _ = real
+    monkeypatch.setattr(G, "reaches", lambda v, t: True)
+    assert G.main(["--speeds", str(run_dir), str(grid)]) == 0
+    assert "topk_conf: 4.00 tokens per step" in capsys.readouterr().out
+    monkeypatch.setattr(G, "reaches", lambda v, t: t != 8)
+    assert G.main(["--speeds", str(run_dir), str(grid)]) == 1
+    assert "does not reach [8.0]" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="goes alone"):
+        G.main(["--speeds", str(run_dir), str(grid), "--out", "x"])
 
 
 def test_an_incomplete_or_foreign_run_is_refused(real, tmp_path, monkeypatch):
