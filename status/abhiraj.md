@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2027-01-01T15:23:17Z
+updated: 2027-01-01T15:48:55Z
 branch: abhiraj/c1-block-paper
 ---
-Budget check in #129; speed pilot running on Ada, about 2.6 h left (not scored)
+Reviewed #128 and #130 (both fine). G3 dev speed job 159483 running: 347/1200, ~2 h left; then PR with speed-only copy + grid
