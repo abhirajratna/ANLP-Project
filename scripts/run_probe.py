@@ -47,8 +47,15 @@ def main() -> int:
     ap.add_argument("--per-rho", type=int, default=200)
     ap.add_argument("--limit", type=int, default=None, help="first N instances only (testing)")
     ap.add_argument("--batch-size", type=int, default=32)
+    ap.add_argument("--max-batch-tokens", type=int, default=None,
+                    help="lower the batch size for long sequences (batch x length within this)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--n-boot", type=int, default=N_BOOT)
+    ap.add_argument("--shots", type=int, default=0,
+                    help="examples of the same schema and rho shown before each instance, for a "
+                         "model that was not trained on the probe")
+    ap.add_argument("--device-map", default=None, choices=["auto"])
+    ap.add_argument("--max-memory", default=None, help="e.g. 0=9GiB,1=9GiB")
     ap.add_argument("--summarise-only", action="store_true",
                     help="recompute the summary of an existing grid_<tag>.json from its "
                          "steps_<tag>.parquet (no model is loaded)")
@@ -56,17 +63,18 @@ def main() -> int:
     if a.summarise_only:
         return resummarise(a)
 
-    from c3.traces.models import build_model
+    from c3.traces.models import build_model, parse_max_memory
     spec = ProbeSpec.load(a.spec)
-    model = build_model(a.model, precision=a.precision, path=a.model_path, device=a.device)
+    model = build_model(a.model, precision=a.precision, path=a.model_path, device=a.device,
+                        device_map=a.device_map, max_memory=parse_max_memory(a.max_memory))
     tok_name = TOKENIZER_OF[a.model]
     instances = eval_instances(spec, per_rho=a.per_rho)
     if a.limit:
         instances = instances[: a.limit]
-    prepared = prepare(spec, instances, model.tokenizer, tok_name)
+    prepared = prepare(spec, instances, model.tokenizer, tok_name, shots=a.shots)
     t0 = time.time()
     rows = run_grid(model, spec, prepared, ks=a.ks, rules=a.rules, seed=a.seed,
-                    batch_size=a.batch_size)
+                    batch_size=a.batch_size, max_batch_tokens=a.max_batch_tokens)
     summary = summarise(rows, n_boot=a.n_boot, seed=a.seed)
 
     out = Path(a.out_dir)
@@ -80,6 +88,7 @@ def main() -> int:
         model_id["weights"] = getattr(model, "weights", None)
     record = {"tag": a.tag, "model": model_id, "spec": a.spec, "spec_sha256": sha256_file(a.spec),
               "n_instances": len(prepared), "ks": a.ks, "rules": a.rules, "seed": a.seed,
+              "shots": a.shots, "batch_size": a.batch_size, "max_batch_tokens": a.max_batch_tokens,
               "n_boot": a.n_boot, "seconds": round(time.time() - t0, 1), **summary,
               "provenance": provenance(with_gpu=a.device.startswith("cuda"))}
     (out / f"grid_{a.tag}.json").write_text(json.dumps(record, indent=1))

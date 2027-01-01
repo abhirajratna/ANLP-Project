@@ -174,6 +174,19 @@ def train_instances(spec: ProbeSpec, n: int, label: str = "probe-train", start: 
         yield Instance(i, s, rho, sample_values(spec.schemas[s], rho, rng))
 
 
+def shot_instances(spec: ProbeSpec, inst: Instance, n: int, seed: int | None = None):
+    """``n`` further instances of ``inst``'s schema and rho, to show a model before ``inst``.
+
+    Drawn on their own stream, so they are independent of ``inst``'s values: the exact p* of
+    ``inst`` given its observed fields is the same with or without them.
+    """
+    seed = spec.seed if seed is None else seed
+    return [Instance(j, inst.schema, inst.rho,
+                     sample_values(spec.schemas[inst.schema], inst.rho,
+                                   generator(seed, "probe-shot", inst.instance_id, j)))
+            for j in range(n)]
+
+
 # ---------------------------------------------------------------- text
 
 def serialize(schema: Schema, values, rho: float) -> tuple[str, list[tuple[int, int]]]:

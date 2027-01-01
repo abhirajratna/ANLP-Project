@@ -28,7 +28,7 @@ from .. import N_BOOT
 from ..rng import generator
 from ..stats import doc_boot_counts, percentile_ci
 from . import KS, RULES
-from .instances import Instance, ProbeSpec, serialize
+from .instances import Instance, ProbeSpec, serialize, shot_instances
 from .tokens import value_tokens
 from .truth import MASKED, decompose, direct_kl, kl, marginals
 
@@ -41,8 +41,12 @@ class Prepared:
     cand: list                      # candidate token ids per field (this tokenizer)
 
 
-def prepare(spec: ProbeSpec, instances, tokenizer, tok_name: str) -> list[Prepared]:
+def prepare(spec: ProbeSpec, instances, tokenizer, tok_name: str,
+            shots: int = 0) -> list[Prepared]:
     """Tokenise each instance and locate every field's value token.
+
+    ``shots`` examples of the same schema and rho (instances.shot_instances), one per line, go
+    before the instance.  They are always observed; only the instance's own fields are masked.
 
     Fails if a value is not one token in context or its token differs from the
     id recorded in the spec: the exactness of p* depends on both.
@@ -51,6 +55,9 @@ def prepare(spec: ProbeSpec, instances, tokenizer, tok_name: str) -> list[Prepar
     for inst in instances:
         sch = spec.schemas[inst.schema]
         text, spans = serialize(sch, inst.values, inst.rho)
+        prefix = "".join(serialize(sch, s.values, s.rho)[0] + "\n"
+                         for s in shot_instances(spec, inst, shots))
+        text, spans = prefix + text, [(a + len(prefix), b + len(prefix)) for a, b in spans]
         ids, which = value_tokens(tokenizer, text, spans)
         if any(w is None for w in which):
             raise ValueError(f"instance {inst.instance_id}: a value is not one {tok_name} token")
@@ -77,19 +84,22 @@ def score(model, batch: list[Prepared], obs: list[np.ndarray]) -> list[dict]:
         ids[b, p.pos[m]] = model.mask_token_id
     x = torch.as_tensor(ids, dtype=torch.long, device=model.input_device)
     with torch.no_grad():
-        lg = model.logits(x).float()
-        if 0 <= int(model.mask_token_id) < lg.shape[-1]:
-            lg[..., int(model.mask_token_id)] = float("-inf")
-        logp = torch.log_softmax(lg, dim=-1)
+        full = model.logits(x)
+        # Only the masked positions go to float32: with in-context examples the whole sequence of a
+        # batch does not fit on the card.
+        at = [(b, int(i), int(p.pos[i])) for b, (p, o) in enumerate(zip(batch, obs))
+              for i in np.flatnonzero(o == MASKED)]
+        rows = full[torch.as_tensor([b for b, _, _ in at], device=full.device),
+                    torch.as_tensor([t for _, _, t in at], device=full.device)].float()
+        del full
+        if 0 <= int(model.mask_token_id) < rows.shape[-1]:
+            rows[:, int(model.mask_token_id)] = float("-inf")
+        logp = torch.log_softmax(rows, dim=-1)
         top = logp.max(dim=-1).values.exp()
-    out = []
-    for b, (p, o) in enumerate(zip(batch, obs)):
-        res = {}
-        for i in np.flatnonzero(o == MASKED):
-            row = logp[b, int(p.pos[i])]
-            res[int(i)] = (row[torch.as_tensor(p.cand[i], device=row.device)].double().cpu().numpy(),
-                           float(top[b, int(p.pos[i])]))
-        out.append(res)
+    out = [{} for _ in batch]
+    for n, (b, i, _) in enumerate(at):
+        cand = torch.as_tensor(batch[b].cand[i], device=logp.device)
+        out[b][i] = (logp[n, cand].double().cpu().numpy(), float(top[n]))
     return out
 
 
@@ -104,16 +114,22 @@ def select(rule: str, scored: dict, k: int, rng: np.random.Generator) -> list[in
 
 
 def run_trajectories(model, spec: ProbeSpec, prepared: list[Prepared], k: int, rule: str,
-                     seed: int, batch_size: int = 32, max_cells: int = 200_000) -> list[dict]:
-    """Decode every instance with (k, rule); one row per (instance, step)."""
+                     seed: int, batch_size: int = 32, max_cells: int = 200_000,
+                     max_batch_tokens: int | None = None) -> list[dict]:
+    """Decode every instance with (k, rule); one row per (instance, step).
+
+    ``max_batch_tokens`` lowers the batch size for long sequences so that batch size x length
+    stays within it (at least one sequence): attention memory grows with the square of the length.
+    """
     rows = []
     by_len: dict[int, list[Prepared]] = {}
     for p in prepared:
         by_len.setdefault(p.ids.size, []).append(p)
     for L in sorted(by_len):
         group = by_len[L]
-        for start in range(0, len(group), batch_size):
-            batch = group[start:start + batch_size]
+        size = batch_size if max_batch_tokens is None else max(1, min(batch_size, max_batch_tokens // L))
+        for start in range(0, len(group), size):
+            batch = group[start:start + size]
             obs = [np.full(len(p.inst.values), MASKED, dtype=np.int64) for p in batch]
             rngs = [generator(seed, "probe-select", p.inst.instance_id, k, rule) for p in batch]
             step = 0
@@ -198,11 +214,13 @@ def summarise(rows: list[dict], n_boot: int = N_BOOT, seed: int = 0) -> dict:
 
 
 def run_grid(model, spec: ProbeSpec, prepared: list[Prepared], ks=KS, rules=RULES,
-             seed: int = 0, batch_size: int = 32, log=print) -> list[dict]:
+             seed: int = 0, batch_size: int = 32, log=print,
+             max_batch_tokens: int | None = None) -> list[dict]:
     rows = []
     for rule in rules:
         for k in ks:
-            got = run_trajectories(model, spec, prepared, k, rule, seed, batch_size)
+            got = run_trajectories(model, spec, prepared, k, rule, seed, batch_size,
+                                   max_batch_tokens=max_batch_tokens)
             log(f"[grid] {rule} k={k}: {len(got)} steps, mean A {np.mean([r['A'] for r in got]):.4f} "
                 f"B {np.mean([r['B'] for r in got]):.4f} per step")
             rows += got

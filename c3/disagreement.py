@@ -41,6 +41,10 @@ very states ``scripts/run_probe.py`` decodes (``probe_disagreement`` mirrors
 ``c3.probe.grid.run_trajectories`` under the confidence rule) and rank-correlated
 with the exact (A) of each (rho, k) cell.
 
+On a task (GSM8K, MBPP; :func:`load_task_documents`) a document is the chat
+prompt followed by the reference answer, as in the teacher-forced traces, and
+only answer positions are ever masked.
+
 The document (a probe instance) is the unit: values are averaged within a
 document first, and intervals resample whole documents (``c3.stats``).
 """
@@ -55,6 +59,8 @@ from pathlib import Path
 import numpy as np
 
 from . import N_BOOT
+from .data.tasks import format_documents, load_split
+from .provenance import sha256_file
 from .rng import generator
 from .stats import doc_boot_counts, grouped_doc_mean, percentile_ci
 from .traces.masks import uniform_masks
@@ -83,6 +89,28 @@ _DOC_ID = re.compile(r'\s*\{\s*"doc_id"\s*:\s*(\d+)\s*[,}]')
 # Documents
 # --------------------------------------------------------------------------- #
 
+def _fit_records(path: str | Path, fit) -> dict[int, dict]:
+    """The records of the ``fit`` doc_ids in a JSONL whose lines start with their doc_id.
+
+    No other line is ever parsed.
+    """
+    wanted = set(fit)
+    out: dict[int, dict] = {}
+    with Path(path).open() as fh:
+        for n, line in enumerate(fh):
+            m = _DOC_ID.match(line)
+            if m is None:
+                raise ValueError(f"{path} line {n + 1} does not start with a doc_id")
+            did = int(m.group(1))
+            if did not in wanted:
+                continue
+            rec = json.loads(line)
+            if int(rec["doc_id"]) != did:
+                raise ValueError(f"{path} line {n + 1}: doc_id prefix {did} != {rec['doc_id']}")
+            out[did] = rec
+    return out
+
+
 def load_fit_documents(corpus: str | Path, manifest: str | Path, tokenizer, n_docs: int = N_DOCS,
                        max_tokens: int = 256) -> tuple[list, dict]:
     """The first ``n_docs`` fit-half documents (manifest value 0), in doc_id order.
@@ -97,20 +125,7 @@ def load_fit_documents(corpus: str | Path, manifest: str | Path, tokenizer, n_do
     """
     split = {int(k): int(v) for k, v in json.loads(Path(manifest).read_text()).items()}
     fit = sorted(d for d, h in split.items() if h == 0)
-    wanted = set(fit)
-    texts: dict[int, str] = {}
-    with Path(corpus).open() as fh:
-        for n, line in enumerate(fh):
-            m = _DOC_ID.match(line)
-            if m is None:
-                raise ValueError(f"{corpus} line {n + 1} does not start with a doc_id")
-            did = int(m.group(1))
-            if did not in wanted:
-                continue
-            rec = json.loads(line)
-            if int(rec["doc_id"]) != did:
-                raise ValueError(f"{corpus} line {n + 1}: doc_id prefix {did} != {rec['doc_id']}")
-            texts[did] = rec["text"]
+    texts = {d: rec["text"] for d, rec in _fit_records(corpus, fit).items()}
     docs, short, missing = [], [], []
     for did in fit:
         if len(docs) == n_docs:
@@ -131,6 +146,55 @@ def load_fit_documents(corpus: str | Path, manifest: str | Path, tokenizer, n_do
                          f"asked for {n_docs}")
     return docs, {"n_fit_half": len(fit), "last_doc_id": int(docs[-1][0]) if docs else None,
                   "skipped_short": short, "missing": missing}
+
+
+def load_task_documents(task: str, records: str | Path, manifest: str | Path, tokenizer,
+                        n_docs: int = N_DOCS, max_answer_tokens: int = 256,
+                        max_doc_tokens: int | None = 1024, min_answer: int = max(T10_KS)
+                        ) -> tuple[list, dict]:
+    """Up to ``n_docs`` fit-half task documents (doc_id, ids, answer span), in doc_id order.
+
+    Built by ``c3.data.tasks.format_documents`` in the chat format, as the traces
+    are: the answer (cut to ``max_answer_tokens``) is the span, and a whole
+    sequence over ``max_doc_tokens`` is left out (``collect_traces.py
+    --max-doc-tokens``).  An answer under ``min_answer`` tokens cannot commit that
+    many positions and is skipped.  Unlike raw text, fewer than ``n_docs`` is not
+    an error: a fit half is a fixed set (250 problems on MBPP).
+
+    ``records`` is ``prepare_tasks.py``'s JSONL; its report-half lines are never
+    parsed.  ``manifest`` must be ``task``'s own split, and ``records`` the file
+    it was made from (sha256 in its ``.meta.json``): test and train doc_ids collide.
+    """
+    split = load_split(manifest, task)
+    want = json.loads(Path(manifest).with_suffix(".meta.json").read_text()).get("records_sha256")
+    if want and sha256_file(records) != want:
+        raise SystemExit(f"{records} is not the records file {manifest} splits (sha256 differs)")
+    fit = sorted(d for d, h in split.items() if h == 0)
+    recs = _fit_records(records, fit)
+    docs, short, long_, missing, truncated = [], [], [], [], []
+    for did in fit:
+        if len(docs) == n_docs:
+            break
+        if did not in recs:
+            missing.append(did)
+            continue
+        (d,) = format_documents(task, [recs[did]], tokenizer, max_answer_tokens=max_answer_tokens)
+        if max_doc_tokens and d.ids.size > max_doc_tokens:
+            long_.append(did)
+        elif d.span[1] - d.span[0] < min_answer:
+            short.append(did)
+        else:
+            docs.append((did, d.ids, d.span))
+            if d.meta["truncated"]:
+                truncated.append(did)
+    if any(split[d] != 0 for d, _, _ in docs):
+        raise RuntimeError("a report-half document was selected; refusing")
+    if not docs:
+        raise ValueError(f"{records}: no usable fit-half {task} document")
+    return docs, {"task": task, "prompt_format": "chat", "n_fit_half": len(fit),
+                  "last_doc_id": int(docs[-1][0]), "skipped_short": short,
+                  "skipped_long": long_, "n_skipped": len(short) + len(long_) + len(missing),
+                  "truncated": truncated, "missing": missing}
 
 
 # --------------------------------------------------------------------------- #
@@ -275,6 +339,9 @@ def text_states(docs, rates=T10_RATES, seed: int = 20260917, min_masked: int = m
                 ) -> list[TextState]:
     """One uniform mask per (document, rate), each from its own seeded stream.
 
+    A document is (doc_id, ids), or (doc_id, ids, (start, end)) to mask only that
+    span (a task's answer); the rate and the floor then refer to the span.
+
     ``c3.traces.masks.uniform_masks`` draws the mask (independent Bernoulli, as in
     training).  ``min_masked`` is its floor: a state needs k masked positions to
     commit k.  At 256 tokens and rate 0.1 a floor of 8 binds in about one draw in
@@ -283,11 +350,12 @@ def text_states(docs, rates=T10_RATES, seed: int = 20260917, min_masked: int = m
     is run.
     """
     out = []
-    for doc_id, ids in docs:
+    for doc_id, ids, *span in docs:
         ids = np.asarray(ids, dtype=np.int64)
         for r, t in enumerate(rates):
             rng = generator(seed, "t10-uniform", str(int(doc_id)), f"{float(t):g}")
-            (st,) = uniform_masks(ids.size, (float(t),), rng, min_masked=min_masked)
+            (st,) = uniform_masks(ids.size, (float(t),), rng, min_masked=min_masked,
+                                  maskable=tuple(span[0]) if span else None)
             out.append(TextState(int(doc_id), ids, st.mask, r, float(t), st.rate))
     return out
 
