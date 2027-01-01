@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2027-01-01T14:49:12Z
+updated: 2027-01-01T14:56:59Z
 branch: abhiraj/c1-block-paper
 ---
-OSDT schedules in #126; #124, #125 PASS; GSM8K fits running on Ada, then the speed pilot
+G3 fits in #127; speed pilot 159483 running on Ada (not scored)
