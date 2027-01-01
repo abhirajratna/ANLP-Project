@@ -1,0 +1,139 @@
+{
+ "what": "conformal budgets calibrated on train, checked on split == 0 of the test set",
+ "task": "gsm8k",
+ "holdout": "split == 0 only; split == 1 is not read",
+ "rule": "recalibrate on split == 0 when the 95% interval of the risk lies above alpha (deviation 28)",
+ "n_docs": 660,
+ "n_split0": 660,
+ "missing_docs": {
+  "decoder:topk_conf:k2": [],
+  "decoder:topk_conf:k4": [],
+  "decoder:topk_conf:k8": []
+ },
+ "adj": 0.0,
+ "n_boot": 10000,
+ "levels": [
+  {
+   "alpha": 0.01,
+   "train": {
+    "beta_hat": 0.005,
+    "usable": false,
+    "risk_on_calibration": 0.011255247284146636,
+    "risk_on_split0": 0.013993858643875744,
+    "ci": [
+     0.013314304918565317,
+     0.014689219840912674
+    ]
+   },
+   "recalibrated_on_split0": {
+    "beta_hat": 0.005,
+    "usable": false,
+    "risk": 0.013993858643875751,
+    "bound": 0.015485547208711037
+   },
+   "decision": "no guarantee on train",
+   "beta": null,
+   "guarantee": null
+  },
+  {
+   "alpha": 0.025,
+   "train": {
+    "beta_hat": 0.33078961041639693,
+    "usable": true,
+    "risk_on_calibration": 0.022820957668657854,
+    "risk_on_split0": 0.026765368912109424,
+    "ci": [
+     0.025674683315773487,
+     0.02786181502952938
+    ]
+   },
+   "recalibrated_on_split0": {
+    "beta_hat": 0.26371937056605127,
+    "usable": true,
+    "risk": 0.023157939664907028,
+    "bound": 0.02463576426450626
+   },
+   "decision": "recalibrated",
+   "beta": 0.26371937056605127,
+   "guarantee": "split == 1 only"
+  },
+  {
+   "alpha": 0.05,
+   "train": {
+    "beta_hat": 0.7311159622228527,
+    "usable": true,
+    "risk_on_calibration": 0.04794431723055044,
+    "risk_on_split0": 0.05336285777237992,
+    "ci": [
+     0.0516261177667703,
+     0.05511386951615097
+    ]
+   },
+   "recalibrated_on_split0": {
+    "beta_hat": 0.6528018113342948,
+    "usable": true,
+    "risk": 0.04806800324944799,
+    "bound": 0.049508142427588005
+   },
+   "decision": "recalibrated",
+   "beta": 0.6528018113342948,
+   "guarantee": "split == 1 only"
+  },
+  {
+   "alpha": 0.1,
+   "train": {
+    "beta_hat": 1.442831967526741,
+    "usable": true,
+    "risk_on_calibration": 0.09199453834055667,
+    "risk_on_split0": 0.0998796554134146,
+    "ci": [
+     0.09727705119942336,
+     0.10258833689681614
+    ]
+   },
+   "recalibrated_on_split0": {
+    "beta_hat": 1.2882817097698436,
+    "usable": true,
+    "risk": 0.090346385462832,
+    "bound": 0.09172256339707885
+   },
+   "decision": "train budget kept",
+   "beta": 1.442831967526741,
+   "guarantee": "conditional on train and test problems being exchangeable"
+  }
+ ],
+ "note": "A risk above alpha whose interval includes alpha keeps the train budget; both are printed so that a reader can see it. A recalibrated budget uses the documents that triggered it, so its guarantee is not exact given the trigger; the trigger needs high losses there, which make the budget smaller.",
+ "inputs": {
+  "fit": {
+   "path": "artifacts/c3/g3_llada-8b-instruct_fp16_c3b-gsm8k-train.json",
+   "sha256": "f4cdc289b61c5949e25bf4a8d734431de7d15ef17d3fc28fa43fc9616de50e8d"
+  },
+  "traces": {
+   "path": "/ssd_scratch/abhiraj.ratna/features/c1b-llada-instruct-gsm8k/c1b-llada-instruct-gsm8k.dataset.json",
+   "sha256": "f7d88291cfa3ea5563e74fa7a1afdac506f1527a0673a321e2b0f4315b5f778e"
+  },
+  "manifest": {
+   "path": "artifacts/split_manifest_gsm8k.json",
+   "sha256": "b6d65073f57ebb3df0675469b2120b68eba14281ca811e59efdf40ac004603f6"
+  }
+ },
+ "provenance": {
+  "git_commit": "ef2be41e4027fdcef64f93d3ffd7ef6db85682a4",
+  "git_dirty": false,
+  "python": "3.12.4",
+  "platform": "Linux-5.15.0-208-generic-x86_64-with-glibc2.35",
+  "host": "gnode002",
+  "slurm_job_id": "159498",
+  "packages": {
+   "numpy": "2.5.4",
+   "scipy": "1.18.1",
+   "pandas": "3.0.6",
+   "pyarrow": "26.0.0",
+   "torch": "2.6.0+cu124",
+   "transformers": "4.46.3",
+   "bitsandbytes": "0.50.2",
+   "accelerate": "1.15.0",
+   "matplotlib": "3.11.2"
+  }
+ }
+}
