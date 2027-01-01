@@ -1,0 +1,123 @@
+{
+  "note": "run diagnostics for the C1 sweep, not results: no endpoint is computed here",
+  "dataset": "/ssd_scratch/abhiraj.ratna/merge/g3test-dream-7b-instruct-mbpp-split0/g3test-dream-7b-instruct-mbpp-split0.dataset.json",
+  "dataset_sha256": "2506cac473d2bef28e97859587dd95b749696c2c030da63243b4d8c4dc905595",
+  "summary": {
+    "run": "g3test-dream-7b-instruct-mbpp-split0",
+    "model": "dream-7b-instruct",
+    "variant": "instruct",
+    "precision": "fp16",
+    "dataset": "mbpp",
+    "revision": "05334cb9faaf763692dcf9d8737c642be2b2a6ae",
+    "device_map": "auto",
+    "documents": 249,
+    "rows": 600406,
+    "forward_passes": 13251,
+    "num_shards": 1,
+    "collection_seconds_total": 1574.011649131775,
+    "collection_seconds_longest_shard": 1574.011649131775,
+    "gpu_hours": 0.8744509161843194,
+    "passes_per_second": 8.418616220095483,
+    "docs_per_hour_per_task": 569.5002324121645,
+    "design": {
+      "mask_rates": [
+        0.1,
+        0.2,
+        0.3,
+        0.4,
+        0.5,
+        0.6,
+        0.7,
+        0.8,
+        0.9
+      ],
+      "masks_per_rate": 2,
+      "decoder_k": [
+        2,
+        4,
+        8
+      ],
+      "include_uniform_matched": false,
+      "topk": 20,
+      "batch_size": 1
+    },
+    "gpus_per_task": 2
+  },
+  "checks": {
+    "every_document_present": {
+      "ok": true,
+      "n_docs": 249,
+      "n_expected": 249,
+      "excluded_too_long": [
+        {
+          "doc_id": 482,
+          "tokens": 3988
+        }
+      ],
+      "max_doc_tokens": 1024
+    },
+    "rows_per_document": {
+      "ok": true,
+      "n_bad": 0,
+      "first_bad": [],
+      "mean_rows_per_doc": 2411.269076305221,
+      "uniform_count_z": {
+        "mean": null,
+        "sd": null
+      }
+    },
+    "forward_passes": {
+      "ok": true,
+      "recorded": 13251,
+      "expected": 13251,
+      "per_doc": 53.21686746987952
+    },
+    "no_nonfinite_values": {
+      "ok": true,
+      "nonfinite_ell": 0,
+      "nonfinite_conf": 0,
+      "conf_outside_unit": 0,
+      "n_saturated": 471
+    },
+    "no_flagged_nonfinite_passes": {
+      "ok": true,
+      "n_documents_skipped": 0,
+      "doc_ids": [],
+      "errors": [],
+      "note": "documents whose forward passes overflowed (inf/NaN logits) and were left out"
+    },
+    "one_identity_across_shards": {
+      "ok": true,
+      "gpus": [
+        "NVIDIA GeForce RTX 2080 Ti"
+      ],
+      "n_package_sets": 1,
+      "commits": [
+        "bb9dbb50ac4a4548febc8bf7abb698c8cfcf75f3"
+      ],
+      "mixed_commits_allowed": false,
+      "identity_keys": "config, model, variant, revision, precision, dataset, schema (refused at merge if they differ)"
+    }
+  },
+  "all_ok": true,
+  "provenance": {
+    "git_commit": "bb9dbb50ac4a4548febc8bf7abb698c8cfcf75f3",
+    "git_dirty": false,
+    "python": "3.12.4",
+    "platform": "Linux-5.15.0-208-generic-x86_64-with-glibc2.35",
+    "host": "gnode011",
+    "slurm_job_id": "159336",
+    "packages": {
+      "numpy": "2.5.4",
+      "scipy": "1.18.1",
+      "pandas": "3.0.6",
+      "pyarrow": "26.0.0",
+      "torch": "2.6.0+cu124",
+      "transformers": "4.46.3",
+      "bitsandbytes": "0.50.2",
+      "accelerate": "1.15.0",
+      "matplotlib": "3.11.2"
+    }
+  },
+  "generated_at": "2027-01-01T12:45:48+00:00"
+}
