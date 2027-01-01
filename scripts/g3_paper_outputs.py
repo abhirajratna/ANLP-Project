@@ -8,7 +8,8 @@ Writes macros_g3.tex and bare tabulars:
     g3_main.tex            C3b against the threshold at 4 and 8 tokens per step: both accuracies, the differences,
                            their average with its interval, and the sentence the rule allows
     g3_baselines_<model>.tex   C3b minus every baseline at 2, 4 and 8, with intervals
-    g3_settings_<task>.tex     every setting decoded: speed, time per forward pass, accuracy, failed problems
+    g3_settings_<task>.tex     every setting decoded: speed, time per forward pass, the share of passes spent after the end
+                               of the answer, accuracy, failed problems
                                (KLASS's fixed knobs are left out, see below)
     g3_guaranteed.tex          C3b at its conformal budgets: speed, accuracy, the threshold at that speed, and whether
                                the risk of a step is guaranteed there
@@ -150,17 +151,18 @@ def knobs(config: str) -> str:
 
 def settings_table(r: dict, task: str, part: str) -> str:
     ci, level = PART[part]
-    rows = [f"Decoder & Setting & Tokens/step & ms/step & Accuracy [{level}\\%] & Failed \\\\"]
+    rows = [f"Decoder & Setting & Tokens/step & ms/step & After end & Accuracy [{level}\\%] & Failed \\\\"]
     for n in order(x for x in r["detail"] if parts(x)[1] == task):
         d, more = r["detail"][n][part], r["detail"][n]["inputs"].get("extra")
-        rows += ["\\midrule", f"\\multicolumn{{6}}{{l}}{{\\textbf{{{label(n)}}} ($N={d['n']}$)"
+        rows += ["\\midrule", f"\\multicolumn{{7}}{{l}}{{\\textbf{{{label(n)}}} ($N={d['n']}$)"
                  + ("; one setting added after its speeds were read (deviation 33)" if more else "") + "} \\\\"]
         for p in DECODER:
             for x in d["settings"].get(p, []):
                 rows.append(f"{DECODER[p][1]} & \\texttt{{{knobs(x['config'])}}} & ${x['tokens_per_step']:.2f}$ & "
-                            f"{DASH if x['ms_per_pass'] is None else format(x['ms_per_pass'], '.0f')} & {est(x['accuracy'], ci)} & "
+                            f"{DASH if x['ms_per_pass'] is None else format(x['ms_per_pass'], '.0f')} & ${x['after_end']:.2f}$ & "
+                            f"{est(x['accuracy'], ci)} & "
                             f"{d['n_failed'][x['config']]} \\\\")
-    return tabular("llrrlr", rows)
+    return tabular("llrrrlr", rows)
 
 
 def budget_rows(r: dict, part: str) -> str:
@@ -214,6 +216,9 @@ def macros(r: dict) -> list[tuple[str, str]]:
                     out.append((f"{k}At{ALPHA[x['alpha']]}AccCThreeB", f"{x['accuracy']['value']:.3f}"))
                     if x["threshold"]:
                         out.append((f"{k}At{ALPHA[x['alpha']]}AccThreshold", f"{x['threshold']['value']:.3f}"))
+            for p in (G.OURS, G.MAIN, "topk_conf"):            # its settings aimed at 4 and 8 tokens per step
+                for s, x in zip(("4", "8"), d["settings"].get(p, [])[1:3]):
+                    out.append((f"{k}AfterEnd{DECODER[p][0]}{SPEED[s]}", f"{100 * x['after_end']:.0f}"))
             for p, rows in d["c3b_minus"].items():
                 for s, x in rows.items():
                     if "difference" not in x:
