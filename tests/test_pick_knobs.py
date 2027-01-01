@@ -460,7 +460,8 @@ def _split(tmp_path, moved, task="gsm8k-train"):
         run.mkdir()
         (run / "t12.shard0of1.meta.json").write_text((full / "t12.shard0of1.meta.json").read_text())
         _edit(run / "t12.shard0of1.meta.json", configs_sha256=name)
-        (run / "t12.shard0of1.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows if keep(r)))
+        code = {"git_commit": "c0" if name == "first" else "c1"}
+        (run / "t12.shard0of1.jsonl").write_text("".join(json.dumps({**r, **code}) + "\n" for r in rows if keep(r)))
         out.append(run)
     return out
 
@@ -473,9 +474,12 @@ def test_a_later_run_extends_the_first_as_if_they_were_one(tmp_path):
     full, first, later = _split(tmp_path, _slow)
     want, got = pk.pick_runs([full])["gsm8k-train"], pk.pick_runs([first], extend=[later])["gsm8k-train"]
     assert got["configs"] == want["configs"] and got["picks"] == want["picks"]
-    assert got["calibration"]["settings"] == want["calibration"]["settings"]
-    assert got["calibration"]["configs_sha256"] == "first" and got["calibration"]["extended_by_configs_sha256"] == ["later"]
-    assert "extended_by_configs_sha256" not in want["calibration"]
+    cal, one = got["calibration"], want["calibration"]
+    added = [k for k, m in cal["settings"].items() if m["ms_per_forward"] is None]       # not timed on the same node
+    assert added == ["threshold[tau=0.95]", "threshold[tau=0.99]"]
+    assert cal["settings"] == {k: {**m, "ms_per_forward": None} if k in added else m for k, m in one["settings"].items()}
+    assert (cal["configs_sha256"], cal["git_commits"]) == ("first", ["c0"]) and "extended_by" not in one
+    assert cal["extended_by"] == [{"configs_sha256": "later", "git_commits": ["c1"], "settings": added}]
     pk.main([str(first), "--extend", str(later), "--out-dir", str(tmp_path / "o")])
     assert json.loads((tmp_path / "o" / "t12_grid_gsm8k-train.json").read_text())["configs"] == want["configs"]
 
@@ -500,19 +504,31 @@ def test_a_run_that_is_not_the_same_cell_extends_nothing(tmp_path):
         pk.pick_runs([], extend=[later])
 
 
-@pytest.mark.parametrize("task, passes, refused", [
-    ("gsm8k-train", 127, None),                     # slowest at 2.67: it serves 2, flagged
-    ("gsm8k-train", 95, "two speeds picked"),       # at 4: it would serve 2 and 4
-    ("gsm8k-train", 63, "target 4"),                # at 5.33: 4 is refused
-    ("gsm8k", 127, "target 2")])                    # the grids of the test tasks keep their rule
-def test_only_2_may_be_missed_and_only_on_a_train_split(tmp_path, task, passes, refused):
-    """Deviation 37: what is refused needs slower settings, in a later run."""
-    _, first, _ = _split(tmp_path, lambda r: r["policy"] == "threshold" and r["n_forward"] > passes, task)
+def test_a_later_run_extends_no_test_task(tmp_path):
+    _, first, later = _split(tmp_path, _slow, "gsm8k")
+    with pytest.raises(SystemExit, match="only a knob run on a train split"):
+        pk.pick_runs([first], extend=[later])
+
+
+@pytest.mark.parametrize("passes, later, refused", [
+    # the run ends at this many passes per problem, of 256 tokens; the later run brings the setting at ``later``
+    (127, None, "target 2"),                        # slowest at 2.67, and nobody tried a slower one
+    (95, 96, None),                                 # 2.67 is the slower one that was tried: it serves 2, flagged
+    (95, 32, "target 2"),                           # the later run is at the other end: nobody tried a slower one
+    (63, 64, "two speeds picked"),                  # slowest at 4 after all: it would serve 2 and 4
+    (47, 48, "target 4")])                          # at 5.33: 4 is refused
+def test_the_slowest_setting_serves_2_only_after_slower_ones_were_tried(tmp_path, passes, later, refused):
+    """Deviation 37."""
+    full, first, more = _split(tmp_path, lambda r: r["policy"] == "threshold" and r["n_forward"] == later)
+    log = first / "t12.shard0of1.jsonl"
+    rows = [json.loads(x) for x in log.read_text().splitlines()]
+    log.write_text("".join(json.dumps(r) + "\n" for r in rows if r["policy"] != "threshold" or r["n_forward"] <= passes))
+    extend = [more] if later else []
     if refused:
         with pytest.raises(SystemExit, match=refused):
-            pk.pick_runs([first])
+            pk.pick_runs([first], extend=extend)
         return
-    picks = [p for p in pk.pick_runs([first])[task]["picks"] if p["policy"] == "threshold"]
+    picks = [p for p in pk.pick_runs([first], extend=extend)["gsm8k-train"]["picks"] if p["policy"] == "threshold"]
     assert [p["unmatched_at_target"] for p in picks] == [True, False, False, False]
     assert picks[0]["achieved_tokens_per_step"] == pytest.approx(256 / 96)
 
