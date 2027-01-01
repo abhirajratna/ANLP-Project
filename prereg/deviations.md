@@ -697,8 +697,8 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       Whether a target is reached is decided once per cell, on the full test set, and kept in every resample and on `split == 1`.
       All speeds are read before any answer is scored. If C3b or the threshold then misses 4 or 8 in a cell, it gets one more
       setting there, once. A missed target lies outside the line, so its knob is extrapolated, in the coordinates of
-      `pick_knobs.py`: on the line through the decoder's two settings nearest the target in this cell, log(speed) against the
-      knob, extended to 10 tokens per step if the decoder is too slow for the target and to 2 if it is too fast. The new setting is decoded
+      `pick_knobs.py`: on the line through the decoder's setting nearest the target in this cell and the next one whose speed differs
+      by at least 5%, log(speed) against the knob, extended to 10 tokens per step if the decoder is too slow for the target and to 2 if it is too fast. The new setting is decoded
       alone, on every problem of the cell, and joins the line as a fifth; the other settings stay and are not decoded again. It is the only
       setting fitted on test problems, `split == 1` included; it uses speeds and no answer, and the paper says where it was needed.
       No setting is added after an answer is scored.
