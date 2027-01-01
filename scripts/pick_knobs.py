@@ -22,7 +22,7 @@ Input: one ``run_t12.py`` output directory per task, run with ``prereg/t12_cal.j
   target.  Knobs follow speed only, never fit-half accuracy.
 * A target above the fastest calibrated setting is served by that setting if it is within
   10% of the target.  Otherwise the run is refused (extend the grid by a new PR), except
-  KLASS at the top target: the fastest KLASS setting takes that slot, flagged
+  KLASS at the top target and OSDT at either end (deviation 33): the nearest setting takes that slot, flagged
   ``unmatched_at_target`` in ``picks`` with the speed it achieved.  Downstream matching
   reads it as '---' at 8 (history 2 caps KLASS at 32/3 = 10.7 tokens per step).
 * Refuses any run whose meta ``half`` is not ``fit``, which has no manifest to check against,
@@ -41,6 +41,8 @@ from collections import defaultdict
 from pathlib import Path
 
 TARGETS = (2.0, 4.0, 8.0)
+# Deviation 33: on a train split these two get a fourth setting, so that 8 lies between two of them.
+EXTRA_TARGET, EXTRA_POLICIES = 10.0, ("threshold", "c3b")
 TOLERANCE = 0.10
 SHARED = ("task", "model", "model_revision", "precision", "prompt", "gen_length", "block_length",
           "task_jsonl_sha256", "manifest_sha256", "configs_sha256", "calibrator_sha256",
@@ -175,13 +177,15 @@ def pick_for_target(policy: str, points: list[tuple], target: float,
         fastest = max(range(len(ys)), key=ys.__getitem__)
         if ys[fastest] >= target * (1 - tolerance):
             return whole(fastest)
-        if policy == "klass" and target == max(TARGETS):
+        if policy == "osdt" or policy == "klass" and target == max(TARGETS):
             return whole(fastest, unmatched=True)
         raise OutOfRange(f"{policy}: fastest calibrated setting is {ys[fastest]:.2f} tok/step, "
                          f"target {target:g}")
     if j == 0:
         if ys[0] <= target * (1 + tolerance):
             return whole(0)
+        if policy == "osdt":                              # eps and kappa only lower its thresholds
+            return whole(0, unmatched=True)
         raise OutOfRange(f"{policy}: slowest calibrated setting is {ys[0]:.2f} tok/step, "
                          f"target {target:g}")
     y0, y1 = ys[j - 1], ys[j]                             # y0 < target <= y1
@@ -293,14 +297,17 @@ def build_grid(task: str, meas: dict, n_problems: int, meta: dict) -> dict:
             sys.exit(f"{task}: {len(by_policy[pol])} calibrated {pol} settings; need at least 2")
         if pol == "c3b" and len({cfg.get("adj", 0.0) for _, cfg in by_policy[pol]}) > 1:
             sys.exit(f"{task}: c3b settings with different adj; one variant per calibration run")
-        for slot, target in enumerate(TARGETS, 1):
+        extra = (EXTRA_TARGET,) if task.endswith("-train") and pol in EXTRA_POLICIES else ()
+        for slot, target in enumerate(TARGETS + extra, 1):
             try:
                 knobs, info = pick_for_target(pol, by_policy[pol], target)
             except OutOfRange as exc:
                 sys.exit(f"{task}: {exc}; the calibration grid does not bracket this target")
             cfg = {"policy": pol, **knobs}
-            chosen[pol].append(cfg)
-            slots[config_key(cfg)] = slot
+            # One end setting of OSDT may serve two targets: decoded once, under the first's slot.
+            if not (pol == "osdt" and cfg in chosen[pol]):
+                chosen[pol].append(cfg)
+                slots[config_key(cfg)] = slot
             picks.append({"policy": pol, "speed": slot, "target_tokens_per_step": target,
                           "config_key": config_key(cfg), "knobs": knobs, **info})
     for pol in policies:
@@ -313,13 +320,15 @@ def build_grid(task: str, meas: dict, n_problems: int, meta: dict) -> dict:
     return {
         "what": (f"T12 report-half sweep grid for {task} (plan v2 T12; plan to the final, Parth "
                  f"5): {meta.get('model') or 'model not recorded'} {meta.get('precision')}, zero-shot chat prompt, gen_length 256, "
-                 f"block_length 32, greedy. {len(configs) // 3} decoders x 3 speeds, target "
+                 f"block_length 32, greedy. {3 + len(policies)} decoders x 3 speeds, target "
                  "tokens/step 2 / 4 / 8 "
-                 "(speed 1 / 2 / 3). Knobs interpolated from FIT-half calibration runs of this "
+                 "(speed 1 / 2 / 3)" + ("; threshold and c3b also at 10 (deviation 33)" if
+                                       task.endswith("-train") else "") + ". Knobs interpolated from FIT-half calibration runs of this "
                  "task only (scripts/pick_knobs.py)."),
         "status": "calibrated", "task": task, "half_used_for_calibration": "fit",
         "speed_metric": SPEED_METRIC,
-        "targets": {"speed1": TARGETS[0], "speed2": TARGETS[1], "speed3": TARGETS[2]},
+        "targets": {"speed1": TARGETS[0], "speed2": TARGETS[1], "speed3": TARGETS[2],
+                    **({"speed4": EXTRA_TARGET} if task.endswith("-train") else {})},
         "matching": MATCHING,
         "calibration": {"n_problems": n_problems, "run_id": meta.get("run_id"),
                         "configs_sha256": meta.get("configs_sha256"),

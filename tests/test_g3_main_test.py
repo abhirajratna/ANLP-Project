@@ -1,0 +1,306 @@
+"""The full sweep's main test (deviation 33): accuracy at an exact speed, C3b against the threshold."""
+import json
+import math
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import g3_main_test as G
+
+N = {"gsm8k": 400, "mbpp": 300}
+EVERY = {p: (2.0, 4.0, 8.0) for p in G.BASELINES}
+SPEED = {"c3b": (2.1, 3.8, 7.5, 10.4), "threshold": (1.9, 4.2, 8.4, 9.8), "topk_conf": (2.0, 4.0, 8.0)}
+
+
+def make_cell(model, task, acc, speed=SPEED, seed=0, n=None):
+    """``acc(policy, speed, docs)`` -> chance of a right answer.  One uniform per problem, shared by the decoders."""
+    n = n or N[task]
+    docs, rng = list(range(n)), np.random.default_rng([seed, len(task), len(model)])
+    u, w = rng.random(n), rng.uniform(.8, 1.2, n)
+    w /= w.mean()
+    settings = {p: [f"{p}[{i}]" for i in range(len(v))] for p, v in speed.items()}
+    nfe, right = [], []
+    for p, v in speed.items():
+        for x in v:
+            nfe.append(256 / x * w)
+            right.append((u < acc(p, x, np.array(docs))).astype(float))
+    return {"model": model, "task": task, "docs": docs, "settings": settings, "keys": sum(settings.values(), []),
+            "nfe": np.array(nfe), "right": np.array(right), "gen_length": 256, "inputs": {}}
+
+
+def run(acc, n_boot=400, **kw):
+    cells = [make_cell(m, t, acc, seed=i, **kw) for i, (m, t) in enumerate(G.CELLS)]
+    return G.analyse(cells, {t: {d: d % 2 for d in range(n)} for t, n in N.items()}, n_boot)
+
+
+def law(p, x, docs, gain=0.0):
+    return .95 - .1 * math.log2(x) + (gain if p == "c3b" else 0) + 0 * docs
+
+
+def test_a_different_speed_alone_is_no_difference_and_a_gain_is_found():
+    """The settings of the two decoders sit up to 12% apart; on one law they must come out level."""
+    r = run(law)
+    assert r["main"]["value"] == pytest.approx(0, abs=.006) and r["main"]["verdict"] == "no difference detected"
+    assert {c["verdict"] for c in r["cells"].values()} == {"not tested: no main claim"}
+    r = run(lambda *a: law(*a, gain=.06))
+    assert r["main"]["value"] == pytest.approx(.06, abs=.02) and r["main"]["verdict"] == "C3b is better"
+    assert {c["verdict"] for c in r["cells"].values()} == {"C3b is better"}
+    r = run(lambda *a: law(*a, gain=-.06))
+    assert r["main"]["verdict"] == "C3b is worse" and r["cells"]["dream-7b-instruct/mbpp"]["verdict"] == "C3b is worse"
+
+
+def test_a_gain_that_split_1_does_not_share_is_no_claim():
+    """Split 1 has the same sign, but its own interval holds 0."""
+    r = run(lambda p, x, d: law(p, x, d) + (p == "c3b") * np.where(d % 2 == 0, .1, .003))
+    one = r["main"]["split1"]
+    assert r["main"]["ci"][0] > 0 and one["value"] > 0 > one["ci90"][0]
+    assert r["main"]["verdict"] == "gain not established on split == 1"
+    assert {c["verdict"] for c in r["cells"].values()} == {"not tested: no main claim"}
+
+
+def test_a_cell_needs_split_1_too():
+    """One cell's gain is on split 0 only; the other three carry the main claim."""
+    def acc(p, x, d):
+        return law(p, x, d, .08)
+    cells = [make_cell(m, t, acc, seed=i) for i, (m, t) in enumerate(G.CELLS)]
+    only0 = lambda p, x, d: law(p, x, d) + (p == "c3b") * np.where(d % 2 == 0, .16, 0)
+    cells[0] = make_cell(*G.CELLS[0], only0)
+    r = G.analyse(cells, {t: {d: d % 2 for d in range(n)} for t, n in N.items()}, 400)
+    assert r["main"]["verdict"] == G.BETTER
+    got = [c["verdict"] for c in r["cells"].values()]
+    assert got == ["gain not established on split == 1"] + [G.BETTER] * 3
+    assert not r["cells"]["llada-8b-instruct/gsm8k"]["beats_every_baseline"]
+
+
+def test_accuracy_is_read_on_the_line_in_log_speed():
+    x, y = np.array([[8.0, 2.0, 4.0]]), np.array([[.4, .8, .7]])
+    assert G.read_at(x, y, 4.0)[0] == pytest.approx(.7)
+    assert G.read_at(x, y, 2 * 2 ** .5)[0] == pytest.approx(.75)
+    assert G.read_at(x, y, 8.8)[0] == pytest.approx(.4 - .3 * math.log2(1.1))
+    assert G.read_at(x, y, 1.9)[0] == pytest.approx(.8 + .1 * math.log2(2 / 1.9))
+
+
+def test_how_far_a_line_reaches():
+    assert G.reaches(np.array([2.0, 4.0, 7.3]), 4.0) and G.reaches(np.array([2.0, 4.0, 7.3]), 8.0)
+    assert not G.reaches(np.array([2.0, 4.0, 7.1]), 8.0)
+    assert not G.reaches(np.array([2.0, 7.4, 7.5]), 8.0)            # two equal speeds give no slope
+
+
+def test_one_draw_equals_the_same_problems_written_out():
+    """Weights in a draw = the drawn problems repeated, in the accuracies, the speeds and the line."""
+    c = make_cell("llada-8b-instruct", "gsm8k", law, n=60)
+    c["nfe"][2, 5] = np.nan
+    c["right"][2, 5] = 0
+    counts = np.random.default_rng(3).multinomial(60, np.full(60, 1 / 60), size=2)
+    speed, acc = G.curves(c, counts, np.ones(60, bool))["c3b"]
+    for b in (0, 1):
+        idx = np.repeat(np.arange(60), counts[b])
+        fin = idx[idx != 5]
+        assert acc[b + 1] == pytest.approx(c["right"][:4, idx].mean(1))
+        assert speed[b + 1] == pytest.approx(256 * len(fin) / c["nfe"][:4, fin].sum(1))
+
+
+def test_a_baseline_that_cannot_reach_a_target_is_taken_at_its_end_setting():
+    """Also when it saturates: two nearly equal speeds must not widen the interval (abhiraj)."""
+    wide = {}
+    for near in (4.0, 4.85):
+        r = run(lambda *a: law(*a, gain=.1), speed={**EVERY, **SPEED, "klass": (2.0, near, 4.9)})
+        cell = r["detail"]["llada-8b-instruct/gsm8k"]["full"]
+        row = cell["c3b_minus"]["klass"]["8"]
+        assert row["speed"] == pytest.approx(4.9, abs=.05) and not row["at_target"] and row["threshold"] is not None
+        assert row["baseline"]["value"] == cell["settings"]["klass"][2]["accuracy"]["value"]
+        assert r["cells"]["llada-8b-instruct/gsm8k"]["beats_every_baseline"]
+        wide[near] = np.ptp(row["difference"]["ci"])
+    assert wide[4.85] < 1.1 * wide[4.0]
+
+
+def test_every_baseline_means_all_eight():
+    for lost in ("osdt", "klass"):
+        r = run(lambda *a: law(*a, gain=.1), speed={p: v for p, v in {**EVERY, **SPEED}.items() if p != lost})
+        c = r["cells"]["llada-8b-instruct/gsm8k"]
+        assert c["verdict"] == G.BETTER and not c["beats_every_baseline"] and c["baselines_missing"] == [lost]
+
+
+def test_a_decoder_with_another_number_of_settings_is_refused():
+    with pytest.raises(SystemExit, match="3 settings of threshold"):
+        run(law, speed={**SPEED, "threshold": (1.9, 4.2, 8.4)})
+
+
+def test_a_cell_that_fails_holm_has_no_claim():
+    gain, flat = {"value": .02, "ci": [.001, .04], "ci90": [.004, .036]}, {"value": 0, "ci": [-.1, .1], "ci90": [-.1, .1]}
+    assert G.verdict(gain, gain) == G.BETTER and G.verdict(gain, flat) == "gain not established on split == 1"
+    assert G.verdict(gain, gain, holm=False) == "no claim: not significant after Holm"
+    assert G.verdict(flat, gain) == "no difference detected"
+
+
+def test_a_decoder_of_one_setting_is_read_there():
+    r = run(lambda *a: law(*a, gain=.1), speed={**SPEED, "osdt": (3.1,)})["detail"]["dream-7b-instruct/mbpp"]["full"]
+    rows = r["c3b_minus"]["osdt"]
+    assert all(rows[t]["speed"] == pytest.approx(3.1) and not rows[t]["at_target"] for t in ("2", "4", "8"))
+
+
+def _with_knobs(speeds, knob, **more):
+    """A cell whose C3b and threshold have real knobs: log(speed) straight in log(beta) and logit(tau)."""
+    cfg = {"c3b": [{"policy": "c3b", "beta": knob(x), "adj": 2.0} for x in speeds["c3b"]],
+           "threshold": [{"policy": "threshold", "tau": G.K.expit(1 - math.log(x))} for x in speeds["threshold"]]}
+    c = make_cell("llada-8b-instruct", "gsm8k", law, speed=speeds, n=50)
+    c["settings"] = {p: [G.K.config_key(x) for x in v] for p, v in cfg.items()}
+    c["keys"] = sum(c["settings"].values(), [])
+    return {**c, "configs": dict(zip(c["keys"], sum(cfg.values(), []))), **more}
+
+
+def test_the_extra_setting_is_aimed_at_10_or_2_from_speed_alone(tmp_path):
+    base = tmp_path / "g.json"
+    base.write_text(json.dumps({"task": "gsm8k-train", "calibration": {"model": "m"}}))
+    beta = lambda x: .1 * x ** 2
+    fine = {"c3b": (2, 4, 8, 10), "threshold": (2, 4, 8, 10)}
+    assert G.extra_grid(_with_knobs(fine, beta), base) is None
+    c = _with_knobs({**fine, "threshold": (2, 3.5, 6.0, 6.1)}, beta)
+    c["right"][:] = np.nan                    # no answer is looked at
+    g = G.extra_grid(c, base)
+    assert [x["policy"] for x in g["configs"]] == ["threshold"] and g["extends"] == G.sha256_file(base)
+    assert g["configs"][0]["tau"] == pytest.approx(G.K.expit(1 - math.log(10)), abs=1e-3)   # not from 6.0 and 6.1
+    assert g["calibration"] == {"model": "m"}
+    g = G.extra_grid(_with_knobs({**fine, "c3b": (5, 6, 8, 10)}, beta), base)
+    assert g["configs"] == [{"policy": "c3b", "beta": pytest.approx(.4, rel=.02), "adj": 2.0}]
+
+
+def test_a_missed_target_is_dropped_and_a_cell_without_any_stops_the_main_test():
+    r = run(law, speed={**SPEED, "threshold": (1.9, 4.2, 5.0, 6.0)})
+    assert r["cells"]["llada-8b-instruct/gsm8k"]["speeds"] == [4.0] and r["main"]["speeds"]["dream-7b-instruct/mbpp"] == [4.0]
+    r = run(lambda *a: law(*a, gain=.2), speed={**SPEED, "threshold": (1.5, 1.8, 2.0, 2.2)})
+    assert r["main"] is None and len(r["without"]) == 4 and not r["cells"]
+
+
+def test_a_missing_cell_needs_a_reason_and_ends_every_claim():
+    c = [make_cell(m, t, lambda *a: law(*a, gain=.2)) for m, t in G.CELLS[:3]]
+    split = {t: {d: d % 2 for d in range(n)} for t, n in N.items()}
+    with pytest.raises(SystemExit, match="needs each of"):
+        G.analyse(c, split, 10)
+    r = G.analyse(c, split, 100, {G.CELLS[3]: "lost"})
+    assert r["main"] is None and r["without"] == {"dream-7b-instruct/mbpp": "lost"}
+    assert {x["verdict"] for x in r["cells"].values()} == {"no claim: the main test was not made"}
+
+
+@pytest.fixture
+def sweep(tmp_path, monkeypatch):
+    """decode(grid, name) -> (run, verdicts) by run_t12.py's own main on the toy model and score_t12.py."""
+    pytest.importorskip("torch")
+    import c3.traces.models as M
+    import run_t12
+    import score_t12
+    from test_generate import ChatTok
+
+    task = tmp_path / "t.jsonl"
+    task.write_text("".join(json.dumps({"doc_id": d, "task": "gsm8k", "question": f"q{d}", "prompt": f"q{d}",
+                                        "answer": "so #### 7"}) + "\n" for d in range(1319)))
+    model = M.ToyDiffusionLM(noise_dispersion=.3)
+
+    class Tok(ChatTok):
+        def __call__(self, text, truncation=False, max_length=None, **k):
+            return {"input_ids": super().__call__(text)["input_ids"][:max_length]}
+
+    model.tokenizer = Tok()
+    monkeypatch.setattr(M, "build_model", lambda *a, **k: model)
+    monkeypatch.setattr(M, "set_deterministic", lambda seed: {})
+    select = run_t12.select_records
+    monkeypatch.setattr(run_t12, "select_records", lambda r, *a, **k: select(r[:6], *a, **k))
+    monkeypatch.setitem(G.SIZE, "gsm8k", 6)
+
+    docs = tmp_path / "unigram.jsonl"          # slurm/t12.sbatch gives it to every run
+    docs.write_text(json.dumps({"doc_id": "a", "text": "q1 q2 q3 " * 40}) + "\n")
+
+    def decode(grid, name):
+        for shard in ("0", "1"):
+            monkeypatch.setattr(sys, "argv", ["run_t12.py", "--task", "gsm8k", "--task-jsonl", str(task), "--half", "all",
+                                              "--configs", str(grid), "--gen-length", "32", "--device", "cpu",
+                                              "--unigram-docs", str(docs),
+                                              "--shard", shard, "--num-shards", "2", "--out-dir", str(tmp_path / name)])
+            assert run_t12.main() == 0
+        v = tmp_path / f"{name}.v.jsonl"
+        score_t12.main([str(tmp_path / name), "--task-jsonl", str(task), "--out", str(tmp_path / f"{name}.s.json"),
+                        "--per-record", str(v)])
+        return tmp_path / name, v
+    return decode
+
+
+@pytest.fixture
+def real(sweep, tmp_path):
+    grid = tmp_path / "grid.json"
+    cfgs = [{"policy": "topk_conf", "k": 4}, {"policy": "threshold", "tau": .5}, {"policy": "threshold", "tau": .2}]
+    keys = [G.K.config_key(c) for c in cfgs]
+    grid.write_text(json.dumps({"configs": cfgs, "picks": [], "speed_of_config": {keys[0]: 2, keys[1]: 2}}))
+    run_dir, v = sweep(grid, "run")
+    return run_dir, grid, v, keys
+
+
+def test_an_extra_setting_is_decoded_alone_and_joins_its_cell(sweep, tmp_path, monkeypatch):
+    """Entropy-bounded stands in for C3b, which needs a fitted calibrator."""
+    monkeypatch.setattr(G, "OURS", "entropy_bounded")
+    grid, more = tmp_path / "grid.json", tmp_path / "more.json"
+    cfgs = [{"policy": "entropy_bounded", "gamma": g} for g in (.5, 20.)] + [{"policy": "threshold", "tau": t} for t in (.9, .02)]
+    cfgs += [{"policy": "pc_sampler", "k": 4, "lam": .25, "alpha": 10.}]
+    grid.write_text(json.dumps({"configs": cfgs, "picks": [], "speed_of_config": {G.K.config_key(c): 1 for c in cfgs}}))
+    run_dir, v = sweep(grid, "run")
+    monkeypatch.setattr(G, "MAIN_SPEEDS", (40.0,))               # out of reach: a block has 32
+    assert G.main(["--speeds", str(run_dir), str(grid), "--extra-grid", str(more)]) == 1
+    new = json.loads(more.read_text())["configs"]
+    assert [c["policy"] for c in new] == ["entropy_bounded", "threshold"]
+    run2, v2 = sweep(more, "run2")
+    cell, extra = G.load_cell(run_dir, grid, v), G.load_cell(run2, more, v2)
+    assert [x["identity"]["pc_sampler_variant"] for x in (cell, extra)] == ["full", "position-only"]
+    c = G.join(cell, extra)
+    assert c["keys"] == cell["keys"] + extra["keys"] and c["nfe"].shape == (7, 6) and len(c["extra"]) == 2
+    assert c["settings"]["threshold"] == cell["settings"]["threshold"] + [G.K.config_key(new[1])]
+    with pytest.raises(SystemExit, match="allows one"):
+        G.join(c, extra)
+    with pytest.raises(SystemExit, match="not one of"):
+        G.join(cell, {**extra, "extends": "another grid"})
+    with pytest.raises(SystemExit, match="precision"):
+        G.join(cell, {**extra, "identity": {**extra["identity"], "precision": "fp32x"}})
+
+
+def test_a_real_run_is_read(real):
+    run_dir, grid, verdicts, keys = real
+    c = G.load_cell(run_dir, grid, verdicts)
+    assert (c["model"], c["task"], c["docs"]) == ("llada-8b-instruct", "gsm8k", list(range(6)))
+    assert c["keys"] == keys[:2]              # the third has no speed slot, like a conformal budget
+    assert c["nfe"].shape == (2, 6) and (c["nfe"][0] == 8).all() and c["gen_length"] == 32
+    v = [json.loads(x) for x in Path(verdicts).read_text().splitlines()]
+    assert c["right"].sum() == sum(x["correct"] for x in v if x["config"] in keys[:2])
+
+
+def test_speeds_are_read_without_verdicts(real, capsys, monkeypatch):
+    run_dir, grid, _, _ = real
+    monkeypatch.setattr(G, "reaches", lambda v, t: True)
+    assert G.main(["--speeds", str(run_dir), str(grid)]) == 0
+    assert "topk_conf: 4.00 tokens per step" in capsys.readouterr().out
+    monkeypatch.setattr(G, "reaches", lambda v, t: t != 8)
+    assert G.main(["--speeds", str(run_dir), str(grid)]) == 1
+    assert "does not reach [8.0]" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="goes alone"):
+        G.main(["--speeds", str(run_dir), str(grid), "--out", "x"])
+
+
+def test_an_incomplete_or_foreign_run_is_refused(real, tmp_path, monkeypatch):
+    run_dir, grid, verdicts, _ = real
+    other = tmp_path / "other.json"
+    other.write_text(grid.read_text() + " ")
+    with pytest.raises(SystemExit, match="is not the grid"):
+        G.load_cell(run_dir, other, verdicts)
+    short = tmp_path / "short.jsonl"
+    short.write_text("".join(Path(verdicts).read_text().splitlines(keepends=True)[:-3]))
+    with pytest.raises(SystemExit, match="no verdict for"):
+        G.load_cell(run_dir, grid, short)
+    log = next(Path(run_dir).glob("t12.shard1of2.jsonl"))
+    log.write_text("".join(log.read_text().splitlines(keepends=True)[:-2]))
+    with pytest.raises(SystemExit, match="records missing"):
+        G.load_cell(run_dir, grid, verdicts)
+    monkeypatch.setitem(G.SIZE, "gsm8k", 7)
+    with pytest.raises(SystemExit, match="of 7 problems"):
+        G.load_cell(run_dir, grid, verdicts)
