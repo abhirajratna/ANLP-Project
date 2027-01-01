@@ -19,7 +19,9 @@
 # that file and writes the two calibrators of the sweep, artifacts/c3/g3_<model>_fp16_{c3a,c3b}-<task>.json.
 # C3_STEP=transfer checks that C3b fit on the test traces $C3_RUN, split 0 only, and writes
 # artifacts/c3/g3_budget_transfer_<model>_<test task>.json.  C3_STEP=adjbudget calibrates beta for C3b with the
-# neighbour cost C3_ADJ (> 0); transfer with the same C3_ADJ checks those.  Never over an existing file.
+# neighbour cost C3_ADJ (> 0); transfer with the same C3_ADJ checks those.  C3_STEP=safelabel (deviation 34) compares
+# C3b's label with a stricter one and writes artifacts/c3/g3_safe_label_<model>_<task>.json.  C3_STEP=strictfit
+# (deviation 35) fits C3b with that label: g3_<model>_fp16_c3bstrict-<task>.json.  Never over an existing file.
 set -euo pipefail
 REPO_DIR="${C3_REPO:-/home2/$USER/c3}"
 BLOBS="${C3_BLOBS:-/share1/$USER}"
@@ -32,13 +34,15 @@ C3A="artifacts/c3/g3_${MODEL}_fp16_c3a-$TASK.json" C3B="artifacts/c3/g3_${MODEL}
 case "$STEP" in
 features) OUTS=("$CHOICE") ;;
 fit) OUTS=("$C3A" "$C3B") ;;
+safelabel) OUTS=("artifacts/c3/g3_safe_label_${MODEL}_$TASK.json") ;;
+strictfit) FIT="$C3B" OUTS=("artifacts/c3/g3_${MODEL}_fp16_c3bstrict-$TASK.json") ;;
 transfer)
     FIT="artifacts/c3/g3_${MODEL}_fp16_c3b-$TASK-train.json" BUDGETS="${ADJ:+artifacts/c3/g3_${MODEL}_fp16_c3b-$TASK-train_crc$SUF.json}"
     OUTS=("artifacts/c3/g3_budget_transfer_${MODEL}_$TASK$SUF.json") ;;
 adjbudget)
     : "${C3_ADJ:?set C3_ADJ}"
     FIT="$C3B" OUTS=("artifacts/c3/g3_${MODEL}_fp16_c3b-${TASK}_crc$SUF.json") ;;
-*) echo "[features] FATAL: C3_STEP=$STEP (features, fit, adjbudget or transfer)"; exit 1 ;;
+*) echo "[features] FATAL: C3_STEP=$STEP (features, fit, safelabel, strictfit, adjbudget or transfer)"; exit 1 ;;
 esac
 
 if ! type module >/dev/null 2>&1; then
@@ -57,7 +61,7 @@ for f in "${OUTS[@]}"; do [ -e "$f" ] || LEFT=1; done
 [ "$LEFT" = 1 ] || { echo "[features] FATAL: ${OUTS[*]} exists; results are append-only"; exit 1; }
 [ -z "${FIT:-}" ] || [ -s "$FIT" ] || { echo "[features] FATAL: $FIT is missing: run fit first"; exit 1; }
 [ -z "${BUDGETS:-}" ] || [ -s "$BUDGETS" ] || { echo "[features] FATAL: $BUDGETS is missing: run adjbudget first"; exit 1; }
-[ "$STEP" != fit ] || [ -s "$CHOICE" ] || { echo "[features] FATAL: $CHOICE is missing: run step 1 first"; exit 1; }
+case "$STEP" in fit|safelabel|strictfit) false ;; esac || [ -s "$CHOICE" ] || { echo "[features] FATAL: $CHOICE is missing: run step 1 first"; exit 1; }
 echo "[features] step=$STEP node=$(hostname) run=$RUN commit=$C3_GIT_COMMIT"
 rsync -a --exclude '*.tmp' -e "ssh $C3_SSH_OPTS" "$USER@$C3_LOGIN_HOST:$ROOT/$RUN/" "$DIR/" \
     || { echo "[features] FATAL: could not pull $ROOT/$RUN"; exit 1; }
@@ -81,8 +85,20 @@ if [ "$STEP" = fit ]; then
     echo "[features] done: ${OUTS[*]} -- commit them"
     exit 0
 fi
+if [ "$STEP" = strictfit ]; then
+    "$C3_PY" scripts/fit_c3b_strict.py --traces "$DIR/$RUN.dataset.json" --features "$CHOICE" \
+        --manifest "artifacts/split_manifest_$TASK.json" --c3b "$FIT" --out "${OUTS[0]}"
+    echo "[features] done: ${OUTS[0]} -- commit it"
+    exit 0
+fi
 ARGS=()                                    # GSM8K was collected on a list; MBPP on the whole split
 [ "$TASK" != gsm8k-train ] || ARGS=(--doc-ids artifacts/c3/g3_fit_docs_gsm8k-train.json)
+if [ "$STEP" = safelabel ]; then
+    "$C3_PY" scripts/c3b_safe_label.py --traces "$DIR/$RUN.dataset.json" --features "$CHOICE" \
+        --manifest "artifacts/split_manifest_$TASK.json" ${ARGS[@]+"${ARGS[@]}"} --out "${OUTS[0]}"
+    echo "[features] done: ${OUTS[0]} -- commit it"
+    exit 0
+fi
 "$C3_PY" scripts/c3b_feature_choice.py --traces "$DIR/$RUN.dataset.json" \
     --manifest "artifacts/split_manifest_$TASK.json" ${ARGS[@]+"${ARGS[@]}"} --out "$CHOICE"
 echo "[features] done: $CHOICE -- commit it"

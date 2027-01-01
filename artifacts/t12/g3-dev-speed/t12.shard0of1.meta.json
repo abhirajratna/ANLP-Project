@@ -1,0 +1,249 @@
+{
+  "label": "ada-g3-dev-speed",
+  "model": "llada-8b-instruct",
+  "precision": "fp16",
+  "model_revision": "08b83a6feb34df1a6011b80c3c00c7563e963b07",
+  "model_load_seconds": 22.86931368196383,
+  "task": "gsm8k-train",
+  "task_jsonl": "/home2/abhiraj.ratna/c3-runs/corpus/tasks/gsm8k-train.jsonl",
+  "task_jsonl_sha256": "19b433be12f05614f701b55e0cd8f6936c2f983c92b2b6e955a832f603af1570",
+  "manifest": "artifacts/split_manifest_gsm8k-train.json",
+  "manifest_sha256": "db22e329ffee4993b6552d7595c73c9860953e441aea16bed354cd58687370c7",
+  "half": "fit",
+  "limit": 50,
+  "shard": 0,
+  "num_shards": 1,
+  "doc_ids": [
+    26,
+    34,
+    35,
+    37,
+    50,
+    65,
+    66,
+    68,
+    78,
+    132,
+    146,
+    160,
+    165,
+    183,
+    196,
+    197,
+    210,
+    217,
+    227,
+    231,
+    238,
+    265,
+    266,
+    285,
+    294,
+    298,
+    304,
+    319,
+    322,
+    328,
+    343,
+    347,
+    353,
+    357,
+    362,
+    363,
+    378,
+    383,
+    389,
+    403,
+    430,
+    434,
+    435,
+    458,
+    479,
+    481,
+    518,
+    551,
+    575,
+    582
+  ],
+  "doc_ids_file": "artifacts/c3/g3_dev_docs_gsm8k-train.json",
+  "doc_ids_file_sha256": "4d3962aefcc11850f57cd98983220033a5db6a5451f79eb0f641ff2957651b72",
+  "gen_length": 256,
+  "block_length": 32,
+  "decoding": "greedy",
+  "prompt": {
+    "format": "chat",
+    "fewshot": 0
+  },
+  "stop_ids": [
+    126081,
+    126348
+  ],
+  "configs": [
+    {
+      "policy": "c3b",
+      "adj": 0.0,
+      "beta": 0.1
+    },
+    {
+      "policy": "c3b",
+      "adj": 0.0,
+      "beta": 0.3
+    },
+    {
+      "policy": "c3b",
+      "adj": 0.0,
+      "beta": 0.8
+    },
+    {
+      "policy": "c3b",
+      "adj": 0.0,
+      "beta": 2.0
+    },
+    {
+      "policy": "c3b",
+      "adj": 0.0,
+      "beta": 5.0
+    },
+    {
+      "policy": "c3b",
+      "adj": 0.0,
+      "beta": 12.0
+    },
+    {
+      "policy": "c3b",
+      "adj": 2.0,
+      "beta": 0.1
+    },
+    {
+      "policy": "c3b",
+      "adj": 2.0,
+      "beta": 0.3
+    },
+    {
+      "policy": "c3b",
+      "adj": 2.0,
+      "beta": 1.0
+    },
+    {
+      "policy": "c3b",
+      "adj": 2.0,
+      "beta": 3.0
+    },
+    {
+      "policy": "c3b",
+      "adj": 2.0,
+      "beta": 9.0
+    },
+    {
+      "policy": "c3b",
+      "adj": 2.0,
+      "beta": 25.0
+    },
+    {
+      "policy": "c3b",
+      "adj": 8.0,
+      "beta": 0.1
+    },
+    {
+      "policy": "c3b",
+      "adj": 8.0,
+      "beta": 0.4
+    },
+    {
+      "policy": "c3b",
+      "adj": 8.0,
+      "beta": 1.5
+    },
+    {
+      "policy": "c3b",
+      "adj": 8.0,
+      "beta": 5.0
+    },
+    {
+      "policy": "c3b",
+      "adj": 8.0,
+      "beta": 15.0
+    },
+    {
+      "policy": "c3b",
+      "adj": 8.0,
+      "beta": 45.0
+    },
+    {
+      "policy": "threshold",
+      "tau": 0.95
+    },
+    {
+      "policy": "threshold",
+      "tau": 0.8
+    },
+    {
+      "policy": "threshold",
+      "tau": 0.6
+    },
+    {
+      "policy": "threshold",
+      "tau": 0.4
+    },
+    {
+      "policy": "threshold",
+      "tau": 0.2
+    },
+    {
+      "policy": "threshold",
+      "tau": 0.1
+    }
+  ],
+  "configs_path": "prereg/g3_dev_speed.json",
+  "configs_sha256": "7f10392b7d1c3429b498041031e88bb7586463c469e4c90c8cf9f0cca517bd6b",
+  "calibrator": "artifacts/c3/g3_llada-8b-instruct_fp16_c3b-gsm8k-train.json",
+  "calibrator_sha256": "f4cdc289b61c5949e25bf4a8d734431de7d15ef17d3fc28fa43fc9616de50e8d",
+  "calibrator_by_kind": {
+    "position_logistic": "artifacts/c3/g3_llada-8b-instruct_fp16_c3b-gsm8k-train.json"
+  },
+  "calibrator_sha256_by_kind": {
+    "position_logistic": "f4cdc289b61c5949e25bf4a8d734431de7d15ef17d3fc28fa43fc9616de50e8d"
+  },
+  "c3a_clamp": false,
+  "pc_sampler_variant": "position-only",
+  "deterministic": {
+    "seed": 0,
+    "use_deterministic_algorithms": true,
+    "warn_only": true,
+    "cudnn_benchmark": false,
+    "CUBLAS_WORKSPACE_CONFIG": ":4096:8"
+  },
+  "provenance": {
+    "git_commit": "d9cb645a56bfb3e177f87d177082b5286982c92f",
+    "git_dirty": false,
+    "python": "3.12.4",
+    "platform": "Linux-5.15.0-208-generic-x86_64-with-glibc2.35",
+    "host": "gnode059",
+    "slurm_job_id": "159483",
+    "packages": {
+      "numpy": "2.5.4",
+      "scipy": "1.18.1",
+      "pandas": "3.0.6",
+      "pyarrow": "26.0.0",
+      "torch": "2.6.0+cu124",
+      "transformers": "4.46.3",
+      "bitsandbytes": "0.50.2",
+      "accelerate": "1.15.0",
+      "matplotlib": "3.11.2"
+    },
+    "gpu": {
+      "cuda": true,
+      "gpu": "NVIDIA GeForce RTX 2080 Ti",
+      "capability": "7.5",
+      "n_gpus": 2
+    }
+  },
+  "run_id": "d6dc3e356809",
+  "starts": [
+    {
+      "at": "2027-01-01T20:25:27+0530",
+      "git_commit": "d9cb645a56bfb3e177f87d177082b5286982c92f",
+      "git_dirty": false
+    }
+  ]
+}

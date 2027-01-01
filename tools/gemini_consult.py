@@ -80,7 +80,8 @@ ROLE_PROMPTS = {
 def _git(*args: str, timeout: int = 15) -> tuple[int, str]:
     try:
         p = subprocess.run(
-            ["git", *args], cwd=ROOT, capture_output=True, text=True, timeout=timeout
+            ["git", *args], cwd=ROOT, capture_output=True, timeout=timeout,
+            text=True, encoding="utf-8", errors="replace"
         )
         return p.returncode, p.stdout.strip()
     except Exception:  # noqa: BLE001
@@ -126,11 +127,13 @@ def collect_auto_diff_context(max_diff_chars: int = 45000) -> tuple[str, str]:
     _, branch = _git("rev-parse", "--abbrev-ref", "HEAD")
     _, head_sha = _git("rev-parse", "HEAD")
     _, status = _git("status", "--short")
-    _, work_diff = _git("diff", "HEAD", "--", ".", ":(exclude)runs/reviews/*")
-    _, branch_diff = _git("diff", "origin/main...HEAD", "--", ".", ":(exclude)runs/reviews/*")
+    rc_work, work_diff = _git("diff", "HEAD", "--", ".", ":(exclude)runs/reviews/*")
+    rc_branch, branch_diff = _git("diff", "origin/main...HEAD", "--", ".", ":(exclude)runs/reviews/*")
     _, last_commit = _git("log", "-n", "3", "--oneline")
 
     active_diff = work_diff if work_diff.strip() else branch_diff
+    if not active_diff.strip() and (rc_work or rc_branch):
+        raise SystemExit("[auto-diff] git could not give the diff, so NOTHING WAS REVIEWED")
     if not active_diff.strip() and not status.strip():
         return "", ""
 
@@ -179,7 +182,8 @@ def call_gemini_cli(prompt: str, model: str | None, timeout: int = 240) -> tuple
     cmd += ["-p", "Follow the system role in stdin, audit carefully, and return concise Markdown."]
     try:
         p = subprocess.run(
-            cmd, input=prompt, capture_output=True, text=True, timeout=timeout, cwd=ROOT
+            cmd, input=prompt, capture_output=True, timeout=timeout, cwd=ROOT,
+            text=True, encoding="utf-8", errors="replace"
         )
         if p.returncode == 0 and p.stdout.strip():
             return True, p.stdout.strip()
@@ -348,7 +352,8 @@ def main() -> int:
             print("Not relayed: commit and push first, so that a teammate can fetch the work.")
         else:
             subprocess.run([sys.executable, str(ROOT / "tools" / "coord.py"), "send", "all", "request",
-                            req[0], "--body", req[1]], cwd=ROOT, capture_output=True, text=True)
+                            req[0], "--body", req[1]], cwd=ROOT, capture_output=True,
+                           text=True, encoding="utf-8", errors="replace")
             print(f"Asked teammates on coord-bus: {req[0]}")
         return 2
 
@@ -366,4 +371,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    for _s in (sys.stdin, sys.stdout, sys.stderr):   # on Windows a pipe is cp1252, and messages are not
+        if hasattr(_s, "reconfigure"):
+            _s.reconfigure(encoding="utf-8", errors="replace")
     raise SystemExit(main())

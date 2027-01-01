@@ -1,0 +1,241 @@
+{
+ "what": "C3b's calibrator with the strict label of deviation 34: P(this token and every token of the block committed before it or in the same step is right)",
+ "label": "strict",
+ "calibrator": {
+  "kind": "position_logistic",
+  "position_features": [
+   "margin",
+   "entropy",
+   "delta_ell",
+   "top1_changed",
+   "no_prev",
+   "log_dist_unmasked",
+   "block_rel_pos"
+  ],
+  "field_features": [
+   "block_median_ell",
+   "block_mask_rate",
+   "log_n_eligible"
+  ],
+  "features": [
+   "margin",
+   "entropy",
+   "delta_ell",
+   "top1_changed",
+   "no_prev",
+   "log_dist_unmasked",
+   "block_rel_pos",
+   "block_median_ell",
+   "block_mask_rate",
+   "log_n_eligible"
+  ],
+  "interactions": true,
+  "knots": [
+   -2.1701784133911133,
+   -1.8082143545150757,
+   -1.4728493213653566,
+   -1.0781790971755982,
+   -0.569851875305177,
+   0.06527076959610167,
+   0.9720074415206909,
+   2.6948878765106112,
+   6.180317497253415
+  ],
+  "center": {
+   "margin": 0.34212146440672797,
+   "entropy": 2.219265380252154,
+   "delta_ell": 0.833004023513418,
+   "top1_changed": 0.35859523852455566,
+   "no_prev": 0.07182182633416878,
+   "log_dist_unmasked": 2.027908989461755,
+   "block_rel_pos": 0.590978003304979,
+   "block_median_ell": -0.15928106305489975,
+   "block_mask_rate": 0.705920717540269,
+   "log_n_eligible": 2.980902694322642
+  },
+  "scale": {
+   "margin": 0.3658243579126994,
+   "entropy": 1.4476758473281583,
+   "delta_ell": 1.7703727241523886,
+   "top1_changed": 0.47958804554750184,
+   "no_prev": 0.25819266371489585,
+   "log_dist_unmasked": 0.8515930212832905,
+   "block_rel_pos": 0.2589380309176361,
+   "block_median_ell": 1.9438946582105836,
+   "block_mask_rate": 0.2467495282503399,
+   "log_n_eligible": 0.5053454962497067
+  },
+  "constant": [],
+  "intercept": 1.6644846818374086,
+  "beta": [
+   5.385372661640334,
+   -46.854761457807044,
+   2.2022408002743834,
+   51.18536483739861,
+   46.06546740129227,
+   -85.98875653950294,
+   48.970903112410035,
+   -11.940383495730016,
+   -0.35010458022219443,
+   0.4670287404860647,
+   -0.08933204775740888,
+   0.028278944441132884,
+   -0.04805002739543566,
+   -0.02803497544368255,
+   -0.08942707607794106,
+   0.12389595993571467,
+   -0.32671626201204534,
+   -0.045961908127734354,
+   0.2849353959447491,
+   -0.18900003280792496,
+   -0.0031159536207917915,
+   -0.010237078040853326,
+   -0.07513144612998625,
+   0.007782959315332807,
+   -0.0413694030347935,
+   0.037333490178767546,
+   -0.12631198704090424,
+   0.09886439751904064
+  ],
+  "converged": true,
+  "feature_ranges": {
+   "margin": {
+    "min": 0.0,
+    "max": 1.0
+   },
+   "entropy": {
+    "min": 1.4084056942920142e-07,
+    "max": 8.773567199707031
+   },
+   "delta_ell": {
+    "min": -10.08379077911377,
+    "max": 17.63075065612793
+   },
+   "top1_changed": {
+    "min": 0.0,
+    "max": 1.0
+   },
+   "no_prev": {
+    "min": 0.0,
+    "max": 1.0
+   },
+   "log_dist_unmasked": {
+    "min": 0.6931471805599453,
+    "max": 3.4965075614664802
+   },
+   "block_rel_pos": {
+    "min": 0.0,
+    "max": 0.96875
+   },
+   "block_median_ell": {
+    "min": -2.83950138092041,
+    "max": 16.198820114135742
+   },
+   "block_mask_rate": {
+    "min": 0.03225806451612903,
+    "max": 1.0
+   },
+   "log_n_eligible": {
+    "min": 0.0,
+    "max": 3.4657359027997265
+   }
+  }
+ },
+ "calibrator_fitted_on": "the model half, as the plain one; the calibration half is not read",
+ "features_chosen_by": {
+  "path": "artifacts/c3/g3_feature_choice_dream-7b-instruct_gsm8k-train.json",
+  "sha256": "7dd3227c8610781af67cb41c2bf62d49c0d0fbc1f5344a9725ad12e39d529cb9"
+ },
+ "position_features": [
+  "margin",
+  "entropy",
+  "delta_ell",
+  "top1_changed",
+  "no_prev"
+ ],
+ "structural_features": [
+  "log_dist_unmasked",
+  "block_rel_pos"
+ ],
+ "block_length": 32,
+ "active_block_only": true,
+ "state_features_over": {
+  "block_median_ell": "active block",
+  "block_mask_rate": "active block",
+  "log_n_eligible": "active block"
+ },
+ "gen_length": 256,
+ "field_features": [
+  "block_median_ell",
+  "block_mask_rate",
+  "log_n_eligible"
+ ],
+ "arms": [
+  "decoder:topk_conf:k2",
+  "decoder:topk_conf:k4",
+  "decoder:topk_conf:k8"
+ ],
+ "weights": "pool (calibrators.pool_weights)",
+ "traces": {
+  "path": "/ssd_scratch/abhiraj.ratna/features/g3-dream-7b-instruct-gsm8k-train/g3-dream-7b-instruct-gsm8k-train.dataset.json",
+  "sha256": "6bbaa8117bc1f0638a361c34813f73735e979993da71cbdfb2e476ab442f5bc8",
+  "block_length": 32,
+  "design": {
+   "decoder_k": [
+    2,
+    4,
+    8
+   ],
+   "decoder_policies": [
+    "topk_conf"
+   ],
+   "decoder_states": null,
+   "min_masked": 1,
+   "block_length": 32,
+   "task_format": "chat",
+   "max_doc_tokens": 1024
+  },
+  "model": "dream-7b-instruct",
+  "variant": "instruct",
+  "precision": "fp16",
+  "dataset": "gsm8k-train",
+  "git_commit": "bb9dbb50ac4a4548febc8bf7abb698c8cfcf75f3",
+  "revision": "05334cb9faaf763692dcf9d8737c642be2b2a6ae"
+ },
+ "split": {
+  "path": "artifacts/split_manifest_gsm8k-train.json",
+  "sha256": "db22e329ffee4993b6552d7595c73c9860953e441aea16bed354cd58687370c7",
+  "fit_half": 0
+ },
+ "n_calibrator_docs": 747,
+ "n_calibrator_positions": 998262,
+ "label_share": {
+  "plain": 0.4013795977408736,
+  "strict": 0.21308434058393488
+ },
+ "plain": {
+  "path": "artifacts/c3/g3_dream-7b-instruct_fp16_c3b-gsm8k-train.json",
+  "sha256": "805c8e9d05e71a1b816d57744eb492c4dfe6d063b340e0c3362d4a9df0ee6498",
+  "refit_max_difference": 0.0
+ },
+ "conformal_seed": 2,
+ "provenance": {
+  "git_commit": "381e74371022a9978672a58c063ebd12e0a3b05e",
+  "git_dirty": false,
+  "python": "3.12.4",
+  "platform": "Linux-5.15.0-208-generic-x86_64-with-glibc2.35",
+  "host": "gnode007",
+  "slurm_job_id": "160061",
+  "packages": {
+   "numpy": "2.5.4",
+   "scipy": "1.18.1",
+   "pandas": "3.0.6",
+   "pyarrow": "26.0.0",
+   "torch": "2.6.0+cu124",
+   "transformers": "4.46.3",
+   "bitsandbytes": "0.50.2",
+   "accelerate": "1.15.0",
+   "matplotlib": "3.11.2"
+  }
+ }
+}

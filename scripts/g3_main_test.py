@@ -18,6 +18,9 @@ added; it takes part in no test.
 A decoder's accuracy at a target speed lies on the straight line in log2(speed) between its neighbouring
 settings, extended by at most 10% of the target.  A baseline that cannot reach the target is taken at its end
 setting, and C3b is read at that setting's speed.  Everything is recomputed in each resample of problems.
+
+C3b's settings at a conformal budget are reported by themselves (``at_budget``): speed, accuracy and the threshold's
+accuracy at that speed.  They enter no line, no other speed and no verdict.
 """
 from __future__ import annotations
 
@@ -35,6 +38,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from c3.data.tasks import load_split  # noqa: E402
 from c3.provenance import collect as provenance, sha256_file  # noqa: E402
 from c3.stats import boot_pvalue, doc_boot_counts, holm, percentile_ci  # noqa: E402
+import add_crc_budgets as B  # noqa: E402
 import pick_knobs as K  # noqa: E402
 from run_t12 import IDENTITY  # noqa: E402
 
@@ -55,7 +59,7 @@ SEED = 20261231
 # ------------------------------------------------------------------------------------ reading a cell
 def load_cell(run, grid_path, verdicts_path=None) -> dict:
     """{model, task, docs, settings: {policy: [key, ...]}, nfe, right}: arrays are settings x problems.
-    Without verdicts (speeds only), ``right`` is NaN."""
+    Without verdicts (speeds only), ``right`` is NaN.  ``budget`` has the rows at a conformal budget apart."""
     metas = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(Path(run).glob("t12.shard*.meta.json"))]
     if not metas:
         raise SystemExit(f"{run}: no t12.shard*.meta.json")
@@ -74,6 +78,11 @@ def load_cell(run, grid_path, verdicts_path=None) -> dict:
     for key in grid["speed_of_config"]:       # rows at a conformal budget have no speed slot
         settings.setdefault(key.split("[", 1)[0], []).append(key)
     keys = [k for ks in settings.values() for k in ks]
+    levels = (grid.get("crc_budgets") or {}).get("levels", [])
+    more = sorted({r["config_key"] for r in levels if r["config_key"]} - set(keys))
+    left = sorted({K.config_key(c) for c in grid["configs"]} - set(keys + more))
+    if left:
+        raise SystemExit(f"{grid_path}: {left} have neither a speed slot nor a conformal budget, so no table would show them")
     verdict = {}
     for line in Path(verdicts_path).read_text(encoding="utf-8").splitlines() if verdicts_path else ():
         v = json.loads(line)
@@ -84,7 +93,7 @@ def load_cell(run, grid_path, verdicts_path=None) -> dict:
     for p in sorted(Path(run).glob("t12.shard*.jsonl")):
         for line in p.read_text(encoding="utf-8").splitlines():
             r = json.loads(line)
-            if r["config"] not in keys:
+            if r["config"] not in keys + more:
                 continue
             k = (r["config"], int(r["doc_id"]))
             if k in rec:
@@ -93,13 +102,20 @@ def load_cell(run, grid_path, verdicts_path=None) -> dict:
             v = verdict.get((r["run_id"], *k))
             if v is None and not bad and verdicts_path:
                 raise SystemExit(f"{verdicts_path}: no verdict for {k}")
-            rec[k] = (np.nan if bad else float(r["n_forward"]), (bool(v) and not bad) if verdicts_path else np.nan)
+            rec[k] = (np.nan if bad else float(r["n_forward"]), (bool(v) and not bad) if verdicts_path else np.nan,
+                      np.nan if bad else float(r.get("seconds") or np.nan))
     docs = sorted({d for _, d in rec})
-    lost = [(k, d) for k in keys for d in docs if (k, d) not in rec]
+    lost = [(k, d) for k in keys + more for d in docs if (k, d) not in rec]
     if len(docs) != SIZE[task] or lost:
         raise SystemExit(f"{run}: {len(docs)} of {SIZE[task]} problems, {len(lost)} records missing, e.g. {lost[:3]}")
-    get = lambda i: np.array([[rec[k, d][i] for d in docs] for k in keys], float)
+    get = lambda i, of=keys: np.array([[rec[k, d][i] for d in docs] for k in of], float).reshape(len(of), len(docs))
+    budget = {"keys": more, "nfe": get(0, more), "right": get(1, more),
+              "levels": [{"alpha": r["alpha"], "config": r["config_key"],
+                          "guarantee": {s: bool(r["config_key"]) and any(x["alpha"] == r["alpha"] for x in
+                                                                         B.claim(grid, r["config_key"], task, half))
+                                        for s, half in (("full", "all"), ("split1", "report"))}} for r in levels]}
     cell = {"model": model, "task": task, "docs": docs, "keys": keys, "settings": settings, "nfe": get(0),
+            "seconds": get(2), "budget": budget,
             "identity": _shardless(m), "extends": grid.get("extends"),
             "configs": {K.config_key(c): c for c in grid["configs"] if K.config_key(c) in keys},
             "right": get(1), "gen_length": int(m["gen_length"]), "manifest": m.get("manifest"),
@@ -164,6 +180,7 @@ def join(cell: dict, extra: dict) -> dict:
     out = {**cell, "settings": {p: v + extra["settings"].get(p, []) for p, v in cell["settings"].items()},
            "keys": cell["keys"] + extra["keys"], "configs": {**cell["configs"], **extra["configs"]},
            "nfe": np.vstack([cell["nfe"], extra["nfe"]]), "right": np.vstack([cell["right"], extra["right"]]),
+           "seconds": np.vstack([cell["seconds"], extra["seconds"]]),
            "extra": extra["keys"], "inputs": {**cell["inputs"], "extra": extra["inputs"]}}
     check_finished(out)
     return out
@@ -235,10 +252,44 @@ def plan(cell: dict) -> dict:
     return out
 
 
+def ms_per_pass(cell: dict, where: np.ndarray) -> list:
+    """Wall-clock milliseconds per forward pass of every setting, over the problems that all of them finished; None
+    if a time is missing.  A shard decodes a problem with every setting on one machine, so the settings compare."""
+    use = where & np.isfinite(cell["nfe"]).all(0)
+    t, n = cell["seconds"][:, use].sum(1), cell["nfe"][:, use].sum(1)
+    return [float(1000 * a / b) if np.isfinite(a) else None for a, b in zip(t, n)]
+
+
+def at_budgets(cell: dict, counts: np.ndarray, where: np.ndarray, part: str) -> list[dict]:
+    """One row per alpha.  Speeds are over the problems that every setting and every budget finished, so the
+    threshold is read on the same problems; its line may not reach that speed."""
+    b = cell.get("budget") or {"levels": []}
+    used = sorted({r["config"] for r in b["levels"] if r["config"]})
+    if used:
+        both = {**cell, "keys": cell["keys"] + b["keys"], "nfe": np.vstack([cell["nfe"], b["nfe"]]),
+                "right": np.vstack([cell["right"], b["right"]]),
+                "settings": {"budget": used, MAIN: cell["settings"][MAIN]}}
+        c = curves(both, counts, where)
+        full = curves(both, np.empty((0, len(where))), np.ones(len(where), bool))
+    out = []
+    for r in b["levels"]:
+        row = {"alpha": r["alpha"], "config": r["config"], "guarantee": r["guarantee"].get(part, False)}
+        if r["config"]:
+            i = used.index(r["config"])
+            speed, acc = (x[:, i] for x in c["budget"])
+            there = reaches(full[MAIN][0][0], full["budget"][0][0, i])
+            row.update(tokens_per_step=float(speed[0]), accuracy=estimate(acc),
+                       threshold=estimate(read_at(*c[MAIN], speed)) if there else None,
+                       n_failed=int(np.isnan(both["nfe"][both["keys"].index(r["config"]), where]).sum()))
+        out.append(row)
+    return out
+
+
 def analyse_cell(cell: dict, counts: np.ndarray, where: np.ndarray, at: dict) -> tuple[dict, np.ndarray | None]:
     """(report, draws of C3b - threshold averaged over the main speeds); None if none can be compared."""
     c = curves(cell, counts, where)
-    table = {p: [{"config": k, "tokens_per_step": float(s[0, i]), "accuracy": estimate(a[:, i])}
+    ms = dict(zip(cell["keys"], ms_per_pass(cell, where)))
+    table = {p: [{"config": k, "tokens_per_step": float(s[0, i]), "ms_per_pass": ms[k], "accuracy": estimate(a[:, i])}
                  for i, k in enumerate(cell["settings"][p])] for p, (s, a) in c.items()}
     against, main = {p: {} for p in c if p != OURS}, {}
     for (p, t), how in at.items():
@@ -312,6 +363,7 @@ def analyse(cells: list[dict], splits: dict, n_boot: int = 10_000, without: dict
             if (t, s) not in counts:          # the same resamples for both models and every decoder
                 counts[t, s] = doc_boot_counts(int(where.sum()), n_boot, SEED, label=f"g3-main-{t}-{s}")
             out[name][s], draws[name, s] = analyse_cell(c, counts[t, s], where, at)
+            out[name][s]["at_budget"] = at_budgets(c, counts[t, s], where, s)
         if t in TESTED and draws[name, "full"] is None:
             without[c["model"], t] = "C3b and the threshold share neither 4 nor 8 tokens per step"
     names = [f"{m}/{t}" for m, t in CELLS if (m, t) not in without]

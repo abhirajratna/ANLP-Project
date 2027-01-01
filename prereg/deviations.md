@@ -739,3 +739,75 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     - *Once.* The analysis script is written and tested on made-up records before the sweep starts. The sweep is run once;
       a crashed or missing shard is run again with the same settings, a problem that fails inside a finished shard is not. A change to the
       script after the first answer is scored is listed here.
+
+34. **Section 6: one more candidate for C3b, trained on a stricter label (2 Jan 2027, before the comparison below was run and before any
+    development decode was scored).** Deviation 32 stays as it is; this adds a candidate to it or adds nothing.
+    - *Why.* Sakurai et al. (arXiv:2610.31576, Oct 2026) train commit policies for LLaDA-8B-Instruct at our settings (256 tokens, blocks of 32)
+      and compare two labels. Plain: the token equals the final one. Strict: the token and every token committed before it on the
+      path are right, so that the whole jump stays on the path ("trajectory contraction"). At 32 forward passes (8 tokens per step) on GSM8K the strict label gives
+      72.1 to 72.5% against 66.0 to 68.9%, at 64 passes no difference; on MBPP 53.6 to 54.1% against 49.4 to 50.4% at 64 passes (their Table 13, interpolated).
+      C3b is trained on the plain kind. Their policy is a small transformer that sees all positions, so the gain may not carry over to C3b's logistic ranker.
+    - *Known when this was written.* That paper's accuracies of other decoders on the full GSM8K and MBPP test sets, its Fast-dLLM threshold included. No accuracy of
+      C3b on a development or test problem. Step 1 of deviation 32 used the same documents and chose the features by the plain label's log loss, which
+      favours C3b as it is (added 2 Jan 2027, like the two additions below, after abhiraj's review and before any result was seen; the rule did not change).
+    - *The label here.* On the train traces we have: 1 if the token is right and so is, at this state, every token of the block that the trace commits
+      before it or in the same step (`safe_label` in `scripts/c3b_safe_label.py`). The path is the reference answer, not the model's own output as in the paper, so
+      a state whose first commit is wrong has no positive.
+    - *Comparison, without decoding.* On the model half of each train split, cross-fitted, with the features step 1 of deviation 32 chose: C3b as it is, and two candidates with the
+      strict label, one that commits every position with pi_hat above a cutoff and one with C3b's budget. Measure: the share of steps that
+      commit at least one wrong token when the rules commit equally many tokens per step, 4 on the states of the k = 4 decoder and 8 on those of k = 8.
+      The raw threshold, top-k and the plain label with a cutoff are printed beside.
+    - *Rule.* Read on LLaDA, GSM8K; the other three cells are reported. First the measure has to show what October's decoding showed at 4 tokens per step,
+      that the threshold is ahead of top-k (95% document-bootstrap interval above 0); if not, it says nothing about decoding and nothing is added. Then the candidate with the larger
+      gain over C3b, averaged over both speeds, is added if its 97.5% interval (two candidates) lies above 0. Otherwise nothing is added, and the paper reports the comparison.
+    - *What a pass means* (added). The strict label is trained on nearly what the measure counts, a step without a wrong commit, so part of a gain is
+      built in. A pass lets the candidate into the development run and is no evidence that it decodes better; the paper says so if it reports the comparison.
+    - *If one is added.* Its cutoff or budget is set to 4 and 8 tokens per step on the first 50 development problems, by speed alone, and it is decoded on the 500 with the
+      rules of deviation 32 (speeds read first, a setting more than 5% off decoded again). It replaces the variant that deviation 32 chooses only if its accuracy, averaged over the two speeds and
+      moved to the exact targets with deviation 32's slope, is at least 1.0 point higher. It has no neighbour cost. MBPP and Dream take the same choice with their own fits. Its
+      conformal levels are then calibrated on the calibration half and checked as in deviation 28 before the sweep.
+    - *Cost of looking more often.* One more candidate makes it likelier that the chosen variant looks good on the 500 by luck: with the standard error of
+      about 2 points of deviation 32, a candidate that is in truth equal is at least 1.0 point ahead about 3 times in 10 (added). Nothing is claimed from
+      them; the main test of deviation 33 is unchanged and is still run once, with the version chosen.
+    - *Reporting.* All candidates and both outcomes are reported, and the label is credited to Sakurai et al.
+
+35. **Section 6: a cutoff is decoded with both labels, and how one is chosen (2 Jan 2027, after the comparison of deviation 34 and before any
+    development answer was scored).** The rule of deviation 34 was applied as written and adds `safe_each`. This adds a second candidate.
+    - *What the comparison gave* (`artifacts/c3/g3_safe_label_*.json`; share of steps with a wrong commit, mean of 4 and 8 tokens per step, in %). The rule reads
+      the first column: C3b minus `safe_each` is +9.9 points [9.3, 10.5] (97.5%), and the known order of top-k and the threshold comes out.
+
+      | | LLaDA GSM8K | LLaDA MBPP | Dream GSM8K | Dream MBPP |
+      |---|---|---|---|---|
+      | raw threshold | 37.8 | 49.9 | 48.2 | 55.1 |
+      | plain label, cutoff (`plain_each`) | 39.5 | 51.1 | 47.3 | 52.6 |
+      | strict label, cutoff (`safe_each`) | 39.4 | 50.9 | 48.2 | 53.5 |
+      | C3b: plain label, budget | 49.3 | 60.2 | 57.5 | 61.6 |
+      | strict label, budget | 50.1 | 60.7 | 59.9 | 62.8 |
+      | top-k | 52.1 | 62.0 | 60.5 | 63.2 |
+
+    - *What it means.* The gain comes from the cutoff, not from the label: with the plain label the same cutoff does as well. The raw threshold is still
+      1.6 points better than `safe_each` on LLaDA, GSM8K [1.3, 1.9]. So neither the strict label nor calibration is credited with this gain.
+    - *What it does not show.* That a cutoff decodes better. An audit made after the rule was fixed found that the rule is passed also when no decoder is better: in
+      20 of 20 simulated cases `safe_each` was added. At an equal number of tokens, a rule that
+      commits many in few steps has fewer steps with an error, whatever happens to the answer. The check with top-k and the threshold leans the same way. The intervals
+      resample documents and keep the fitted probabilities fixed.
+    - *Correction to 34.* "A state whose first commit is wrong has no positive" should read: a state with any wrong token in its first step has no positive.
+    - *Change.* `plain_each` is decoded too and can be chosen: without it, a gain of the cutoff would be reported as a gain of the label. In the decoder the two are
+      `c3b_cut` (C3b's own calibrator) and `c3b_cut_strict` (`scripts/fit_c3b_strict.py`: the same documents, features and weights, the strict label; nothing is
+      written unless the same code with the plain label gives C3b's calibrator again). Both commit every position with pi_hat at or above tau, at least one.
+    - *Settings.* As in 34: tau is set to 4 and 8 tokens per step on the first 50 development problems (`prereg/g3_dev_speed_cut.json`), by speed alone. Each setting is then
+      decoded on the 500, and decoded again with a new tau if it is more than 5% off. Nothing is scored before all eight variants have both speeds (`c3b_dev.py choose` refuses).
+    - *Choice* (`pick_version` in `scripts/c3b_dev.py`). First deviation 32's rule among the three budget variants. A cutoff replaces that variant if its accuracy, averaged
+      over the two speeds and moved to the exact targets with the slope of the three, is at least 1.0 point higher. If this holds for both cutoffs, the plain label is taken, unless the
+      strict one is at least 1.0 point better still. This replaces the last rule of 34, which knew one candidate. The raw threshold and top-k stay beside and cannot be chosen.
+    - *Cost of looking.* If all versions are in truth equal, a cutoff is chosen by luck in 1 to 5 of 10 cases (standard error about 2 points; the more the three budget variants agree
+      and the two cutoffs differ, the more often). That a cutoff was chosen is therefore no evidence that it helps. The main test of deviation 33 is unchanged and run once with the chosen version.
+      (Corrected after abhiraj's review, before any development answer was scored: "3 to 5" had left out that a cutoff has to beat about the best of three.)
+    - *Check against the raw threshold* (added at the same time). The co-PI ruling of 31 Dec asks that C3b beat the raw threshold on development problems before the sweep. `choose` prints the chosen
+      version minus the raw threshold at 4, at 8 and averaged, at the exact speeds with 95% intervals. All three are reported whatever they say, and the co-PI decides with them in hand whether the
+      sweep starts. They come from the problems that chose the version, so they lean in its favour. They are also coarse: at a standard error of 2 points, a true gain of 2 points gives an
+      interval above 0 in about 1 of 6 cases. If the sweep does not start, the paper reports these numbers as development results and claims no gain. Nothing in the choice or in the main test changes.
+    - *If a cutoff is chosen.* Its committed sets are nested in tau, so its conformal levels are calibrated in tau, on the calibration half, and checked as in deviation 28 before the
+      sweep. It is then the threshold policy of Fast-dLLM on a calibrated probability that also sees margin, entropy, place and change, and the paper says so. MBPP and Dream take the same
+      choice with their own fits.
+    - *Known when this was written.* The numbers above, and the speeds of the budget variants and the threshold on the 50 problems. No accuracy of any of them.

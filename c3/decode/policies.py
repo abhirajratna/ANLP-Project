@@ -519,25 +519,63 @@ class C3b:
             raise ValueError("C3b's calibrator returned a non-finite pi_hat")
         return p, outside
 
+    def take(self, p, ctx) -> tuple[np.ndarray, int, float]:
+        """(order, how many to commit, their summed cost)."""
+        if self.adj:
+            return budget_greedy(p, ctx.positions, self.beta, self.adj)
+        return budget_prefix(p, self.beta)
+
+    def limit(self) -> dict:
+        return {"budget": float(self.beta)}
+
     def select(self, stats, ctx):
         p, outside = self.calibrated(stats, ctx)
         self.last_pi = p
-        if self.adj:
-            order, n, spent = budget_greedy(p, ctx.positions, self.beta, self.adj)
-        else:
-            order, n, spent = budget_prefix(p, self.beta)
+        order, n, spent = self.take(p, ctx)
         if self.log is not None:
             self.log.append({"step": int(ctx.step), "block": int(getattr(ctx, "block", 0)),
                              "n_eligible": int(p.size), "n_commit": n,
-                             "spent": spent, "budget": float(self.beta),
+                             "spent": spent, **self.limit(),
                              "outside": outside})
         return order, n
 
 
+@dataclass
+class C3bCut(C3b):
+    """C3b's pi_hat with a cutoff in place of the budget: commit every position with pi_hat >= ``tau``,
+    at least one (deviation 35).  The threshold policy, on a calibrated probability that also sees margin,
+    entropy and place.  The sets committed at falling tau are nested."""
+
+    beta: float = field(default=float("inf"), init=False, repr=False)
+    adj: float = field(default=0.0, init=False, repr=False)
+    name: str = "c3b_cut"
+    tau: float = field(kw_only=True)
+
+    def __post_init__(self) -> None:
+        if not 0 < self.tau < 1:
+            raise ValueError(f"tau must be in (0, 1), got {self.tau}")
+
+    def take(self, p, ctx) -> tuple[np.ndarray, int, float]:
+        order = np.argsort(-p, kind="stable")
+        n = max(1, int(np.sum(p >= self.tau)))
+        return order, n, float(np.sum(1.0 - p[order[:n]]))
+
+    def limit(self) -> dict:
+        return {"tau": float(self.tau)}
+
+
+@dataclass
+class C3bCutStrict(C3bCut):
+    """``C3bCut`` with the calibrator of deviation 34's strict label (``scripts/fit_c3b_strict.py``)."""
+
+    name: str = "c3b_cut_strict"
+
+
 POLICIES = {"topk_conf": TopKConfidence, "margin": Margin, "threshold": Threshold,
             "entropy_bounded": EntropyBounded, "klass": KLASS, "osdt": OSDT,
-            "pc_sampler": PCSampler, "c3a": C3a, "c3b": C3b}
-CALIBRATED = ("c3a", "c3b")
+            "pc_sampler": PCSampler, "c3a": C3a, "c3b": C3b,
+            "c3b_cut": C3bCut, "c3b_cut_strict": C3bCutStrict}
+CALIBRATED = ("c3a", "c3b", "c3b_cut", "c3b_cut_strict")
 
 
 def unigram_log_freq(token_arrays, vocab_size: int, smoothing: float = 1.0) -> np.ndarray:
