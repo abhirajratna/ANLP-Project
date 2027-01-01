@@ -217,8 +217,13 @@ def state_units(doc_id, state_id) -> np.ndarray:
     return np.asarray(np.unique(pair, return_inverse=True)[1]).ravel().astype(np.int64)
 
 
+def cutoff(lam):
+    """The cutoff tau of ``C3bCut`` at the grid value ``lam``: both the loss and the decoder's setting use this one."""
+    return 1.0 - lam
+
+
 def budget_loss_matrix(p, agree, state_id, doc_id, betas, adj: float = 0.0,
-                       position=None) -> tuple[np.ndarray, np.ndarray]:
+                       position=None, cut: bool = False) -> tuple[np.ndarray, np.ndarray]:
     """``(losses, docs)``: per document, the share of a step's eligible positions it
     commits wrongly, replayed at every budget in ``betas``.
 
@@ -230,9 +235,14 @@ def budget_loss_matrix(p, agree, state_id, doc_id, betas, adj: float = 0.0,
 
     ``adj`` > 0 replays ``budget_greedy``, whose order needs every row's sequence ``position``.
     That order does not depend on beta either, so the loss stays monotone.
+
+    ``cut`` replays the rule without a budget: every position with pi_hat >= ``cutoff(lam)`` for the values ``lam``
+    of ``betas``, so a larger one still commits more.
     """
     from .decode.policies import _stable_order, budget_greedy
 
+    if adj and cut:
+        raise ValueError("the rule with a cutoff has no neighbour cost")
     if adj and position is None:
         raise ValueError("a neighbour cost needs the positions")
 
@@ -277,7 +287,8 @@ def budget_loss_matrix(p, agree, state_id, doc_id, betas, adj: float = 0.0,
             spent = np.cumsum(1.0 - pp[o])
         wrong = np.cumsum(1.0 - yy[o])
         # n(beta) for every beta at once; at least one position always commits.
-        n = np.maximum(1, np.searchsorted(spent, betas, side="right"))
+        n = np.maximum(1, np.searchsorted(-pp[o], -cutoff(betas), side="right") if cut else
+                       np.searchsorted(spent, betas, side="right"))
         di = doc_inv[rows[0]]
         totals[di] += wrong[n - 1] / pp.size
         n_states[di] += 1

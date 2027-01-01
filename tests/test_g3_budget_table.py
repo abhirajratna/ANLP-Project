@@ -71,3 +71,18 @@ def test_refusals(tmp_path):
     bad.write_text(json.dumps(d))
     with pytest.raises(SystemExit, match="has changed"):
         B.main([str(bad), "--out-dir", str(tmp_path / "o")])
+
+
+def test_with_a_cutoff_the_table_gives_tau(made, tmp_path):
+    files = []
+    for p in FILES:
+        files.append(tmp_path / p.name)
+        files[-1].write_text(json.dumps({**json.loads(p.read_text(encoding="utf-8")), "policy": "c3b_cut"}))
+    # the same losses read as cutoffs: a grid value of 0.264 is tau = 0.736
+    assert B.main([*map(str, files), "--out-dir", str(tmp_path / "o")]) == 0
+    tex, mac = ((tmp_path / "o" / f).read_text(encoding="utf-8") for f in ("g3_budgets.tex", "macros_g3_budgets.tex"))
+    columns_agree(tex)
+    assert "$\\beta$" not in tex and tex.count("$\\tau$") == 2 and "0.736" in tex and "0.264" not in tex
+    assert "TrainBeta" not in mac and "TrainTau" in mac and "TrainTau" not in made["macros_g3_budgets.tex"]
+    with pytest.raises(SystemExit, match="different versions"):
+        B.main([str(files[0]), str(FILES[1]), "--out-dir", str(tmp_path / "x")])

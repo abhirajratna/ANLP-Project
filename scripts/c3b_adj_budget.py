@@ -55,6 +55,22 @@ def wider(grid: np.ndarray, adj: float) -> np.ndarray:
     return np.concatenate([grid, grid[-1] * ratio ** np.arange(1, k + 1)])
 
 
+def levels_of(fit: dict, rows, p, grid: np.ndarray, adj: float = 0.0) -> list:
+    """The fit's levels, calibrated on ``rows`` for C3b's budget with the neighbour cost ``adj``."""
+    L, _ = budget_loss_matrix(p, rows.pos.agree, rows.pos.state_id, rows.pos.doc_id, grid,
+                              adj=adj, position=rows.pos.position)
+    return [crc_threshold(L, grid, alpha=float(c["alpha"])).to_dict() for c in fit["crc"]["levels"]]
+
+
+def check_plain(fit: dict, rows, p) -> None:
+    """Refuse rows on which the fit's own budgets do not come out again."""
+    for was, now in zip(fit["crc"]["levels"], levels_of(fit, rows, p, np.asarray(fit["crc"]["grid"], np.float64))):
+        if was["n_units"] != now["n_units"] or not np.isclose(was["lambda"], now["lambda"], rtol=1e-9) \
+                or not np.isclose(was["risk"], now["risk"], rtol=1e-6, atol=1e-9):
+            raise SystemExit(f"alpha {was['alpha']}: the plain budget comes out as {now['lambda']} (risk {now['risk']}, "
+                             f"{now['n_units']} documents), the fit has {was['lambda']} ({was['risk']}, {was['n_units']})")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -78,20 +94,9 @@ def main(argv=None) -> int:
     docs = np.array(sorted(d for d, h in split.items() if h == 0), np.int64)
     docs = docs[hash_halves(docs, int(fit["crc"]["conformal_seed"])) == 1]
     rows, p = scored_rows(fit, a.traces, docs.tolist())
-    grid = np.asarray(fit["crc"]["grid"], np.float64)
-
-    def levels(adj: float, grid: np.ndarray) -> list:
-        L, _ = budget_loss_matrix(p, rows.pos.agree, rows.pos.state_id, rows.pos.doc_id, grid,
-                                  adj=adj, position=rows.pos.position)
-        return [crc_threshold(L, grid, alpha=float(c["alpha"])).to_dict() for c in fit["crc"]["levels"]]
-
-    for was, now in zip(fit["crc"]["levels"], levels(0.0, grid)):
-        if was["n_units"] != now["n_units"] or not np.isclose(was["lambda"], now["lambda"], rtol=1e-9) \
-                or not np.isclose(was["risk"], now["risk"], rtol=1e-6, atol=1e-9):
-            raise SystemExit(f"alpha {was['alpha']}: the plain budget comes out as {now['lambda']} (risk {now['risk']}, "
-                             f"{now['n_units']} documents), the fit has {was['lambda']} ({was['risk']}, {was['n_units']})")
-    grid = wider(grid, a.adj)
-    out_levels = levels(a.adj, grid)
+    check_plain(fit, rows, p)
+    grid = wider(np.asarray(fit["crc"]["grid"], np.float64), a.adj)
+    out_levels = levels_of(fit, rows, p, grid, a.adj)
     rec = {"what": "conformal step-risk budgets of C3b with a neighbour cost (deviation 32)", "adj": a.adj,
            "crc": {"grid": grid.tolist(), "levels": out_levels, "conformal_seed": fit["crc"]["conformal_seed"]},
            "note": "The loss is agreement with the reference token by token on teacher-forced states; it does not "

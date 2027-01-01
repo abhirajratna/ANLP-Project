@@ -171,10 +171,11 @@ def test_the_budgets_have_a_table_and_macros_of_their_own(tmp_path):
     r = G.analyse(cells, {t: {d: d % 2 for d in range(n)} for t, n in N.items()}, 200)
     f = write(tmp_path, r)
     full, half = f["g3_guaranteed.tex"], f["g3_guaranteed_split1.tex"]
-    for tex, said in ((full, "no"), (half, "yes")):
+    for tex, said in ((full, "no"), (half, "not exact")):
         columns_agree(tex)
         assert tex.count("$0.05$ & ---") == 4 and tex.count("\\texttt{adj=2, beta=0.264} & $3.00$") == 4
         assert len(re.findall(rf"& 0 & {said} \\\\", tex)) == 4
+        assert "Step risk" in tex and "Guarantee" not in tex        # the accuracies beside it have none
     mac = dict(re.findall(r"\\newcommand\{\\CThreeGThree(\w+)\}\{(.*)\}", f["macros_g3.tex"]))
     row = r["detail"]["dream-7b-instruct/mbpp"]["split1"]["at_budget"][1]
     assert mac["DreamMbppReportAtAlphaTenSpeed"] == "3.0"
