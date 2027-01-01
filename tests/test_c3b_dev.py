@@ -167,6 +167,26 @@ def test_the_choice_and_a_failed_problem_counts_as_wrong(bench):
     assert acc["c3b", 8.0]["by_speed"]["4"]["n_failed"] == 4 and acc["c3b", 8.0]["by_speed"]["8"]["n_failed"] == 0
     assert acc["c3b", 8.0]["minus_c3b_adj0"]["value"] == pytest.approx(.475)
     assert res["n_finished_by_every_setting"] == 76
+    ahead = res["chosen_minus_threshold"]                   # the version chosen, a failed problem wrong here too
+    assert [ahead[t]["value"] for t in ("4", "8", "mean")] == pytest.approx([.45, .5, .475], abs=.005)
+    assert all(ahead[t]["ci"][0] < ahead[t]["value"] < ahead[t]["ci"][1] for t in ("4", "8", "mean"))
+
+
+def test_the_check_against_the_threshold_is_at_the_exact_speeds(bench):
+    """Every setting lies on one line in log speed and the threshold runs 4% fast: no difference."""
+    def speed(c, d):
+        return _speed(c) * (1.04 if c["policy"] == "threshold" and len(docs) == N else 1)
+    def right(c, d):
+        return d < N * (1.25 - .25 * D.math.log2(speed(c, d)))
+    docs = range(20)
+    small, cut = bench("s", SMALL, speed, docs=list(docs), limit=20), _cuts(bench, right=right)[2]
+    grid, _ = D.make_grid(small)
+    docs = range(N)
+    res = D.choose([bench("f", grid["configs"], speed, right=right), cut], bench.task, 50)
+    rows = {r["policy"]: r["by_speed"]["4"] for r in res["rows"]}
+    assert rows["threshold"]["tokens_per_step"] == pytest.approx(4.16, abs=.02)
+    assert rows["threshold"]["minus_c3b_adj0"]["value"] == pytest.approx(-.0125)        # raw: one problem of 80
+    assert abs(res["chosen_minus_threshold"]["4"]["value"]) < .005
 
 
 @pytest.mark.parametrize("acc,want", [((.60, .609, .605), 0.0), ((.60, .605, .611), 2.0), ((.60, .60, .62), 8.0),

@@ -6,6 +6,7 @@
   {"policy": "c3b_cut", "tau": 0.3}, {"policy": "c3b_cut", "tau": 0.15},
   {"policy": "c3b_cut_strict", "tau": 0.9}, {"policy": "c3b_cut_strict", "tau": 0.7},
   {"policy": "c3b_cut_strict", "tau": 0.5}, {"policy": "c3b_cut_strict", "tau": 0.3},
-  {"policy": "c3b_cut_strict", "tau": 0.15}, {"policy": "c3b_cut_strict", "tau": 0.06}
+  {"policy": "c3b_cut_strict", "tau": 0.15}, {"policy": "c3b_cut_strict", "tau": 0.06},
+  {"policy": "c3b_cut_strict", "tau": 0.03}, {"policy": "c3b_cut_strict", "tau": 0.015}
  ]
 }
