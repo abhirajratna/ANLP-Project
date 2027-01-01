@@ -8,7 +8,7 @@ Writes macros_g3.tex and bare tabulars:
     g3_main.tex            C3b against the threshold at 4 and 8 tokens per step: both accuracies, the differences,
                            their average with its interval, and the sentence the rule allows
     g3_baselines_<model>.tex   C3b minus every baseline at 2, 4 and 8, with intervals
-    g3_settings_<task>.tex     every setting decoded: speed, accuracy, failed problems
+    g3_settings_<task>.tex     every setting decoded: speed, time per forward pass, accuracy, failed problems
 
 The main table has a second row per cell for the report half (split == 1); the other two have a second file,
 ..._split1.tex.  Intervals are 95% on the full test set and 90% on the report half, as the rule reads them.
@@ -122,17 +122,18 @@ def baseline_table(r: dict, model: str, part: str) -> str:
 
 def settings_table(r: dict, task: str, part: str) -> str:
     ci, level = PART[part]
-    rows = [f"Decoder & Setting & Tokens/step & Accuracy [{level}\\%] & Failed \\\\"]
+    rows = [f"Decoder & Setting & Tokens/step & ms/step & Accuracy [{level}\\%] & Failed \\\\"]
     for n in order(x for x in r["detail"] if parts(x)[1] == task):
         d, more = r["detail"][n][part], r["detail"][n]["inputs"].get("extra")
-        rows += ["\\midrule", f"\\multicolumn{{5}}{{l}}{{\\textbf{{{label(n)}}} ($N={d['n']}$)"
+        rows += ["\\midrule", f"\\multicolumn{{6}}{{l}}{{\\textbf{{{label(n)}}} ($N={d['n']}$)"
                  + ("; one setting added after its speeds were read (deviation 33)" if more else "") + "} \\\\"]
         for p in DECODER:
             for x in d["settings"].get(p, []):
                 knobs = x["config"].split("[", 1)[1].rstrip("]").replace("_", "\\_").replace(",", ", ")
-                rows.append(f"{DECODER[p][1]} & \\texttt{{{knobs}}} & ${x['tokens_per_step']:.2f}$ & {est(x['accuracy'], ci)} & "
+                rows.append(f"{DECODER[p][1]} & \\texttt{{{knobs}}} & ${x['tokens_per_step']:.2f}$ & "
+                            f"{DASH if x['ms_per_pass'] is None else format(x['ms_per_pass'], '.0f')} & {est(x['accuracy'], ci)} & "
                             f"{d['n_failed'][x['config']]} \\\\")
-    return tabular("llrlr", rows)
+    return tabular("llrrlr", rows)
 
 
 def macros(r: dict) -> list[tuple[str, str]]:

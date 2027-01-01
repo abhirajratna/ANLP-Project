@@ -138,23 +138,16 @@ def decode(model, x_init, policy, block_length: int | None = None, max_steps: in
                 # region-wide mask_rate cannot express under block decoding.
                 block_state = block_field_features(stats["ell"], int(positions.size),
                                                    int(blocks[b].size), b, len(blocks))
-            every = None
-            if needs_state or needs_change:
-                # The same topk as above: torch.topk breaks ties differently for another k, and the
-                # traces hold this one's top token.
-                every = stats if eligible.sum() == masked.sum() else position_stats(
-                    lg, masked[None, :], mask_id, topk=topk, chunk=256)
             if needs_change:
-                # Over every masked position: a block's first step looks back at what its slots
-                # predicted while the previous block was being filled.
                 stats.update(change_features(stats["ell"], stats["top1"], prev_ell[positions],
                                              prev_top1[positions]))
-                at = np.flatnonzero(masked)
-                prev_ell[at], prev_top1[at] = every["ell"], every["top1"]
+                prev_ell[positions], prev_top1[positions] = stats["ell"], stats["top1"]
             if needs_state:
                 # The field features the calibrator was fitted on: over every masked
                 # position of the generated region (the traces have no blocks), with
                 # the mask rate as a share of that region.
+                every = stats if eligible.sum() == masked.sum() else position_stats(
+                    lg, masked[None, :], mask_id, topk=topk, chunk=256)
                 state = state_field_features(every["ell"], int(masked.sum()), region_size)
             if sample:
                 z = lg[0, torch.as_tensor(positions, device=lg.device)].float()
@@ -197,6 +190,17 @@ def decode(model, x_init, policy, block_length: int | None = None, max_steps: in
         n_commit = max(1, min(int(n_commit), positions.size))
         chosen = np.asarray(order[:n_commit], dtype=np.int64)
         commit = positions[chosen]
+        if needs_change and n_commit == positions.size:
+            # The next block's first step looks back at what its slots predict now, so they are scored
+            # once, here.  The same topk as above: torch.topk breaks ties differently for another k, and
+            # the traces hold this one's top token.
+            ahead = next((blk[masked[blk]] for blk in blocks[b + 1:] if masked[blk].any()), None)
+            if ahead is not None:
+                look = np.zeros_like(masked)
+                look[ahead] = True
+                with torch.no_grad():
+                    nxt = position_stats(lg, look[None, :], mask_id, topk=topk, chunk=256)
+                prev_ell[ahead], prev_top1[ahead] = nxt["ell"], nxt["top1"]
         if ref is not None:
             tokens = ref[commit]
         elif sample:
