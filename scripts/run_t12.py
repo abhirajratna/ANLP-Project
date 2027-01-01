@@ -200,6 +200,9 @@ def check_grid_inputs(configs_path, meta: dict) -> None:
     if not cal:
         return
     check_fit_data(str(configs_path), d.get("task"), meta["task"], meta["half"])
+    if (d.get("published") or {}).get("task", meta["task"]) != meta["task"]:
+        raise SystemExit(f"{configs_path}: has the published settings for {d['published']['task']}, "
+                         f"this run decodes {meta['task']} (deviation 38)")
     for f in ("model", "calibrator_sha256_by_kind", "osdt_schedule_sha256"):
         want = cal.get(f)
         if (want is not None or meta["half"] == "all") and want != meta.get(f):
