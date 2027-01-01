@@ -1,0 +1,11 @@
+{
+ "what": "Deviation 35: speeds of C3b with a cutoff in place of the budget, on the first 50 development problems. c3b_cut uses C3b's own calibrator, c3b_cut_strict the one with the strict label. Read for speed only (scripts/c3b_dev.py grid).",
+ "configs": [
+  {"policy": "c3b_cut", "tau": 0.95}, {"policy": "c3b_cut", "tau": 0.85},
+  {"policy": "c3b_cut", "tau": 0.7}, {"policy": "c3b_cut", "tau": 0.5},
+  {"policy": "c3b_cut", "tau": 0.3}, {"policy": "c3b_cut", "tau": 0.15},
+  {"policy": "c3b_cut_strict", "tau": 0.9}, {"policy": "c3b_cut_strict", "tau": 0.7},
+  {"policy": "c3b_cut_strict", "tau": 0.5}, {"policy": "c3b_cut_strict", "tau": 0.3},
+  {"policy": "c3b_cut_strict", "tau": 0.15}, {"policy": "c3b_cut_strict", "tau": 0.06}
+ ]
+}

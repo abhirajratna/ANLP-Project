@@ -62,6 +62,20 @@ def safe_label(agree, commit_in, unit) -> np.ndarray:
     return (commit_in < first[unit]).astype(np.float64)
 
 
+def both_labels(traces, arms, docs, f: dict, block: int) -> tuple[FitRows, np.ndarray, np.ndarray]:
+    """(active-block rows of ``docs`` with the plain label, the safe label, each row's index in ``arms``)."""
+    in_block = [x for x in f["field_features"] if x in BLOCK_FEATURES]
+    per_arm = [load_fit_rows(traces, [arm], docs, f["position_features"], f["structural_features"], block,
+                             active_block_only=True, block_features=in_block, commit_in=True) for arm in arms]
+    safe = [safe_label(r.pos.agree, r.extra["commit_in"], state_units(r.pos.doc_id, r.pos.state_id)) for r in per_arm]
+    arm = np.repeat(np.arange(len(per_arm)), [len(r) for r in per_arm])
+    pos = {c: np.concatenate([getattr(r.pos, c) for r in per_arm]) for c in per_arm[0].pos.__dataclass_fields__
+           if getattr(per_arm[0].pos, c) is not None}
+    rows = FitRows(type(per_arm[0].pos)(**pos), {c: np.concatenate([r.extra[c] for r in per_arm]) for c in per_arm[0].extra
+                                                 if c != "commit_in"})
+    return rows, np.concatenate(safe), arm
+
+
 def padded(unit, *cols) -> tuple[np.ndarray, list]:
     """(mask, each column as states x slots), a state's rows in their stored order."""
     o = np.argsort(unit, kind="stable")
@@ -154,16 +168,7 @@ def main(argv=None) -> int:
     missing = check_coverage(a.traces, a.arms, model_half.tolist(), meta)
 
     f = chosen_features(a.features, a.traces, a.arms, a.conformal_seed)
-    in_block = [x for x in f["field_features"] if x in BLOCK_FEATURES]
-    per_arm = [load_fit_rows(a.traces, [arm], model_half, f["position_features"], f["structural_features"], block,
-                             active_block_only=True, block_features=in_block, commit_in=True) for arm in a.arms]
-    safe = [safe_label(r.pos.agree, r.extra["commit_in"], state_units(r.pos.doc_id, r.pos.state_id)) for r in per_arm]
-    arm = np.repeat(np.arange(len(per_arm)), [len(r) for r in per_arm])
-    pos = {c: np.concatenate([getattr(r.pos, c) for r in per_arm]) for c in per_arm[0].pos.__dataclass_fields__
-           if getattr(per_arm[0].pos, c) is not None}
-    rows = FitRows(type(per_arm[0].pos)(**pos), {c: np.concatenate([r.extra[c] for r in per_arm]) for c in per_arm[0].extra
-                                                 if c != "commit_in"})
-    safe = np.concatenate(safe)
+    rows, safe, arm = both_labels(a.traces, a.arms, model_half, f, block)
     codes = np.unique(rows.pos.doc_id)
     folds = np.array([derive_seed(0, "feature-choice", str(int(d))) % a.folds for d in codes])[
         np.searchsorted(codes, rows.pos.doc_id)]

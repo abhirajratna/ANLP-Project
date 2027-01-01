@@ -770,3 +770,39 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       about 2 points of deviation 32, a candidate that is in truth equal is at least 1.0 point ahead about 3 times in 10 (added). Nothing is claimed from
       them; the main test of deviation 33 is unchanged and is still run once, with the version chosen.
     - *Reporting.* All candidates and both outcomes are reported, and the label is credited to Sakurai et al.
+
+35. **Section 6: a cutoff is decoded with both labels, and how one is chosen (2 Jan 2027, after the comparison of deviation 34 and before any
+    development answer was scored).** The rule of deviation 34 was applied as written and adds `safe_each`. This adds a second candidate.
+    - *What the comparison gave* (`artifacts/c3/g3_safe_label_*.json`; share of steps with a wrong commit, mean of 4 and 8 tokens per step, in %). The rule reads
+      the first column: C3b minus `safe_each` is +9.9 points [9.3, 10.5] (97.5%), and the known order of top-k and the threshold comes out.
+
+      | | LLaDA GSM8K | LLaDA MBPP | Dream GSM8K | Dream MBPP |
+      |---|---|---|---|---|
+      | raw threshold | 37.8 | 49.9 | 48.2 | 55.1 |
+      | plain label, cutoff (`plain_each`) | 39.5 | 51.1 | 47.3 | 52.6 |
+      | strict label, cutoff (`safe_each`) | 39.4 | 50.9 | 48.2 | 53.5 |
+      | C3b: plain label, budget | 49.3 | 60.2 | 57.5 | 61.6 |
+      | strict label, budget | 50.1 | 60.7 | 59.9 | 62.8 |
+      | top-k | 52.1 | 62.0 | 60.5 | 63.2 |
+
+    - *What it means.* The gain comes from the cutoff, not from the label: with the plain label the same cutoff does as well. The raw threshold is still
+      1.6 points better than `safe_each` on LLaDA, GSM8K [1.3, 1.9]. So neither the strict label nor calibration is credited with this gain.
+    - *What it does not show.* That a cutoff decodes better. An audit made after the rule was fixed found that the rule is passed also when no decoder is better: in
+      20 of 20 simulated cases `safe_each` was added. At an equal number of tokens, a rule that
+      commits many in few steps has fewer steps with an error, whatever happens to the answer. The check with top-k and the threshold leans the same way. The intervals
+      resample documents and keep the fitted probabilities fixed.
+    - *Correction to 34.* "A state whose first commit is wrong has no positive" should read: a state with any wrong token in its first step has no positive.
+    - *Change.* `plain_each` is decoded too and can be chosen: without it, a gain of the cutoff would be reported as a gain of the label. In the decoder the two are
+      `c3b_cut` (C3b's own calibrator) and `c3b_cut_strict` (`scripts/fit_c3b_strict.py`: the same documents, features and weights, the strict label; nothing is
+      written unless the same code with the plain label gives C3b's calibrator again). Both commit every position with pi_hat at or above tau, at least one.
+    - *Settings.* As in 34: tau is set to 4 and 8 tokens per step on the first 50 development problems (`prereg/g3_dev_speed_cut.json`), by speed alone. Each setting is then
+      decoded on the 500, and decoded again with a new tau if it is more than 5% off. Nothing is scored before all eight variants have both speeds (`c3b_dev.py choose` refuses).
+    - *Choice* (`pick_version` in `scripts/c3b_dev.py`). First deviation 32's rule among the three budget variants. A cutoff replaces that variant if its accuracy, averaged
+      over the two speeds and moved to the exact targets with the slope of the three, is at least 1.0 point higher. If this holds for both cutoffs, the plain label is taken, unless the
+      strict one is at least 1.0 point better still. This replaces the last rule of 34, which knew one candidate. The raw threshold and top-k stay beside and cannot be chosen.
+    - *Cost of looking.* If all versions are in truth equal, one of the two cutoffs is 1.0 point ahead by luck in 3 to 5 of 10 cases (standard error about 2 points; 3 if the two
+      cutoffs always agree, 5 if they are independent). That a cutoff was chosen is therefore no evidence that it helps. The main test of deviation 33 is unchanged and run once with the chosen version.
+    - *If a cutoff is chosen.* Its committed sets are nested in tau, so its conformal levels are calibrated in tau, on the calibration half, and checked as in deviation 28 before the
+      sweep. It is then the threshold policy of Fast-dLLM on a calibrated probability that also sees margin, entropy, place and change, and the paper says so. MBPP and Dream take the same
+      choice with their own fits.
+    - *Known when this was written.* The numbers above, and the speeds of the budget variants and the threshold on the 50 problems. No accuracy of any of them.

@@ -7,7 +7,8 @@
 #   bash slurm/submit_g3.sh pilot            # 20 documents per arm, to compare with decode()
 #   bash slurm/submit_g3.sh collect          # LLaDA then Dream, GSM8K train (1,500) + MBPP train
 #   bash slurm/submit_g3.sh test             # split == 0 of the test sets, for deviation 28's check
-#   bash slurm/submit_g3.sh dev <tag> <grid> <C3b calibrator> [limit]   # LLaDA, development problems
+#   bash slurm/submit_g3.sh dev <tag> <grid> <C3b calibrator> [limit]   # LLaDA, development problems;
+#                                            # two calibrators as 'plain.json;strict.json'
 #   bash slurm/submit_g3.sh fit              # C3a, and C3b with those features (after features)
 #   bash slurm/submit_g3.sh knobs            # speeds of every decoder's settings, 50 train problems (after fit, osdt)
 #   C3_ADJ=2 bash slurm/submit_g3.sh adjbudget   # budgets for the chosen neighbour cost, if it is above 0; then
@@ -18,6 +19,7 @@
 #   bash slurm/submit_g3.sh merge <run>
 #   bash slurm/submit_g3.sh features         # which features C3b uses (after merge)
 #   bash slurm/submit_g3.sh safelabel        # deviation 34: C3b's label against a stricter one (after features); CPU only
+#   bash slurm/submit_g3.sh strictfit        # deviation 35: C3b fitted with the stricter label (after fit); CPU only
 #   DRY_RUN=1 bash slurm/submit_g3.sh collect          # print the sbatch lines only
 #   C3_MODELS=llada-8b-instruct C3_TASKS=mbpp bash slurm/submit_g3.sh test
 #
@@ -115,13 +117,14 @@ test)
 dev)    # deviation 32, step 2: first prereg/g3_dev_speed.json with limit 50, then scripts/c3b_dev.py
     TAG="${2:?usage: submit_g3.sh dev <tag> <grid> <calibrator> [limit]}"
     GRID="${3:?grid}" CAL="${4:?calibrator}" LIMIT="${5:-}" SHARDS=2
-    [ -s "$GRID" ] && [ -s "$CAL" ] || { echo "[g3] FATAL: $GRID or $CAL is missing"; exit 1; }
+    IFS=';' read -ra FILES <<< "$GRID;$CAL"
+    for f in "${FILES[@]}"; do [ -s "$f" ] || { echo "[g3] FATAL: $f is missing"; exit 1; }; done
     [ -z "$LIMIT" ] || SHARDS=1
     submit "$TAG" --array="0-$((SHARDS - 1))" --job-name="c3-$TAG" \
         --export="ALL,C3_MODEL=llada-8b-instruct,C3_TASK=gsm8k-train,C3_HALF=fit,C3_TAG=$TAG,C3_NUM_SHARDS=$SHARDS,C3_CONFIGS=$GRID,C3_CALIBRATOR=$CAL${LIMIT:+,C3_LIMIT=$LIMIT},C3_EXTRA_ARGS=--doc-ids artifacts/c3/g3_dev_docs_gsm8k-train.json" \
         slurm/t12.sbatch
     ;;
-features|fit|safelabel|adjbudget)   # deviation 32, step 1, then the fits it decides, and budgets for a neighbour cost, on the merged train traces; CPU only
+features|fit|safelabel|strictfit|adjbudget)   # deviation 32, step 1, then the fits it decides, and budgets for a neighbour cost, on the merged train traces; CPU only
     for m in $MODELS; do for t in $TASKS; do t="$t-train"; run="g3-$m-$t"
         submit "$1:$run" --job-name="c3-$1-$m-$t" \
             --export="ALL,C3_STEP=$1,C3_RUN=$run,C3_MODEL=$m,C3_TASK=$t$ADJ" slurm/c3b_features.sbatch
@@ -166,7 +169,7 @@ merge)
         slurm/merge_validate.sbatch
     ;;
 *)
-    sed -n '2,26p' "$0"
+    sed -n '2,28p' "$0"
     exit 2
     ;;
 esac

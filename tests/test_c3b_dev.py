@@ -1,4 +1,4 @@
-"""Step 2 of deviation 32: speeds first, then the choice of the neighbour cost."""
+"""Step 2 of deviation 32 with the cutoffs of 34 and 35: speeds first, then the choice of C3b's version."""
 import hashlib
 import json
 import sys
@@ -59,16 +59,76 @@ def _speed(c, d=0):
         return c["k"]
     if c["policy"] == "threshold":
         return 10 * (1 - c["tau"])
+    if "tau" in c:
+        return 10 * (1 - c["tau"]) ** (.5 if c["policy"] == "c3b_cut" else .7)
     return 5 * c["beta"] ** 0.5 / (1 + c["adj"]) ** 0.25
 
 
 SMALL = json.loads((ROOT / "prereg" / "g3_dev_speed.json").read_text())["configs"]
+SMALL_CUT = json.loads((ROOT / "prereg" / "g3_dev_speed_cut.json").read_text())["configs"]
+BOTH = {"position_logistic": "plain", "position_logistic_strict": "strict"}
 
 
 def _full(bench, speed=_speed, **kw):
     small = bench("small", SMALL, speed, docs=list(range(20)), limit=20)
     grid, _ = D.make_grid(small)
     return small, grid, bench("full", grid["configs"], speed, **kw)
+
+
+def _cuts(bench, speed=_speed, name="cut", **kw):
+    """The cutoffs' own speed run and its grid on every problem; they have one calibrator more."""
+    small = bench(f"small-{name}", SMALL_CUT, speed, docs=list(range(20)), limit=20, calibrator_sha256_by_kind=BOTH)
+    grid, _ = D.make_grid(small)
+    return small, grid, bench(name, grid["configs"], speed, calibrator_sha256_by_kind=BOTH, **kw)
+
+
+def test_the_cutoffs_get_a_grid_of_their_own(bench):
+    small, grid, full = _cuts(bench)
+    assert [D.variant(c) for c in grid["configs"]] == [v for v in D.CUTS for _ in D.TARGETS]
+    assert [_speed(c) for c in grid["configs"]] == pytest.approx([4, 8, 4, 8], rel=.05)
+    assert all(set(c) == {"policy", "tau"} for c in grid["configs"])
+    assert grid["calibration"]["calibrator_sha256_by_kind"] == BOTH
+    _, speeds = (redo := D.make_grid(small, [full]))
+    assert redo[0]["configs"] == [] and len(speeds) == 4
+
+
+def test_nothing_is_chosen_without_both_cutoffs(bench):
+    _, _, full = _full(bench)
+    with pytest.raises(SystemExit, match="c3b_cut adj=0 at 4.*c3b_cut_strict adj=0 at 8.*Nothing was scored"):
+        D.choose([full], bench.task, 50)
+
+
+@pytest.mark.parametrize("good,want", [((), ("c3b", 0.0)), (("c3b_cut",), ("c3b_cut", 0.0)),
+                                       (("c3b_cut_strict",), ("c3b_cut_strict", 0.0)),
+                                       (("c3b_cut", "c3b_cut_strict"), ("c3b_cut", 0.0))])
+def test_a_clearly_better_cutoff_replaces_the_budget(bench, good, want):
+    def right(c, d):
+        return d % 2 == 0 or c["policy"] in good and d % 3 == 0
+    _, _, full = _full(bench, right=right, calibrator_sha256_by_kind={"position_logistic": "plain"})
+    res = D.choose([full, _cuts(bench, right=right)[2]], bench.task, 50)
+    assert (res["chosen"]["policy"], res["chosen"]["adj"]) == want and res["chosen_by_deviation_32"] == 0.0
+    assert len(res["rows"]) == 8 and res["calibrator_sha256_by_kind"] == BOTH
+    assert all(bool(r["at_target"]) == r["policy"].startswith("c3b") for r in res["rows"])
+
+
+@pytest.mark.parametrize("budget,plain,strict,want", [
+    ((.60, .60, .60), .609, .609, ("c3b", 0.0)),             # less than a point
+    ((.60, .60, .60), .610, .600, ("c3b_cut", 0.0)),
+    ((.60, .60, .60), .605, .610, ("c3b_cut_strict", 0.0)),  # only the strict one is a point ahead
+    ((.60, .60, .60), .611, .620, ("c3b_cut", 0.0)),         # both are: the plain one within a point
+    ((.60, .60, .60), .611, .621, ("c3b_cut_strict", 0.0)),
+    ((.60, .609, .62), .625, .60, ("c3b", 8.0)),             # against deviation 32's choice, not adj = 0
+    ((.60, .609, .605), .612, .60, ("c3b_cut", 0.0))])       # and that choice is adj = 0 here, at .60
+def test_the_rule_with_the_cutoffs(budget, plain, strict, want):
+    assert D.pick_version({**dict(zip(D.BUDGET, budget)), **dict(zip(D.CUTS, (plain, strict)))}) == want
+
+
+def test_runs_with_another_calibrator_of_one_kind_are_refused(bench):
+    _, _, full = _full(bench, calibrator_sha256_by_kind={"position_logistic": "other"})
+    cut = _cuts(bench)[2]
+    for runs in ([full, cut], [cut, full]):
+        with pytest.raises(SystemExit, match="the position_logistic calibrator"):
+            D.read(runs)
 
 
 def test_the_grid_holds_every_variant_at_both_speeds(bench):
@@ -88,7 +148,7 @@ def test_a_variant_off_its_speed_blocks_the_choice_and_is_corrected(bench):
     redo, _ = D.make_grid(small, [full])
     assert [D.variant(c) for c in redo["configs"]] == [("c3b", 2.0)] * 2
     second = bench("redo", redo["configs"], speed)
-    res = D.choose([full, second], bench.task, 50)
+    res = D.choose([full, second, _cuts(bench)[2]], bench.task, 50)
     got = next(r for r in res["rows"] if r["adj"] == 2.0)["by_speed"]
     assert [got[t]["tokens_per_step"] for t in ("4", "8")] == pytest.approx([4, 8], rel=.05)
     assert len(res["off_target"]) == 2
@@ -100,9 +160,9 @@ def test_the_choice_and_a_failed_problem_counts_as_wrong(bench):
     assert D.variant(c) == ("c3b", 8.0)
     run = bench("scored", grid["configs"], _speed, right=lambda c, d: d % 2 == 0 or c.get("adj") == 8.0,
                 fail={(K.config_key(c), d) for d in range(4)})
-    res = D.choose([run], bench.task, 50)
+    res = D.choose([run, _cuts(bench, right=lambda c, d: d % 2 == 0)[2]], bench.task, 50)
     acc = {(r["policy"], r["adj"]): r for r in res["rows"]}
-    assert res["chosen_adj"] == 8.0 and acc["c3b", 0.0]["accuracy"]["value"] == .5
+    assert res["chosen"] == {"policy": "c3b", "adj": 8.0} == res["chosen_raw"] and acc["c3b", 0.0]["accuracy"]["value"] == .5
     assert acc["c3b", 8.0]["by_speed"]["4"]["accuracy"]["value"] == pytest.approx(76 / 80)
     assert acc["c3b", 8.0]["by_speed"]["4"]["n_failed"] == 4 and acc["c3b", 8.0]["by_speed"]["8"]["n_failed"] == 0
     assert acc["c3b", 8.0]["minus_c3b_adj0"]["value"] == pytest.approx(.475)
@@ -116,14 +176,15 @@ def test_the_smallest_adj_within_a_point_is_taken(acc, want):
 
 
 def test_a_part_of_the_problems_does_not_choose(bench):
-    small, grid, _ = _full(bench)
+    small = bench("small", SMALL, _speed, docs=list(range(20)), limit=20, calibrator_sha256_by_kind=BOTH)
+    grid, _ = D.make_grid(small)
     part = bench("part", grid["configs"], _speed, docs=list(range(N - 1)))
     with pytest.raises(SystemExit, match="a shard is missing"):
         D.choose([part], bench.task, 50)
     with pytest.raises(SystemExit, match="--limit"):
         D.choose([small], bench.task, 50)
     other = bench("other", grid["configs"], _speed, calibrator_sha256_by_kind={"position_logistic": "z"})
-    with pytest.raises(SystemExit, match="calibrator_sha256_by_kind"):
+    with pytest.raises(SystemExit, match="the position_logistic calibrator"):
         D.make_grid(small, [other])
 
 
@@ -169,6 +230,8 @@ def test_a_calibrator_without_the_chosen_features_is_refused(tmp_path):
         D.check_features(meta_bad, bad, step1)
     with pytest.raises(SystemExit, match="not the C3b calibrator of the runs"):
         D.check_features(meta, bad, step1)
+    with pytest.raises(SystemExit, match="of the runs .position_logistic_strict"):
+        D.check_features(meta, good, step1, D.STRICT)
 
 
 @pytest.mark.parametrize("limit", [0, 2])
