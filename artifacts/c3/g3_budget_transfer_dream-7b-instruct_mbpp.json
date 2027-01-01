@@ -1,0 +1,145 @@
+{
+ "what": "conformal budgets calibrated on train, checked on split == 0 of the test set",
+ "task": "mbpp",
+ "holdout": "split == 0 only; split == 1 is not read",
+ "rule": "recalibrate on split == 0 when the 95% interval of the risk lies above alpha (deviation 28)",
+ "n_docs": 249,
+ "n_split0": 250,
+ "missing_docs": {
+  "decoder:topk_conf:k2": [
+   482
+  ],
+  "decoder:topk_conf:k4": [
+   482
+  ],
+  "decoder:topk_conf:k8": [
+   482
+  ]
+ },
+ "adj": 0.0,
+ "n_boot": 10000,
+ "levels": [
+  {
+   "alpha": 0.01,
+   "train": {
+    "beta_hat": 0.005,
+    "usable": false,
+    "risk_on_calibration": 0.022675775971547334,
+    "risk_on_split0": 0.01898114147786255,
+    "ci": [
+     0.016917249862500906,
+     0.021209507227233262
+    ]
+   },
+   "recalibrated_on_split0": {
+    "beta_hat": 0.005,
+    "usable": false,
+    "risk": 0.018981141477862555,
+    "bound": 0.022905216911951104
+   },
+   "decision": "no guarantee on train",
+   "beta": null,
+   "guarantee": null
+  },
+  {
+   "alpha": 0.025,
+   "train": {
+    "beta_hat": 0.005,
+    "usable": false,
+    "risk_on_calibration": 0.022675775971547334,
+    "risk_on_split0": 0.01898114147786255,
+    "ci": [
+     0.016917249862500906,
+     0.021209507227233262
+    ]
+   },
+   "recalibrated_on_split0": {
+    "beta_hat": 0.10653755122033405,
+    "usable": true,
+    "risk": 0.021048793412643933,
+    "bound": 0.024964598238993357
+   },
+   "decision": "no guarantee on train",
+   "beta": null,
+   "guarantee": null
+  },
+  {
+   "alpha": 0.05,
+   "train": {
+    "beta_hat": 0.5204410216292721,
+    "usable": true,
+    "risk_on_calibration": 0.04313166707123553,
+    "risk_on_split0": 0.04061818564712773,
+    "ci": [
+     0.036922061679372856,
+     0.04452411241798994
+    ]
+   },
+   "recalibrated_on_split0": {
+    "beta_hat": 0.5828763519068686,
+    "usable": true,
+    "risk": 0.044315493275487325,
+    "bound": 0.04813823130238537
+   },
+   "decision": "train budget kept",
+   "beta": 0.5204410216292721,
+   "guarantee": "conditional on train and test problems being exchangeable"
+  },
+  {
+   "alpha": 0.1,
+   "train": {
+    "beta_hat": 1.2882817097698436,
+    "usable": true,
+    "risk_on_calibration": 0.09510047659457949,
+    "risk_on_split0": 0.08920771773693048,
+    "ci": [
+     0.08306672985336827,
+     0.09562664235329378
+    ]
+   },
+   "recalibrated_on_split0": {
+    "beta_hat": 1.2882817097698436,
+    "usable": true,
+    "risk": 0.08920771773693041,
+    "bound": 0.0928508868659827
+   },
+   "decision": "train budget kept",
+   "beta": 1.2882817097698436,
+   "guarantee": "conditional on train and test problems being exchangeable"
+  }
+ ],
+ "note": "A risk above alpha whose interval includes alpha keeps the train budget; both are printed so that a reader can see it. A recalibrated budget uses the documents that triggered it, so its guarantee is not exact given the trigger; the trigger needs high losses there, which make the budget smaller.",
+ "inputs": {
+  "fit": {
+   "path": "artifacts/c3/g3_dream-7b-instruct_fp16_c3b-mbpp-train.json",
+   "sha256": "ff1c1355aeca2688b482ae4ca58adfc4d0cd4b43d9048ac0a85b4f69de37e1a2"
+  },
+  "traces": {
+   "path": "/ssd_scratch/abhiraj.ratna/features/g3test-dream-7b-instruct-mbpp-split0/g3test-dream-7b-instruct-mbpp-split0.dataset.json",
+   "sha256": "2506cac473d2bef28e97859587dd95b749696c2c030da63243b4d8c4dc905595"
+  },
+  "manifest": {
+   "path": "artifacts/split_manifest_mbpp.json",
+   "sha256": "74e68dd64d5f24d509d93e90e13fd83969ae31a6be233115d48387211ae0001d"
+  }
+ },
+ "provenance": {
+  "git_commit": "ef2be41e4027fdcef64f93d3ffd7ef6db85682a4",
+  "git_dirty": false,
+  "python": "3.12.4",
+  "platform": "Linux-5.15.0-208-generic-x86_64-with-glibc2.35",
+  "host": "gnode011",
+  "slurm_job_id": "159501",
+  "packages": {
+   "numpy": "2.5.4",
+   "scipy": "1.18.1",
+   "pandas": "3.0.6",
+   "pyarrow": "26.0.0",
+   "torch": "2.6.0+cu124",
+   "transformers": "4.46.3",
+   "bitsandbytes": "0.50.2",
+   "accelerate": "1.15.0",
+   "matplotlib": "3.11.2"
+  }
+ }
+}

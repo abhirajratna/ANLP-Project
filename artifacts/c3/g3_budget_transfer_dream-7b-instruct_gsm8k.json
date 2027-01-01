@@ -1,0 +1,139 @@
+{
+ "what": "conformal budgets calibrated on train, checked on split == 0 of the test set",
+ "task": "gsm8k",
+ "holdout": "split == 0 only; split == 1 is not read",
+ "rule": "recalibrate on split == 0 when the 95% interval of the risk lies above alpha (deviation 28)",
+ "n_docs": 660,
+ "n_split0": 660,
+ "missing_docs": {
+  "decoder:topk_conf:k2": [],
+  "decoder:topk_conf:k4": [],
+  "decoder:topk_conf:k8": []
+ },
+ "adj": 0.0,
+ "n_boot": 10000,
+ "levels": [
+  {
+   "alpha": 0.01,
+   "train": {
+    "beta_hat": 0.005,
+    "usable": false,
+    "risk_on_calibration": 0.0159215081395567,
+    "risk_on_split0": 0.016389748135537653,
+    "ci": [
+     0.015433092496270154,
+     0.017421509885214462
+    ]
+   },
+   "recalibrated_on_split0": {
+    "beta_hat": 0.005,
+    "usable": false,
+    "risk": 0.016389748135537653,
+    "bound": 0.01787781205666392
+   },
+   "decision": "no guarantee on train",
+   "beta": null,
+   "guarantee": null
+  },
+  {
+   "alpha": 0.025,
+   "train": {
+    "beta_hat": 0.26371937056605127,
+    "usable": true,
+    "risk_on_calibration": 0.02369805516609146,
+    "risk_on_split0": 0.02445486227261165,
+    "ci": [
+     0.023282948223876294,
+     0.025684151772269605
+    ]
+   },
+   "recalibrated_on_split0": {
+    "beta_hat": 0.2354708304631203,
+    "usable": true,
+    "risk": 0.023247243321215905,
+    "bound": 0.024724932816947803
+   },
+   "decision": "train budget kept",
+   "beta": 0.26371937056605127,
+   "guarantee": "conditional on train and test problems being exchangeable"
+  },
+  {
+   "alpha": 0.05,
+   "train": {
+    "beta_hat": 0.7311159622228527,
+    "usable": true,
+    "risk_on_calibration": 0.04869479233849645,
+    "risk_on_split0": 0.051075662953678776,
+    "ci": [
+     0.049396294647816114,
+     0.05280051700185257
+    ]
+   },
+   "recalibrated_on_split0": {
+    "beta_hat": 0.6528018113342948,
+    "usable": true,
+    "risk": 0.04617231779451556,
+    "bound": 0.047615324878033695
+   },
+   "decision": "train budget kept",
+   "beta": 0.7311159622228527,
+   "guarantee": "conditional on train and test problems being exchangeable"
+  },
+  {
+   "alpha": 0.1,
+   "train": {
+    "beta_hat": 1.442831967526741,
+    "usable": true,
+    "risk_on_calibration": 0.0926730911464544,
+    "risk_on_split0": 0.09652894056057265,
+    "ci": [
+     0.09409780982561915,
+     0.09904847985909554
+    ]
+   },
+   "recalibrated_on_split0": {
+    "beta_hat": 1.442831967526741,
+    "usable": true,
+    "risk": 0.09652894056057257,
+    "bound": 0.09789576515881679
+   },
+   "decision": "train budget kept",
+   "beta": 1.442831967526741,
+   "guarantee": "conditional on train and test problems being exchangeable"
+  }
+ ],
+ "note": "A risk above alpha whose interval includes alpha keeps the train budget; both are printed so that a reader can see it. A recalibrated budget uses the documents that triggered it, so its guarantee is not exact given the trigger; the trigger needs high losses there, which make the budget smaller.",
+ "inputs": {
+  "fit": {
+   "path": "artifacts/c3/g3_dream-7b-instruct_fp16_c3b-gsm8k-train.json",
+   "sha256": "805c8e9d05e71a1b816d57744eb492c4dfe6d063b340e0c3362d4a9df0ee6498"
+  },
+  "traces": {
+   "path": "/ssd_scratch/abhiraj.ratna/features/g3test-dream-7b-instruct-gsm8k-split0/g3test-dream-7b-instruct-gsm8k-split0.dataset.json",
+   "sha256": "6d1d357c6e0517829fed8db4404bdfa8c74d0109a5991bf1979013b53732318e"
+  },
+  "manifest": {
+   "path": "artifacts/split_manifest_gsm8k.json",
+   "sha256": "b6d65073f57ebb3df0675469b2120b68eba14281ca811e59efdf40ac004603f6"
+  }
+ },
+ "provenance": {
+  "git_commit": "ef2be41e4027fdcef64f93d3ffd7ef6db85682a4",
+  "git_dirty": false,
+  "python": "3.12.4",
+  "platform": "Linux-5.15.0-208-generic-x86_64-with-glibc2.35",
+  "host": "gnode011",
+  "slurm_job_id": "159500",
+  "packages": {
+   "numpy": "2.5.4",
+   "scipy": "1.18.1",
+   "pandas": "3.0.6",
+   "pyarrow": "26.0.0",
+   "torch": "2.6.0+cu124",
+   "transformers": "4.46.3",
+   "bitsandbytes": "0.50.2",
+   "accelerate": "1.15.0",
+   "matplotlib": "3.11.2"
+  }
+ }
+}
