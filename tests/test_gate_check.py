@@ -201,3 +201,24 @@ def test_the_suite_runs_in_parallel_only_where_xdist_is_installed(monkeypatch, h
     assert g.check_pytest(run_tests=True)["ok"]
     cmd, timeout = calls[-1]
     assert ("-n" in cmd) == has_xdist and timeout > 300
+
+
+def test_auto_diff_never_calls_a_failed_diff_no_changes(monkeypatch):
+    g = _tool("gemini_consult")
+    monkeypatch.setattr(g, "_git", lambda *a, **k: (1, "") if a[0] == "diff" else (0, ""))
+    with pytest.raises(SystemExit, match="NOTHING WAS REVIEWED"):
+        g.collect_auto_diff_context()
+    monkeypatch.setattr(g, "_git", lambda *a, **k: (0, ""))
+    assert g.collect_auto_diff_context() == ("", "")
+
+
+@pytest.mark.parametrize("name,call", [("gemini_consult", lambda m, c: m._git(*c[1:])[1]),
+                                       ("gate_check", lambda m, c: m._run(c)[1])])
+def test_git_output_is_read_as_utf8(name, call, tmp_path, monkeypatch):
+    mod = _tool(name)
+    monkeypatch.setattr(mod, "ROOT", tmp_path)
+    (tmp_path / "a.txt").write_text("1 \u2113\n", encoding="utf-8")
+    (tmp_path / "b.txt").write_text("2 \u2265\n", encoding="utf-8")
+    cmd = ["git", "diff", "--no-index", str(tmp_path / "a.txt"), str(tmp_path / "b.txt")]
+    out = call(mod, cmd)
+    assert "1 \u2113" in out and "2 \u2265" in out

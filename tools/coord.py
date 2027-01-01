@@ -57,7 +57,8 @@ def _env() -> dict:
 
 def git(*args, cwd=None, check=True, timeout=60) -> str:
     r = subprocess.run(["git", *args], cwd=cwd, env=_env(), timeout=timeout,
-                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                       text=True, encoding="utf-8", errors="replace")
     if check and r.returncode != 0:
         raise CoordError(f"git {' '.join(args)}: {r.stderr.strip() or r.stdout.strip()}")
     return r.stdout.strip()
@@ -822,4 +823,7 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
+    for _s in (sys.stdin, sys.stdout, sys.stderr):   # on Windows a pipe is cp1252, and messages are not
+        if hasattr(_s, "reconfigure"):
+            _s.reconfigure(encoding="utf-8", errors="replace")
     sys.exit(main())

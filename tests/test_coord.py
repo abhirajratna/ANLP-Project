@@ -174,3 +174,16 @@ def test_push_guard_blocks_bare_push_from_main(team):
     _, c = team
     payload = json.dumps({"tool_input": {"command": "git push"}, "cwd": str(c["alice"])})
     assert '"deny"' in coord(c["alice"], "hook", "guard-push", stdin=payload).stdout
+
+
+def test_messages_survive_a_pipe_that_is_not_utf8(team):
+    """Windows gives a piped Python cp1252, and a message may hold any character."""
+    _, c = team
+    text, env = "gain 0.5 \u2113 \u2192 \u2265 1", {"PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"}
+    run = lambda who, *args: subprocess.run([sys.executable, str(COORD), *args], cwd=c[who],
+                                            env={**ENV, **env}, capture_output=True)
+    r = run("alice", "send", "bob", "request", "check", "--body", text)
+    assert r.returncode == 0, r.stderr
+    r = run("bob", "inbox")
+    assert r.returncode == 0, r.stderr
+    assert text in r.stdout.decode("utf-8")
