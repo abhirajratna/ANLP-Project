@@ -295,8 +295,8 @@ def test_a_real_run_is_read(real):
     b = c["budget"]
     assert b["keys"] == keys[2:] and b["right"].sum() == sum(x["correct"] for x in v if x["config"] == keys[2])
     assert [(r["config"], r["guarantee"]) for r in b["levels"]] == [
-        (None, {"full": False, "split1": False}), (keys[2], {"full": False, "split1": True}),
-        (keys[1], {"full": True, "split1": True})]
+        (None, {"full": None, "split1": None}), (keys[2], {"full": None, "split1": G.B.SPLIT1}),
+        (keys[1], {"full": G.B.CONDITIONAL, "split1": G.B.CONDITIONAL})]
 
 
 def test_a_setting_that_no_table_would_show_is_refused(real, sweep, tmp_path):
@@ -314,8 +314,8 @@ def _budget(cell, x, acc, seed=5):
     rng = np.random.default_rng(seed)
     right = (rng.random(len(cell["docs"])) < acc).astype(float)
     return {"keys": ["c3b[beta=.1]"], "nfe": np.full((1, len(right)), 256 / x), "right": right[None],
-            "levels": [{"alpha": .05, "config": None, "guarantee": {"full": False, "split1": False}},
-                       {"alpha": .1, "config": "c3b[beta=.1]", "guarantee": {"full": False, "split1": True}}]}
+            "levels": [{"alpha": .05, "config": None, "guarantee": {"full": None, "split1": None}},
+                       {"alpha": .1, "config": "c3b[beta=.1]", "guarantee": {"full": None, "split1": G.B.SPLIT1}}]}
 
 
 def test_a_budget_is_reported_apart_and_changes_nothing_else():
@@ -330,8 +330,9 @@ def test_a_budget_is_reported_apart_and_changes_nothing_else():
     a, b = G.analyse(plain, splits, 200), G.analyse(with_budget, splits, 200)
     first, second = (b["detail"][n] for n in ("llada-8b-instruct/gsm8k", "llada-8b-instruct/mbpp"))
     none, row = first["full"]["at_budget"]
-    assert none == {"alpha": .05, "config": None, "guarantee": False}
-    assert row["tokens_per_step"] == pytest.approx(3) and not row["guarantee"] and first["split1"]["at_budget"][1]["guarantee"]
+    assert none == {"alpha": .05, "config": None, "guarantee": None}
+    assert row["tokens_per_step"] == pytest.approx(3) and row["guarantee"] is None
+    assert first["split1"]["at_budget"][1]["guarantee"] == G.B.SPLIT1
     assert row["accuracy"]["value"] == with_budget[0]["budget"]["right"].mean()
     c = with_budget[0]
     line = G.read_at(*G.curves(c, np.empty((0, 400)), np.ones(400, bool))["threshold"], 3.0)

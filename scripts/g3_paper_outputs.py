@@ -10,7 +10,8 @@ Writes macros_g3.tex and bare tabulars:
     g3_baselines_<model>.tex   C3b minus every baseline at 2, 4 and 8, with intervals
     g3_settings_<task>.tex     every setting decoded: speed, time per forward pass, accuracy, failed problems
                                (KLASS's fixed knobs are left out, see below)
-    g3_guaranteed.tex          C3b at its conformal budgets: speed, accuracy, the threshold at that speed
+    g3_guaranteed.tex          C3b at its conformal budgets: speed, accuracy, the threshold at that speed, and whether
+                               the risk of a step is guaranteed there
 
 The main table has a second row per cell for the report half (split == 1); the others have a second file,
 ..._split1.tex.  Intervals are 95% on the full test set and 90% on the report half, as the rule reads them.
@@ -19,7 +20,9 @@ of paper/main.tex (the ``times`` package makes \\texttt the wide Courier) and th
 
 The setting column leaves out KLASS's two fixed knobs, ``fallback`` and ``history``, only where they have the values
 1 and 2; any other value of either is printed, so the table never hides a setting that differs.  The caption of the
-settings tables has to name them: "KLASS: history 2, fallback 1".
+settings tables has to name them: "KLASS: history 2, fallback 1".  The caption of g3_guaranteed.tex has to say what
+its last column means: the share of wrong commits per step, averaged over states and problems, not the accuracy;
+"conditional": if test problems are like train problems; "not exact": the budget was calibrated on the other half.
 
 Nothing is computed here: each number and each verdict is the main test's own.  Accuracies and differences
 are fractions with 3 decimals, as in the rest of the paper.  A row at a baseline's end setting, because it cannot
@@ -37,6 +40,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import g3_main_test as G
+from add_crc_budgets import CONDITIONAL, SPLIT1
 from c3.provenance import sha256_file
 
 MODEL = {"llada-8b-instruct": ("Llada", "LLaDA"), "dream-7b-instruct": ("Dream", "Dream")}
@@ -51,6 +55,7 @@ VERDICT = {G.BETTER: "C3b better", G.WORSE: "C3b worse", "no difference detected
            "no claim: not significant after Holm": "no claim (Holm)", "not tested: no main claim": "not tested",
            "no claim: the main test was not made": "no claim (test not made)"}
 PART = {"full": ("ci", 95), "split1": ("ci90", 90)}        # the interval of each slice, and its level
+HOLDS = {CONDITIONAL: "conditional", SPLIT1: "not exact", None: "no"}      # of a step's risk, see budget_rows
 DASH, MARK = "---", "$^\\ddagger$"
 ALPHA = {.01: "AlphaOne", .025: "AlphaTwoHalf", .05: "AlphaFive", .1: "AlphaTen"}      # percent, in letters
 # A knob that every setting of a decoder holds fixed, at the value the caption names: printed only when it differs.
@@ -159,17 +164,18 @@ def settings_table(r: dict, task: str, part: str) -> str:
 
 
 def budget_rows(r: dict, part: str) -> str:
-    """``---`` in every column: no budget exists at this level.  The guarantee is the one the grid allows on this slice."""
+    """``---`` in every column: no budget exists at this level.  The last column is what the grid allows on this slice; it
+    is about the risk of a step and not about the accuracies beside it, so the heading says so."""
     ci, level = PART[part]
     short = lambda key: re.sub(r"=([\d.]+)", lambda m: f"={float(m[1]):.3g}", knobs(key))    # budgets have 17 digits
-    rows = [f"$\\alpha$ & Setting & Tokens/step & C3b [{level}\\%] & Thr. at this speed & Failed & Guarantee \\\\"]
+    rows = [f"$\\alpha$ & Setting & Tokens/step & C3b [{level}\\%] & Thr. at this speed & Failed & Step risk $\\leq\\alpha$ \\\\"]
     for n in order(x for x in r["detail"] if part in r["detail"][x]):
         d = r["detail"][n][part]
         rows += ["\\midrule", f"\\multicolumn{{7}}{{l}}{{\\textbf{{{label(n)}}} ($N={d['n']}$)}} \\\\"]
         for x in d["at_budget"]:
             row = [f"${x['alpha']:g}$"]
             row += [f"\\texttt{{{short(x['config'])}}}", f"${x['tokens_per_step']:.2f}$", est(x["accuracy"], ci), est(x["threshold"], ci),
-                    str(x["n_failed"]), "yes" if x["guarantee"] else "no"] if x["config"] else [DASH] * 6
+                    str(x["n_failed"]), HOLDS[x["guarantee"]]] if x["config"] else [DASH] * 6
             rows.append(" & ".join(row) + " \\\\")
     return tabular("llrllrl", rows)
 

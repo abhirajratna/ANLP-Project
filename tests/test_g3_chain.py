@@ -221,6 +221,7 @@ def test_from_the_choice_to_the_tables(fits, bench, version):
     for part in ("full", "split1"):
         rows = [x for x in cell[part]["at_budget"] if x["config"]]
         assert [x["alpha"] for x in rows] == [x["alpha"] for x in stands] and all(x["tokens_per_step"] >= 1 for x in rows)
+        assert all(x["guarantee"] == s["guarantee"] or part == "full" for x, s in zip(rows, stands))
     tex = {f.name: f.read_text(encoding="utf-8") for f in Path(at("tex")).glob("*.tex")}
     assert {"g3_main.tex", "macros_g3.tex", "g3_baselines_llada.tex", "g3_settings_gsm8k.tex", "g3_guaranteed.tex",
             "g3_budgets.tex", "macros_g3_budgets.tex"} <= set(tex) and not any("nan" in t for t in tex.values())

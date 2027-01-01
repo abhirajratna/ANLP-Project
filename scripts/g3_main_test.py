@@ -114,8 +114,8 @@ def load_cell(run, grid_path, verdicts_path=None) -> dict:
     get = lambda i, of=keys: np.array([[rec[k, d][i] for d in docs] for k in of], float).reshape(len(of), len(docs))
     budget = {"keys": more, "nfe": get(0, more), "right": get(1, more),
               "levels": [{"alpha": r["alpha"], "config": r["config_key"],
-                          "guarantee": {s: bool(r["config_key"]) and any(x["alpha"] == r["alpha"] for x in
-                                                                         B.claim(grid, r["config_key"], task, half))
+                          "guarantee": {s: next((x["guarantee"] for x in B.claim(grid, r["config_key"], task, half)
+                                                 if r["config_key"] and x["alpha"] == r["alpha"]), None)
                                         for s, half in (("full", "all"), ("split1", "report"))}} for r in levels]}
     cell = {"model": model, "task": task, "docs": docs, "keys": keys, "settings": settings, "nfe": get(0),
             "seconds": get(2), "budget": budget, "version": version[0] if version else None,
@@ -283,7 +283,7 @@ def at_budgets(cell: dict, counts: np.ndarray, where: np.ndarray, part: str) -> 
         full = curves(both, np.empty((0, len(where))), np.ones(len(where), bool))
     out = []
     for r in b["levels"]:
-        row = {"alpha": r["alpha"], "config": r["config"], "guarantee": r["guarantee"].get(part, False)}
+        row = {"alpha": r["alpha"], "config": r["config"], "guarantee": r["guarantee"].get(part)}
         if r["config"]:
             i = used.index(r["config"])
             speed, acc = (x[:, i] for x in c["budget"])
