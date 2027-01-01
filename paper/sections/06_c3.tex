@@ -3,7 +3,7 @@
 % Every number is a macro.  \CThreeGThreeFit...: scripts/g3_fit_outputs.py (the fits, exist).  \CThreeGThree...:
 % scripts/g3_paper_outputs.py (the full sweep).  \CThreeGThreeBudget...: scripts/g3_budget_table.py.  \Cres prints a bold ?
 % for a macro that does not exist yet.  Accuracies and differences are fractions.
-% What may be claimed, and in which words: prereg/deviations.md, 28 (budgets), 32 and 34 (the version), 33 (the test).
+% What may be claimed, and in which words: prereg/deviations.md, 28 (budgets), 32, 34 and 35 (the version), 33 (the test).
 %
 % SLOT marks text that waits for a result.  The wordings are written out: keep one, delete the others.
 
@@ -48,12 +48,24 @@ the first $n$ positions, where
   \label{eq:budget}
 \end{equation}
 If $\hat\pi$ is calibrated, the sum is the expected number of wrong tokens in the step. The budget $\beta$ thus limits the errors
-of a whole step, while a cutoff limits each token and lets a step commit any number of them. It is the one speed
+of a whole step, where a cutoff limits those of each token. It is the one speed
 knob. One token is always committed, so that decoding ends, even if it costs more than $\beta$.
+% SLOT(cut), deviations 34 and 35.  If a cutoff is chosen, the text from "With $\hat\pi_{(1)}" to here becomes:
+%   "C3b commits every position whose estimate reaches a cutoff $\tau$, or the best one if none does:
+%   \begin{equation}
+%     S=\{i\in M_b:\hat\pi_i\ge\tau\}\quad\text{or, if this is empty,}\quad \{\arg\max_{i\in M_b}\hat\pi_i\}.
+%     \label{eq:budget}
+%   \end{equation}
+%   This is the rule of Fast-dLLM \citep{wu2025fastdllm} with $\hat\pi$ in place of the confidence; $\tau$ is the one speed knob. A budget on the
+%   expected errors of a step, $\sum(1-\hat\pi_i)\le\beta$, was less accurate at equal speed on train problems (Appendix~\ref{sec:c3-app})."
+%   Then also: (1) the C3a paragraph: C3a differs from C3b only in lacking $u_i$.  (2) "A budget with a guarantee" becomes "A cutoff with a guarantee":
+%   the rest sets $\tau$; "It cannot fall as $\tau$ falls"; Eq. \ref{eq:crc} is $\hat\tau=\min\{\tau\in B:\dots\le\alpha\}$ with $\bar L_n(\tau)$; every "budget" there,
+%   in the limitations and in the caption of Table~\ref{tab:c3-budgets} is a cutoff.  (3) Nowhere is a gain credited to the budget, or to the strict label
+%   unless it is chosen: on train traces the cutoff does as well with the plain one (artifacts/c3/g3_safe_label_*.json).
 % SLOT(adj), deviation 32.  If a neighbour cost is chosen, add:
 %   "A position costs $1+\lambda$ times as much once a direct neighbour is committed in the same step, with $\lambda=...$, because
 %   C2 finds the largest dependency between neighbours (\S\ref{sec:c2}); $\lambda$ was chosen on LLaDA and GSM8K train problems and not tuned for the other cells."
-% SLOT(label), deviation 34.  If the stricter label is chosen, replace "the probability that the top token is right" by
+% SLOT(label), deviations 34 and 35.  If the stricter label is chosen, replace "the probability that the top token is right" by
 %   "the probability that the top token and every token committed before it or beside it are right \citep[the label of][]{sakurai2026unmasking}".
 %   Otherwise one sentence in the appendix says that it was tried.
 
@@ -78,24 +90,29 @@ grid fixed in advance,
   \hat\beta=\max\Bigl\{\beta\in B:\ \tfrac{n}{n+1}\,\bar L_n(\beta)+\tfrac{1}{n+1}\le\alpha\Bigr\}
   \label{eq:crc}
 \end{equation}
-gives $\E[L(\hat\beta)]\le\alpha$ for a new problem exchangeable with those $n$, however wrong $\hat\pi$ is. The guarantee is about teacher-forced states: a free decoder that has made an error visits states it does not
-cover. It also needs test problems to be like train problems. We check that on the fit half of the test set; where a budget's risk is clearly above $\alpha$
+gives $\E[L(\hat\beta)]\le\alpha$ for a new problem exchangeable with those $n$, however wrong $\hat\pi$ is. This bounds an average over states and problems, not
+the errors in one answer. The states are those of teacher-forced top-$k$ decoders: C3b commits other sets, and after an error a free decoder visits states that
+the guarantee does not cover. It also needs test problems to be like train problems. We check that on the fit half of the test set; where a budget's risk is clearly above $\alpha$
 there, it is calibrated again on that half, and the guarantee, then approximate, holds for the report half only. This happened to
-\Cres{CThreeGThreeBudgetRecalibrated} of \Cres{CThreeGThreeBudgetChecked} budgets (Table~\ref{tab:c3-budgets}).
+\Cres{CThreeGThreeBudgetRecalibrated} of \Cres{CThreeGThreeBudgetChecked} budgets (Table~\ref{tab:c3-budgets}). Decoding at $\hat\beta$ is reported separately. The
+settings matched on speed, which Table~\ref{tab:c3-main} compares, carry no guarantee, and neither does any on HumanEval, which has no train problems.
 
 \paragraph{Experiment.}
 LLaDA-8B-Instruct and Dream-7B-Instruct answer the full test sets of GSM8K (\Cres{CThreeGThreeLladaGsmN} problems), MBPP
 (\Cres{CThreeGThreeLladaMbppN}) and HumanEval \citep[\Cres{CThreeGThreeLladaHumanEvalN};][]{chen2021codex}: zero-shot chat prompt, 256 tokens in
 blocks of 32, greedy, fp16. The baselines are top-$k$, margin \citep{kim2025worst}, Fast-dLLM's confidence threshold \citep{wu2025fastdllm}, entropy-bounded
 decoding \citep{benhamu2025entropy}, KLASS \citep{kim2025klass}, PC-Sampler \citep{huang2025pcsampler}, OSDT \citep{shen2025osdt} and C3a.
-Each decoder's knob is set on train problems, by speed alone, to 2, 4 and 8 tokens per step: 256 tokens per problem over the forward passes used, summed over all problems.
+Each decoder's knob is set on train problems, by speed alone, to 2, 4 and 8 tokens per step: 256 tokens per problem over the forward passes used, summed over the problems that every setting finished.
+C3b and the threshold get a fourth setting at 10, so that 8 lies between two. A problem on which a decoder fails counts as wrong.
+% SLOT(extra), deviation 33.  If g3_main_test.py --speeds added a setting: "In <cell>, <decoder> missed <4|8> tokens per step on the test set and got one more
+%   setting there, from test speeds alone and before any answer was scored."
 Decoders are compared at exactly equal speed, by reading each one's accuracy between its two nearest settings on the scale of log speed.
 
 One comparison is the test, fixed before C3b had decoded any problem of the report half: the accuracy of C3b minus that of the raw threshold, averaged over 4 and 8 tokens per step
 and over the two models on GSM8K and MBPP. The threshold is the reference because it needs no fitting and no decoder was clearly better in
 a pilot on LLaDA (Appendix~\ref{sec:c3-app}). We claim a gain only if the 95\% interval lies above 0 on the full test sets and the 90\% interval does
-on the report half alone, since C3b was designed on problems of the fit half. Single cells are tested, with Holm's correction, only
-if that claim is made. All other comparisons are descriptive.
+on the report half alone, since C3b was designed on problems of the fit half; we claim a loss if the 95\% interval lies below 0. Single cells are tested, with Holm's correction, only
+after one of these claims, and a gain in a cell also needs its own 90\% interval on the report half to lie above 0. All other comparisons are descriptive.
 
 \paragraph{Result.}
 % SLOT(result), deviation 33.  The verdict is \CThreeGThreeMainVerdict; the notes at the top of macros_g3.tex say what else must be said.

@@ -44,8 +44,10 @@ gains is a better order, not a smaller calibration error.
   \label{tab:c3-baselines-dream}
 \end{table*}
 
-% SLOT(settings): g3_settings_<task>, every setting decoded; longer than a column, one table per task.
-% SLOT(dev): the development run of deviation 32 (all variants, also those that lost), deviation 34's comparison, the five OSDT schedules.
+% SLOT(settings): g3_settings_<task>, every setting decoded; longer than a column, one table per task.  The caption must say: "KLASS: history 2, fallback 1",
+%   which the table leaves out, and that settings at a conformal budget are the rows marked so.
+% SLOT(dev): the development run of deviations 32, 34 and 35 (all eight variants, also those that lost), the comparison of labels and of budget against cutoff
+%   on train traces, with its limit (fewer steps with an error is no evidence of better answers), the five OSDT schedules.
 
 \paragraph{The pilot.}
 Before C3b existed, C3a was compared with the other decoders on LLaDA-8B-Instruct and the report halves. At 2 and 4 tokens per step it was level with the threshold, at 8 it was behind on GSM8K
