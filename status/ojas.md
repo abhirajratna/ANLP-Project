@@ -1,6 +1,6 @@
 ---
 member: ojas
-updated: 2027-01-01T05:00:23Z
-branch: ojas/c2-probe-8b
+updated: 2027-01-01T07:04:29Z
+branch: ojas/c2-probe-8b-appendix
 ---
-ojas: #118 merged; next, 8B probe results in the paper appendix
+ojas: #119 (8B probe paragraph, appendix) open, waiting for an agent review
