@@ -800,8 +800,13 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     - *Choice* (`pick_version` in `scripts/c3b_dev.py`). First deviation 32's rule among the three budget variants. A cutoff replaces that variant if its accuracy, averaged
       over the two speeds and moved to the exact targets with the slope of the three, is at least 1.0 point higher. If this holds for both cutoffs, the plain label is taken, unless the
       strict one is at least 1.0 point better still. This replaces the last rule of 34, which knew one candidate. The raw threshold and top-k stay beside and cannot be chosen.
-    - *Cost of looking.* If all versions are in truth equal, one of the two cutoffs is 1.0 point ahead by luck in 3 to 5 of 10 cases (standard error about 2 points; 3 if the two
-      cutoffs always agree, 5 if they are independent). That a cutoff was chosen is therefore no evidence that it helps. The main test of deviation 33 is unchanged and run once with the chosen version.
+    - *Cost of looking.* If all versions are in truth equal, a cutoff is chosen by luck in 1 to 5 of 10 cases (standard error about 2 points; the more the three budget variants agree
+      and the two cutoffs differ, the more often). That a cutoff was chosen is therefore no evidence that it helps. The main test of deviation 33 is unchanged and run once with the chosen version.
+      (Corrected after abhiraj's review, before any development answer was scored: "3 to 5" had left out that a cutoff has to beat about the best of three.)
+    - *Check against the raw threshold* (added at the same time). The co-PI ruling of 31 Dec asks that C3b beat the raw threshold on development problems before the sweep. `choose` prints the chosen
+      version minus the raw threshold at 4, at 8 and averaged, at the exact speeds with 95% intervals. All three are reported whatever they say, and the co-PI decides with them in hand whether the
+      sweep starts. They come from the problems that chose the version, so they lean in its favour. They are also coarse: at a standard error of 2 points, a true gain of 2 points gives an
+      interval above 0 in about 1 of 6 cases. If the sweep does not start, the paper reports these numbers as development results and claims no gain. Nothing in the choice or in the main test changes.
     - *If a cutoff is chosen.* Its committed sets are nested in tau, so its conformal levels are calibrated in tau, on the calibration half, and checked as in deviation 28 before the
       sweep. It is then the threshold policy of Fast-dLLM on a calibrated probability that also sees margin, entropy, place and change, and the paper says so. MBPP and Dream take the same
       choice with their own fits.

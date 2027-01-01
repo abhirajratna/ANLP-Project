@@ -26,7 +26,8 @@ three.  A cutoff (``c3b_cut``, or ``c3b_cut_strict`` with the strict label) repl
 accuracy is at least 1.0 point higher; if both are, the plain label is taken unless the strict one is at least 1.0 point
 better still.  Raw values are reported beside, with the version they would give.  A failed problem counts as wrong,
 and speeds are taken over the problems that every setting finished, at least 95% of them.  The other
-rows take no part.
+rows take no part.  The chosen version minus the raw threshold, at the exact speeds, is printed last: the co-PI decides
+with it whether the sweep starts.
 """
 from __future__ import annotations
 
@@ -242,7 +243,7 @@ def check_features(meta: dict, calibrator, step1, kind: str = "position_logistic
 
 
 def to_target(acc: dict, speeds: dict) -> tuple[dict, object]:
-    """({slot: accuracy at the exact target}, slope) for the C3b slots; values may be arrays of draws.
+    """({slot: accuracy at the exact target}, slope); values may be arrays of draws.
     The slope is the change per doubling of speed, the mean of deviation 32's three variants' own."""
     x = {s: math.log2(speeds[s]) for s in acc}
     lo, hi = TARGETS
@@ -296,16 +297,20 @@ def choose(dirs, task_jsonl, n_boot: int = 10_000) -> dict:
 
     def est(x):
         return {"value": float(x.mean()), "ci": list(percentile_ci(counts @ x / len(docs)))}
-    at = {(v, t): speeds[got[v, t]] for v in mine for t in TARGETS}
+    at = {(v, t): speeds[got[v, t]] for v in every for t in TARGETS}
     point, slope = to_target({s: ok[s].mean() for s in at}, at)
     draws, slopes = to_target({s: counts @ ok[s] / len(docs) for s in at}, at)
 
+    def of(d, u, ts):
+        return sum(d[u, t] for t in ts) / len(ts)
+
+    def minus(v, ref, ts):
+        return {"value": float(of(point, v, ts) - of(point, ref, ts)),
+                "ci": list(percentile_ci(of(draws, v, ts) - of(draws, ref, ts)))}
+
     def adjusted(v, ts):
-        def of(d, u):
-            return sum(d[u, t] for t in ts) / len(ts)
-        return {"value": float(of(point, v)), "ci": list(percentile_ci(of(draws, v))),
-                "minus_c3b_adj0": {"value": float(of(point, v) - of(point, base)),
-                                   "ci": list(percentile_ci(of(draws, v) - of(draws, base)))}}
+        return {"value": float(of(point, v, ts)), "ci": list(percentile_ci(of(draws, v, ts))),
+                "minus_c3b_adj0": minus(v, base, ts)}
     rows, base = [], BUDGET[0]
     for v in every:
         both = np.mean([ok[v, t] for t in TARGETS], axis=0)
@@ -322,11 +327,16 @@ def choose(dirs, task_jsonl, n_boot: int = 10_000) -> dict:
 
     def version(v):
         return {"policy": v[0], "adj": v[1]}
+    best, raw_threshold = pick_version(fair), ("threshold", 0.0)
     return {"what": "C3b's version, step 2 of deviation 32 with deviations 34 and 35",
-            "chosen": version(pick_version(fair)), "chosen_raw": version(pick_version(raw)),
+            "chosen": version(best), "chosen_raw": version(pick_version(raw)),
             "chosen_by_deviation_32": pick_adj({a: fair[v, a] for v, a in BUDGET}),
             "rule": f"accuracy at the exact target speeds, averaged over the two: smallest adj within {SLACK:g} of the highest; "
                     f"a cutoff if it is {SLACK:g} above that; of two such cutoffs the plain label, unless the strict one is {SLACK:g} better",
+            "chosen_minus_threshold": {"mean": minus(best, raw_threshold, TARGETS),
+                                       **{f"{t:g}": minus(best, raw_threshold, (t,)) for t in TARGETS},
+                                       "note": "at the exact speeds, on the problems that chose the version, so it leans up; "
+                                               "the co-PI decides with it whether the sweep starts"},
             "accuracy_per_doubling": {"value": float(slope), "ci": list(percentile_ci(slopes))},
             "note": "a choice between versions, not a test", "task": meta["task"], "model": meta["model"],
             "n_docs": len(docs), "n_finished_by_every_setting": len(finished(full, docs)), "commits": meta["commits"],
@@ -379,6 +389,10 @@ def main(argv=None) -> int:
             print(f"[dev] {r['policy']} adj={r['adj']:g}: {r['accuracy']['value']:.3f}{fair}")
         print("[dev] chosen: {policy} adj={adj:g}".format(**rec["chosen"]),
               "(raw accuracies: {policy} adj={adj:g})".format(**rec["chosen_raw"]))
+        for t, d in rec["chosen_minus_threshold"].items():
+            if t != "note":
+                print(f"[dev] chosen minus raw threshold, {t}: {100 * d['value']:+.1f} points "
+                      f"[{100 * d['ci'][0]:.1f}, {100 * d['ci'][1]:.1f}]")
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8", newline="\n")
     print(f"[dev] wrote {a.out}")
