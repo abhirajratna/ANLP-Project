@@ -10,8 +10,9 @@ Writes macros_g3.tex and bare tabulars:
     g3_baselines_<model>.tex   C3b minus every baseline at 2, 4 and 8, with intervals
     g3_settings_<task>.tex     every setting decoded: speed, time per forward pass, accuracy, failed problems
                                (KLASS's fixed knobs are left out, see below)
+    g3_guaranteed.tex          C3b at its conformal budgets: speed, accuracy, the threshold at that speed
 
-The main table has a second row per cell for the report half (split == 1); the other two have a second file,
+The main table has a second row per cell for the report half (split == 1); the others have a second file,
 ..._split1.tex.  Intervals are 95% on the full test set and 90% on the report half, as the rule reads them.
 HumanEval has no halves.  Each tabular fits the text width of the ACL style (455 pt), as measured with the preamble
 of paper/main.tex (the ``times`` package makes \\texttt the wide Courier) and the longest knob values of the grids.
@@ -28,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import textwrap
 from pathlib import Path
@@ -50,6 +52,7 @@ VERDICT = {G.BETTER: "C3b better", G.WORSE: "C3b worse", "no difference detected
            "no claim: the main test was not made": "no claim (test not made)"}
 PART = {"full": ("ci", 95), "split1": ("ci90", 90)}        # the interval of each slice, and its level
 DASH, MARK = "---", "$^\\ddagger$"
+ALPHA = {.01: "AlphaOne", .025: "AlphaTwoHalf", .05: "AlphaFive", .1: "AlphaTen"}      # percent, in letters
 # A knob that every setting of a decoder holds fixed, at the value the caption names: printed only when it differs.
 FIXED = {"klass": {"history": "2", "fallback": "1"}}
 
@@ -155,6 +158,22 @@ def settings_table(r: dict, task: str, part: str) -> str:
     return tabular("llrrlr", rows)
 
 
+def budget_rows(r: dict, part: str) -> str:
+    """``---`` in every column: no budget exists at this level.  The guarantee is the one the grid allows on this slice."""
+    ci, level = PART[part]
+    short = lambda key: re.sub(r"=([\d.]+)", lambda m: f"={float(m[1]):.3g}", knobs(key))    # budgets have 17 digits
+    rows = [f"$\\alpha$ & Setting & Tokens/step & C3b [{level}\\%] & Thr. at this speed & Failed & Guarantee \\\\"]
+    for n in order(x for x in r["detail"] if part in r["detail"][x]):
+        d = r["detail"][n][part]
+        rows += ["\\midrule", f"\\multicolumn{{7}}{{l}}{{\\textbf{{{label(n)}}} ($N={d['n']}$)}} \\\\"]
+        for x in d["at_budget"]:
+            row = [f"${x['alpha']:g}$"]
+            row += [f"\\texttt{{{short(x['config'])}}}", f"${x['tokens_per_step']:.2f}$", est(x["accuracy"], ci), est(x["threshold"], ci),
+                    str(x["n_failed"]), "yes" if x["guarantee"] else "no"] if x["config"] else [DASH] * 6
+            rows.append(" & ".join(row) + " \\\\")
+    return tabular("llrllrl", rows)
+
+
 def macros(r: dict) -> list[tuple[str, str]]:
     out = []
 
@@ -183,6 +202,12 @@ def macros(r: dict) -> list[tuple[str, str]]:
                 continue
             k = MODEL[parts(n)[0]][0] + TASK[parts(n)[1]][0] + ("Report" if part == "split1" else "")
             out.append((k + "N", str(d["n"])))
+            for x in d["at_budget"]:
+                if x["config"]:
+                    out.append((f"{k}At{ALPHA[x['alpha']]}Speed", f"{x['tokens_per_step']:.1f}"))
+                    out.append((f"{k}At{ALPHA[x['alpha']]}AccCThreeB", f"{x['accuracy']['value']:.3f}"))
+                    if x["threshold"]:
+                        out.append((f"{k}At{ALPHA[x['alpha']]}AccThreshold", f"{x['threshold']['value']:.3f}"))
             for p, rows in d["c3b_minus"].items():
                 for s, x in rows.items():
                     if "difference" not in x:
@@ -235,6 +260,8 @@ def main(argv=None) -> int:
         have = [parts(n) for n in r["detail"] if part in r["detail"][n]]
         files |= {f"g3_baselines_{MODEL[m][0].lower()}{end}.tex": baseline_table(r, m, part) for m in MODEL if any(m == x for x, _ in have)}
         files |= {f"g3_settings_{t}{end}.tex": settings_table(r, t, part) for t in TASK if any(t == x for _, x in have)}
+        if any(r["detail"][n][part]["at_budget"] for n in r["detail"] if part in r["detail"][n]):
+            files[f"g3_guaranteed{end}.tex"] = budget_rows(r, part)
     out = Path(a.out_dir)
     out.mkdir(parents=True, exist_ok=True)
     for name, text in files.items():
