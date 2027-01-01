@@ -117,15 +117,15 @@ def test_the_shares_after_the_end_are_said_where_they_differ(tmp_path):
     for more in (0.0, .03):
         (tmp_path / str(more)).mkdir()
         r = G.analyse(padded(more), splits, 200)
+        e = r["detail"]["dream-7b-instruct/mbpp"]["split1"]["c3b_minus"]["threshold"]["8"]["after_end"]
+        e["difference"] = {"value": -.0004, "ci": [-.2, .3], "ci90": [-.123, .045]}
         f = write(tmp_path / str(more), r)["macros_g3.tex"]
         mac = dict(re.findall(r"\\newcommand\{\\CThreeGThree(\w+)\}\{(.*)\}", f))
         assert f.count("share of passes after the end") == (8 if more else 0)       # four cells, two speeds
-        e = r["detail"]["dream-7b-instruct/mbpp"]["split1"]["c3b_minus"]["threshold"]["8"]["after_end"]
         name = "DreamMbppReportAfterEnd"
         assert mac[name + "CThreeBEight"] == f"{100 * e['c3b']['value']:.0f}" and mac[name + "ThresholdEight"] == f"{100 * e['baseline']['value']:.0f}"
         got = [mac[name + "DiffEight" + x] for x in ("", "Lo", "Hi")]
-        want = [100 * x for x in (e["difference"]["value"], *e["difference"]["ci90"])]       # 90% on the report half
-        assert [float(x[len("\\ensuremath{"):-1]) for x in got] == [pytest.approx(x, abs=.051) for x in want] and "\\ensuremath{-0.0}" not in got
+        assert got == ["\\ensuremath{0.0}", "\\ensuremath{-12.3}", "\\ensuremath{4.5}"]       # 90% on the report half
 
 
 def test_every_verdict_has_a_wording():
