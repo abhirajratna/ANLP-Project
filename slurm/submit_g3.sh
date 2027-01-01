@@ -19,7 +19,10 @@
 #                                            # (deviation 35); then C3_VERSION for transfer as well
 #   bash slurm/submit_g3.sh transfer         # do the conformal budgets hold on split 0? (after fit)
 #   bash slurm/submit_g3.sh sweep            # the full test sets, once; every input committed, the grids as
-#                                            # prereg/g3_grid_<model>_<test task>.json (last step: add_published.py)
+#                                            # prereg/g3_grid_<model>_<test task>.json (last step: add_published.py).
+#                                            # An account may have 20 jobs: one model each (C3_MODELS), or C3_PARTS=0-3
+#                                            # of one task, the other parts elsewhere from the same commit with the same
+#                                            # C3_SHARDS; then put the files of all parts in one directory
 #   C3_TASKS=gsm8k bash slurm/submit_g3.sh extra <model> <grid>   # deviation 33's one more setting
 #   bash slurm/submit_g3.sh merge <run>
 #   bash slurm/submit_g3.sh features         # which features C3b uses (after merge)
@@ -94,11 +97,14 @@ inputs() {   # inputs <model> <train task>: sets CALS and OSDT, the frozen input
 }
 
 sweep() {   # sweep <model> <task> <grid> <tag>
-    local model=$1 task=$2 grid=$3 tag=$4 fit="$2-train" shards="${C3_SHARDS:-4}"
+    # GSM8K in 8 parts: one model is about 180 hours of decoding there, and a job is requeued after 48.
+    local model=$1 task=$2 grid=$3 tag=$4 fit="$2-train" shards=4
+    [ "$task" != gsm8k ] || shards=8
+    shards="${C3_SHARDS:-$shards}"
     [ "$task" != humaneval ] || fit=mbpp-train            # it has no train split (deviation 28)
     inputs "$model" "$fit"; need "$grid"
-    submit "$tag" --array="0-$((shards - 1))" --job-name="c3-$tag" \
-        --export="ALL,C3_MODEL=$model,C3_TASK=$task,C3_HALF=all,C3_TAG=$tag,C3_NUM_SHARDS=$shards,C3_CONFIGS=$grid,C3_CALIBRATOR=$CALS,C3_OSDT_SCHEDULE=$OSDT" \
+    submit "$tag" --array="${C3_PARTS:-0-$((shards - 1))}" --job-name="c3-$tag" \
+        --export="ALL,C3_MODEL=$model,C3_TASK=$task,C3_HALF=all,C3_TAG=$tag,C3_NUM_SHARDS=$shards,C3_CONFIGS=$grid,C3_CALIBRATOR=$CALS,C3_OSDT_SCHEDULE=$OSDT,C3_EXTRA_ARGS=--workers ${C3_WORKERS:-1}" \
         slurm/t12.sbatch
 }
 
@@ -177,7 +183,7 @@ merge)
         slurm/merge_validate.sbatch
     ;;
 *)
-    sed -n '2,33p' "$0"
+    sed -n '2,36p' "$0"
     exit 2
     ;;
 esac
