@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2027-01-01T21:56:51Z
+updated: 2027-01-01T22:05:21Z
 branch: parth/g3-dream-floor
 ---
-G3: #143 approved, merging when CI is green; deviation 37 (extend a knob run) at parth/g3-dream-floor; 160149 ends ~22:35Z, then pilot 160211 and the cutoff grid PR
+G3: #143 merged (fe0f0527); #144 (extend a knob run, deviation 37) waits for abhiraj; 160149 at 560/700, ends ~22:35Z, then pilot 160211 and the cutoff grid PR
