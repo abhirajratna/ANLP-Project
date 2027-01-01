@@ -14,7 +14,9 @@ its guarantee is conditional on exchangeability.  Both budgets and both risks ar
 either case.  The rule was fixed before any G3 trace existed; there is nothing to tune here.
 
 ``--budgets``: the output of ``c3b_adj_budget.py`` on this fit, when C3b has a neighbour cost.  Its budgets
-are checked in place of the fit's, replayed with that cost.
+are checked in place of the fit's, replayed with that cost.  The output of ``c3b_cut_budget.py`` likewise, if C3b
+commits by a cutoff: then ``beta`` below is its grid value, the cutoff is ``c3.crc.cutoff(beta)``, and ``policy`` names
+the version.  With the strict label ``--fit`` is the file of ``fit_c3b_strict.py``, which has no budgets of its own.
 """
 from __future__ import annotations
 
@@ -121,19 +123,21 @@ def main(argv=None) -> int:
 
     fit, meta = json.loads(Path(a.fit).read_text()), trace_meta(a.traces)
     check_inputs(fit, meta)
-    adj, crc = 0.0, fit["crc"]
+    adj, crc, policy = 0.0, fit.get("crc"), "c3b"
     if a.budgets:
         b = json.loads(Path(a.budgets).read_text())
         if b["inputs"]["fit"]["sha256"] != sha256_file(a.fit):
             raise SystemExit(f"{a.budgets} holds budgets of another fit than {a.fit}")
-        adj, crc = float(b["adj"]), b["crc"]
+        adj, crc, policy = float(b["adj"]), b["crc"], b.get("policy", "c3b")
+    if crc is None:
+        raise SystemExit(f"{a.fit} has no budgets: give them with --budgets")
     split = load_split(a.manifest, meta["dataset"])
     want = sorted(d for d, h in split.items() if h == 0)
     missing = check_coverage(a.traces, fit["arms"], want, meta)
     rows, p = scored_rows(fit, a.traces, want)
     grid = np.asarray(crc["grid"], np.float64)
     L, docs = budget_loss_matrix(p, rows.pos.agree, rows.pos.state_id, rows.pos.doc_id, grid,
-                                 adj=adj, position=rows.pos.position)
+                                 adj=adj, position=rows.pos.position, cut=policy != "c3b")
     counts = doc_boot_counts(docs.size, a.n_boot, label="c3b-budget-transfer").astype(np.float64)
     levels = transfer(L, grid, crc["levels"], counts)
 
@@ -142,7 +146,7 @@ def main(argv=None) -> int:
            "rule": "recalibrate on split == 0 when the 95% interval of the risk lies above alpha "
                    "(deviation 28)",
            "n_docs": int(docs.size), "n_split0": len(want),
-           "missing_docs": missing, "adj": adj,
+           "missing_docs": missing, "policy": policy, "adj": adj,
            "n_boot": a.n_boot, "levels": levels,
            "note": "A risk above alpha whose interval includes alpha keeps the train budget; both "
                    "are printed so that a reader can see it. A recalibrated budget uses the "

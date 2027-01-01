@@ -811,3 +811,55 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       sweep. It is then the threshold policy of Fast-dLLM on a calibrated probability that also sees margin, entropy, place and change, and the paper says so. MBPP and Dream take the same
       choice with their own fits.
     - *Known when this was written.* The numbers above, and the speeds of the budget variants and the threshold on the 50 problems. No accuracy of any of them.
+
+36. **Section 6: KLASS gets three faster settings in the knob grid (2 Jan 2027, before any knob run was finished).** Deviation 33 names KLASS as a baseline that cannot reach 8 tokens
+    per step and takes it at its nearest setting. That was October's implementation, whose history started anew in every block and cost two warm-up steps. Since `2d2e871` the history covers the
+    whole answer, as in the reference, and a block costs one warm-up step. The rule can now finish a block in two steps, 16 tokens per step, and only our grid stopped early.
+    - *Change.* `prereg/g3_knobs.json` goes on along KLASS's path: (tau, eps_kl) = (0.1, 1), (0.05, 3) and (0.02, 10), history 2 and fallback 1 as before. At the last one nearly
+      every position counts as stable, so the setting for 8 lies between two of them. It is then matched on speed like the other baselines. The speed can jump between two neighbours (on
+      that problem from 4.65 to 11.1), so the setting chosen for 8 may still miss it. Then deviation 33's nearest setting is used and the row is marked, and the paper does not say that KLASS cannot reach 8.
+    - *What the paper says.* The authors' scripts (github.com/shkim0116/KLASS) use tau 0.6 to 0.9 and eps_kl 0.001 to 0.015: 0.6, 0.7 and 0.9 for LLaDA on GSM8K, MBPP and HumanEval, in blocks
+      of 64, and 0.9, 0.9 and 0.8 for Dream. October's settings for 4 tokens per step (tau 0.29 and 0.23, eps_kl 0.17 and 0.25) were already outside that range, and the one for 8 is further out.
+      The settings table shows all of them, and the text does not present the comparisons at 4 and 8 as KLASS as its authors use it. It also names the block length. (Range corrected after
+      abhiraj's review, which found it: the first version had "about 0.6".)
+    - *Known when this was written.* Speeds of 45 settings on one Dream GSM8K problem (Ada job 160175, stopped for this change; KLASS's fastest was at 4.65), and October's speeds. No accuracy.
+
+37. **Section 6: a knob run can be extended, and the slowest setting may stand for 2 tokens per step (2 Jan 2027, before any knob run was finished).** Dream fills what is left of the 256 tokens
+    after a short answer with end-of-text, a whole block per step at any cutoff. On the first four GSM8K problems its answers end at tokens 239, 90, 151 and 175, and the slowest threshold
+    setting, tau 0.99, runs at 2.5 tokens per step. `pick_knobs.py` would have refused such a cell after 10 hours.
+    - *Extension.* If a decoder's settings do not enclose a target on the 50 problems (2, 4 and 8; for the threshold and C3b also 10), it gets further settings along its path in a later run on the same
+      problems (`submit_g3.sh knobs <grid>`, `pick_knobs.py --extend`). They are set from speeds alone and committed before that run. The script refuses a later run with another model, other
+      problems or other inputs. Its code may be newer, so the grid names both commits, and its times per pass are left out, because its node may differ. So "the grid is extended by a PR" no longer means
+      decoding a cell again.
+    - *Still above 2.* If a decoder's slowest setting comes from such a later run, so that slower ones were tried, and is still more than 10% above 2, it takes that slot and is marked, as deviation 33 has it
+      for OSDT. Without a later run the script refuses. 2 is descriptive and in no test. A decoder that misses 4 or 8 is not served in this way: deviation 33 says what happens to the cell.
+    - *No rule for a missed 4.* If a decoder's slowest setting ran above 3.6 tokens per step, it would be picked for 2 and for 4, and the script would refuse the whole cell (only OSDT may hold one setting for
+      two targets). MBPP's short answers made this possible on Dream. A pilot on ten of its train problems (`prereg/g3_dream_floor_pilot.json`, Ada job 160211, `artifacts/t12/g3-dream-floor-mbpp`; speeds
+      only) says that it does not happen: the slowest settings of the grid run at 1.90 (threshold), 1.71 (entropy), 1.78 (C3b's budget), 1.73 and 1.50 (its two cutoffs), and at most at 3.2 on a single problem.
+      KLASS, OSDT, C3a and the two neighbour costs were not in it. On Dream's GSM8K their slowest settings are slower than the threshold's (1.1 to 2.1 against 2.5, ten problems). Should the
+      script refuse a cell for this reason after all, the rule is written then, from speeds and before any answer of the sweep exists.
+    - *What the paper says.* Tokens per step count this padding. The paper gives, for every setting, the share of its forward passes that is spent after the end of the answer: passes in which every committed
+      position lies after the first end-of-text token, over all passes; a problem that never stops counts as 0. Top-k, margin and PC-Sampler commit a fixed number everywhere, so a part of any
+      lead that a decoder with a cutoff or a budget has over them on Dream comes from the padding, and the paper says so. The same can happen in the main comparison, so the text names the shares of C3b
+      and of the threshold at 4 and at 8. They are read at exactly these speeds, off the same lines as the accuracies, because a setting may miss its target by 10% and the share rises with the speed. If the 95%
+      interval of their difference, from the same resamples, excludes 0, the paper says that a part of the difference in accuracy can come from there. (Reading and criterion added after abhiraj's review.)
+    - *Known when this was written.* Speeds on the first Dream GSM8K problems (Ada job 160191), on the ten MBPP problems of the pilot and on LLaDA's development problems. No accuracy.
+
+38. **Section 6: KLASS and Fast-dLLM's threshold also at their authors' settings (2 Jan 2027, before any knob run was finished).** The sweep compares decoders at equal speed, so we set
+    each baseline's knobs to reach 4 and 8 tokens per step. For KLASS they are then far from those its authors use (deviation 36). A reader will also want to see the baselines as published.
+    - *Change.* For every model and test task, HumanEval included, the sweep decodes two more settings. `prereg/g3_published.json` holds them, with the repository, commit and file each was read from:
+      KLASS with (tau, eps_kl) = (0.6, 0.015), (0.7, 0.01) and (0.9, 0.01) for LLaDA on GSM8K, MBPP and HumanEval, and (0.9, 0.001), (0.9, 0.001) and (0.8, 0.001) for Dream; the threshold at
+      0.9 everywhere. `scripts/add_published.py` adds them to the grid as the last step before the sweep. It makes one grid per test task, because MBPP and HumanEval share their fitted
+      knobs but not KLASS's settings. The sweep is not submitted without them.
+    - *What they are for.* To describe, not to test. Each row gives its speed, its accuracy, and the accuracy of C3b and of the threshold at that speed, each read off its own line; `---` if the
+      line does not reach the speed. The rows enter no line, no speed slot and no verdict, and a problem that fails only in them still counts for the speeds of the main test. All twelve are shown
+      whatever they say, and the paper claims neither a gain nor a loss from them.
+    - *Where they differ from the published results.* They are the authors' knobs in our decoder: blocks of 32 tokens, no cache, our prompts and our scoring. KLASS's scripts use blocks of 64 on LLaDA and
+      none on Dream, where more tokens can be committed in one pass. Its Dream scripts also set temperature 0.2 and top-p 0.95. Its rule still commits the most probable token, as we do, and takes the
+      confidence before the temperature; the sample only decides which position is committed in a pass without a stable token, where we take the most confident one. Fast-dLLM's scripts
+      have blocks of 32 on LLaDA, and on Dream only with its cache: without it, the Dream code looks at the whole answer and commits at most 32 tokens per pass plus what earlier passes left
+      over. They cover GSM8K and HumanEval; MBPP takes the same 0.9. The caption says all this. (Dream's two differences added after abhiraj's review, before any sweep grid was written.)
+    - *Conformal budgets.* Their table gets the share of passes after the end of the answer too, as deviation 37 promises for every setting.
+    - *Known when this was written.* From Ada job 160191, the speeds of two of the twelve on seven or eight Dream GSM8K train problems: KLASS 1.9 and the threshold 3.2 tokens per step. C3b's line may
+      not reach down to KLASS's there. From October's check of the decoder: the threshold at 0.9 on LLaDA was right on 169 of 200 GSM8K problems of split 0, with another prompt (Fast-dLLM's
+      few-shot one). No accuracy of KLASS at any of these settings.

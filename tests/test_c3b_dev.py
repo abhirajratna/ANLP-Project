@@ -298,3 +298,15 @@ def test_an_unfinished_speed_run_and_another_problem_list_are_refused(bench):
         D.make_grid(small)
     with pytest.raises(SystemExit, match="not a run on the development problems"):
         D.make_grid(bench("fit", SMALL, _speed, docs=list(range(20)), limit=20, doc_ids_file_sha256="fit docs"))
+
+
+@pytest.mark.parametrize("speeds, strict, grid", [("g3-dev-speed", False, "g3_dev_grid.json"),
+                                                  ("g3-dev-speed-cut", True, "g3_dev_grid_cut.json")])
+def test_the_committed_development_grids_come_from_the_committed_speeds(tmp_path, speeds, strict, grid):
+    root = Path(__file__).resolve().parents[1]
+    fit = "artifacts/c3/g3_llada-8b-instruct_fp16_{}-gsm8k-train.json"
+    more = ["--strict", str(root / fit.format("c3bstrict"))] if strict else []
+    D.main(["grid", str(root / "artifacts" / "t12" / speeds), "--calibrator", str(root / fit.format("c3b")), *more,
+            "--features", str(root / "artifacts/c3/g3_feature_choice_llada-8b-instruct_gsm8k-train.json"),
+            "--out", str(tmp_path / "grid.json")])
+    assert json.loads((tmp_path / "grid.json").read_text()) == json.loads((root / "prereg" / grid).read_text())

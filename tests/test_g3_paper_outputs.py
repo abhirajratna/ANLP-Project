@@ -4,6 +4,7 @@ import re
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -77,6 +78,16 @@ def test_a_gain_in_all_outputs(tmp_path):
     assert all(f[f"g3_settings_{t}.tex"].count("\\texttt{knob\\_x=0, y=2}") == 9 * 2 for t in O.TASK)
 
 
+def test_the_share_of_passes_after_the_answer_is_shown(tmp_path):
+    """Deviation 37: in every row of the settings tables, and as macros for the three decoders the text names."""
+    f = write(tmp_path, result())
+    for t in O.TASK:
+        rows = [x.split(" & ") for x in f[f"g3_settings_{t}.tex"].splitlines() if "\\texttt" in x]
+        assert rows and all(len(x) == 7 and x[4] == "$0.25$" for x in rows)
+    for k in ("DreamGsmAfterEndThresholdFour", "LladaMbppAfterEndTopKEight", "DreamMbppReportAfterEndCThreeBEight"):
+        assert f"\\newcommand{{\\CThreeGThree{k}}}{{25}}" in f["macros_g3.tex"], k
+
+
 def test_no_gain_claims_nothing(tmp_path):
     f = write(tmp_path, result(gain=0))
     assert "better" not in f["g3_main.tex"] and f["g3_main.tex"].count("not tested") == 4
@@ -100,6 +111,23 @@ def test_a_dropped_speed_is_a_dash_and_a_note(tmp_path):
     assert "only [4.0] tokens per step is used" in f["g3_main.tex"]
     columns_agree(f["g3_main.tex"])
     assert "AccThresholdEight" not in f["macros_g3.tex"]
+
+
+def test_the_shares_after_the_end_are_said_where_they_differ(tmp_path):
+    from test_g3_main_test import padded
+    splits = {t: {d: d % 2 for d in range(n)} for t, n in N.items()}
+    for more in (0.0, .03):
+        (tmp_path / str(more)).mkdir()
+        r = G.analyse(padded(more), splits, 200)
+        e = r["detail"]["dream-7b-instruct/mbpp"]["split1"]["c3b_minus"]["threshold"]["8"]["after_end"]
+        e["difference"] = {"value": -.0004, "ci": [-.2, .3], "ci90": [-.123, .045]}
+        f = write(tmp_path / str(more), r)["macros_g3.tex"]
+        mac = dict(re.findall(r"\\newcommand\{\\CThreeGThree(\w+)\}\{(.*)\}", f))
+        assert f.count("share of passes after the end") == (8 if more else 0)       # four cells, two speeds
+        name = "DreamMbppReportAfterEnd"
+        assert mac[name + "CThreeBEight"] == f"{100 * e['c3b']['value']:.0f}" and mac[name + "ThresholdEight"] == f"{100 * e['baseline']['value']:.0f}"
+        got = [mac[name + "DiffEight" + x] for x in ("", "Lo", "Hi")]
+        assert got == ["\\ensuremath{0.0}", "\\ensuremath{-12.3}", "\\ensuremath{4.5}"]       # 90% on the report half
 
 
 def test_every_verdict_has_a_wording():
@@ -147,8 +175,8 @@ def test_the_settings_tables_hide_klass_fixed_knobs_and_nothing_else(tmp_path):
 def test_the_real_grids_fit_the_setting_column_and_keep_klass_fixed_knobs():
     """Every config of the grids, as the tables print it.  The fixed knobs of KLASS are at the values the caption
     names, and no setting is longer than the width measured for the tables allows: with the longest setting of the grids
-    (25 characters of \\texttt: Courier, 5.4 pt each at \\footnotesize) the widest tabular is 378 pt of the 455 pt; the
-    limit of 30 characters keeps 27 pt of that.  A longer setting needs a new measurement (tectonic, the preamble of
+    (25 characters of \\texttt: Courier, 5.4 pt each at \\footnotesize) the widest tabular is 413 pt of the 455 pt; the
+    limit of 30 characters keeps 15 pt of that.  A longer setting needs a new measurement (tectonic, the preamble of
     paper/main.tex, \\the\\wd of a box around the tabular)."""
     configs = K.exact_configs()
     for grid in ("g3_knobs.json", "g3_dev_grid.json"):
@@ -165,21 +193,51 @@ def test_the_real_grids_fit_the_setting_column_and_keep_klass_fixed_knobs():
 def test_the_budgets_have_a_table_and_macros_of_their_own(tmp_path):
     cells = [make_cell(m, t, law, seed=i) for i, (m, t) in enumerate(G.CELLS)]
     for c in cells:
-        c["budget"] = _budget(c, 3.0, .8)
+        c["apart"] = _budget(c, 3.0, .8)
         name = "c3b[adj=2.0,beta=0.26371937056605127]"                # as the calibration writes them
-        c["budget"]["keys"] = [name]
-        c["budget"]["levels"][1]["config"] = name
+        c["apart"]["keys"] = [name]
+        c["apart"]["levels"][1]["config"] = name
     r = G.analyse(cells, {t: {d: d % 2 for d in range(n)} for t, n in N.items()}, 200)
     f = write(tmp_path, r)
     full, half = f["g3_guaranteed.tex"], f["g3_guaranteed_split1.tex"]
-    for tex, said in ((full, "no"), (half, "yes")):
+    for tex, said in ((full, "no"), (half, "not exact")):
         columns_agree(tex)
-        assert tex.count("$0.05$ & ---") == 4 and tex.count("\\texttt{adj=2, beta=0.264} & $3.00$") == 4
+        assert tex.count("$0.05$ & ---") == 4 and tex.count("\\texttt{adj=2, beta=0.264} & $3.00$ & $0.25$ &") == 4
         assert len(re.findall(rf"& 0 & {said} \\\\", tex)) == 4
+        assert "Step risk" in tex and "Guarantee" not in tex        # the accuracies beside it have none
     mac = dict(re.findall(r"\\newcommand\{\\CThreeGThree(\w+)\}\{(.*)\}", f["macros_g3.tex"]))
     row = r["detail"]["dream-7b-instruct/mbpp"]["split1"]["at_budget"][1]
     assert mac["DreamMbppReportAtAlphaTenSpeed"] == "3.0"
     assert mac["DreamMbppReportAtAlphaTenAccCThreeB"] == f"{row['accuracy']['value']:.3f}"
     assert not any("AlphaFive" in k for k in mac)
     (tmp_path / "none").mkdir()
-    assert "g3_guaranteed.tex" not in write(tmp_path / "none", result())
+    assert not {"g3_guaranteed.tex", "g3_published.tex"} & set(write(tmp_path / "none", result()))
+
+
+def test_the_published_settings_have_a_table_and_macros_of_their_own(tmp_path):
+    cells = [make_cell(m, t, law, seed=i) for i, (m, t) in enumerate(G.CELLS)] + [make_cell(m, "humaneval", law, n=164) for m in O.MODEL]
+    keys = ["klass[eps_kl=0.015,fallback=1,history=2,tau=0.6]", "threshold[tau=0.9]"]
+    for c in cells:
+        n = len(c["docs"])
+        right = np.tile([1., 1., 1., 0.], n)[:n]
+        c["apart"] = {"keys": keys, "nfe": np.array([[256 / 3.] * n, [256 / 2.5] * n]), "right": np.array([right, right]),
+                      "after_end": np.array([[32 / 3.] * n, [0.] * n]),
+                      "levels": [], "published": keys}
+    splits = {t: {d: d % 2 for d in range(n)} for t, n in N.items()}
+    r = G.analyse(cells, splits, 200)
+    f = write(tmp_path, r)
+    full, half = f["g3_published.tex"], f["g3_published_split1.tex"]
+    for tex, n in ((full, 6), (half, 4)):                                  # HumanEval has no halves
+        columns_agree(tex)
+        assert tex.count("KLASS & 0.6 & 0.015 & $3.00$ & $0.12$ & ") == n == tex.count("Threshold & 0.9 & --- & $2.50$ & $0.00$ & ")
+        assert len(re.findall(r"Threshold .*\]\} & --- & 0 ", tex)) == n         # not read off its own line
+    assert "g3_guaranteed.tex" not in f
+    mac = dict(re.findall(r"\\newcommand\{\\CThreeGThree(\w+)\}\{(.*)\}", f["macros_g3.tex"]))
+    assert len(mac) == f["macros_g3.tex"].count("\\newcommand")
+    k = r["detail"]["dream-7b-instruct/mbpp"]["split1"]["published"][0]
+    assert mac["DreamMbppReportPublishedKlassSpeed"] == "3.0" and mac["DreamMbppReportPublishedKlassAcc"] == f"{k['accuracy']['value']:.3f}"
+    assert mac["DreamMbppReportPublishedKlassAccThreshold"] == f"{k['threshold']['value']:.3f}"
+    assert mac["LladaHumanEvalPublishedThresholdAccCThreeB"] and "LladaHumanEvalPublishedThresholdAccThreshold" not in mac
+    r["detail"]["dream-7b-instruct/mbpp"]["full"]["published"][0]["config"] = keys[0].replace("history=2", "history=3")
+    with pytest.raises(SystemExit, match="no column for"):
+        write(tmp_path, r)

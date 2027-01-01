@@ -30,7 +30,8 @@ def make_cell(model, task, acc, speed=SPEED, seed=0, n=None):
             nfe.append(256 / x * w)
             right.append((u < acc(p, x, np.array(docs))).astype(float))
     return {"model": model, "task": task, "docs": docs, "settings": settings, "keys": sum(settings.values(), []),
-            "nfe": np.array(nfe), "right": np.array(right), "seconds": .18 * np.array(nfe), "gen_length": 256, "inputs": {}}
+            "nfe": np.array(nfe), "right": np.array(right), "seconds": .18 * np.array(nfe),
+            "after_end": .25 * np.array(nfe), "gen_length": 256, "inputs": {}}
 
 
 def run(acc, n_boot=400, **kw):
@@ -236,15 +237,18 @@ def real(sweep, tmp_path):
     keys = [G.K.config_key(c) for c in cfgs]
     levels = [{"alpha": a, "beta": b, "config_key": k, "decision": "", "guarantee": g} for a, b, k, g in (
         (.05, None, None, None), (.1, .2, keys[2], G.B.SPLIT1), (.2, .3, keys[1], G.B.CONDITIONAL))]
+    cfgs.append({"policy": "klass", "tau": .05, "eps_kl": 3., "history": 2, "fallback": 1})
+    keys.append(G.K.config_key(cfgs[-1]))
     grid.write_text(json.dumps({"configs": cfgs, "picks": [], "speed_of_config": {keys[0]: 2, keys[1]: 2},
+                                "published": {"task": "gsm8k", "configs": [keys[3], keys[1]]},
                                 "crc_budgets": {"task": "gsm8k", "levels": levels}}))
     run_dir, v = sweep(grid, "run")
     return run_dir, grid, v, keys
 
 
 def test_an_extra_setting_is_decoded_alone_and_joins_its_cell(sweep, tmp_path, monkeypatch):
-    """Entropy-bounded stands in for C3b, which needs a fitted calibrator."""
-    monkeypatch.setattr(G, "OURS", "entropy_bounded")
+    """Entropy-bounded stands in for a version of C3b, which needs a fitted calibrator."""
+    monkeypatch.setattr(G.K, "C3B", ("c3b", "entropy_bounded"))
     grid, more = tmp_path / "grid.json", tmp_path / "more.json"
     cfgs = [{"policy": "entropy_bounded", "gamma": g} for g in (.5, 20.)] + [{"policy": "threshold", "tau": t} for t in (.9, .02)]
     cfgs += [{"policy": "pc_sampler", "k": 4, "lam": .25, "alpha": 10.}]
@@ -260,6 +264,9 @@ def test_an_extra_setting_is_decoded_alone_and_joins_its_cell(sweep, tmp_path, m
     c = G.join(cell, extra)
     assert c["keys"] == cell["keys"] + extra["keys"] and c["nfe"].shape == (7, 6) and len(c["extra"]) == 2
     assert c["settings"]["threshold"] == cell["settings"]["threshold"] + [G.K.config_key(new[1])]
+    assert c["settings"]["c3b"] == [G.K.config_key(x) for x in (*cfgs[:2], new[0])] and c["version"] == "entropy_bounded"
+    with pytest.raises(SystemExit, match="version of C3b"):
+        G.join(cell, {**extra, "version": "c3b"})
     with pytest.raises(SystemExit, match="allows one"):
         G.join(c, extra)
     with pytest.raises(SystemExit, match="not one of"):
@@ -268,19 +275,88 @@ def test_an_extra_setting_is_decoded_alone_and_joins_its_cell(sweep, tmp_path, m
         G.join(cell, {**extra, "identity": {**extra["identity"], "precision": "fp32x"}})
 
 
+def test_one_version_of_c3b_in_the_sweep(real, monkeypatch):
+    cells = [{**make_cell(m, t, law, seed=i), "version": "c3b_cut"} for i, (m, t) in enumerate(G.CELLS)]
+    splits = {t: {d: d % 2 for d in range(n)} for t, n in N.items()}
+    assert G.analyse(cells, splits, 50)["version"] == "c3b_cut"
+    cells[2]["version"] = "c3b"
+    with pytest.raises(SystemExit, match="the sweep runs one version"):
+        G.analyse(cells, splits, 50)
+    run_dir, grid, verdicts, _ = real
+    monkeypatch.setattr(G.K, "C3B", ("topk_conf", "threshold"))
+    with pytest.raises(SystemExit, match="holds C3b as"):
+        G.load_cell(run_dir, grid, verdicts)
+
+
+def test_passes_after_the_end_of_the_answer():
+    """Deviation 37.  A pass counts if all it commits lies after the first end-of-text token."""
+    step = [0, 2, 1, 1, 3, 3, 4, 5]                             # by position; pass 3 commits 4 and 5, pass 2 only 1
+    share = lambda stop: G.passes_after_end({"stop_index": stop, "commit_step": step})
+    assert [share(s) for s in (None, 7, 6, 5, 4, 3, 1, 0)] == [0, 0, 1, 2, 2, 3, 4, 5]
+    cell = {"nfe": np.array([[6., 6., 4.], [3., np.nan, 2.]]), "after_end": np.array([[3., 6., 1.], [0., np.nan, 1.]])}
+    assert G.share_after_end(cell, np.array([True, True, True])) == [.4, .2]      # the second problem failed once
+    assert G.share_after_end(cell, np.array([True, True, False])) == [.5, 0]
+
+
+def padded(more=0.0):
+    """Cells in which the share after the end rises with log2 of the speed, the same way for every decoder, plus ``more`` for C3b."""
+    out = [make_cell(m, t, law, seed=i) for i, (m, t) in enumerate(G.CELLS)]
+    for c in out:
+        rng, one = np.random.default_rng(len(c["model"])), np.ones(len(c["docs"]), bool)
+        own = rng.uniform(.5, 1.5, len(one))                               # problems differ in how much they pad
+        for i, k in enumerate(c["keys"]):
+            x = 256 * len(one) / c["nfe"][i].sum()
+            c["after_end"][i] = c["nfe"][i] * (.05 * math.log2(x) + more * (k[:3] == "c3b")) * own / (own * c["nfe"][i]).sum() * c["nfe"][i].sum()
+    return out
+
+
+def test_the_shares_after_the_end_are_compared_at_one_speed():
+    """Deviation 37: the settings miss a target by up to 10%, and that alone moves the share."""
+    splits = {t: {d: d % 2 for d in range(n)} for t, n in N.items()}
+    cells = padded()
+    at_settings = [G.share_after_end(cells[0], np.ones(400, bool))[cells[0]["keys"].index(f"{p}[2]")] for p in ("c3b", "threshold")]
+    assert abs(at_settings[0] - at_settings[1]) > .004                      # the two settings aimed at 8 are not at one speed
+    for more, differs in ((0.0, False), (.03, True)):
+        r = G.analyse(padded(more), splits, 300)
+        for n in r["detail"]:
+            rows = r["detail"][n]["full"]["c3b_minus"]
+            assert "after_end" not in rows["threshold"]["2"] and not any("after_end" in x for p in rows if p != "threshold" for x in rows[p].values())
+            for t in ("4", "8"):
+                e = rows["threshold"][t]["after_end"]
+                assert e["baseline"]["value"] == pytest.approx(.05 * math.log2(float(t)), abs=1e-3)
+                assert e["difference"]["value"] == pytest.approx(more, abs=1e-3)
+                assert e["difference"]["value"] == pytest.approx(e["c3b"]["value"] - e["baseline"]["value"], abs=1e-9)
+                lo, hi = e["difference"]["ci"]
+                assert (lo > 0 or hi < 0) is differs and (not differs or hi - lo < .02), (n, t, e["difference"])
+    c = cells[1]
+    c["nfe"][3, 5] = np.nan                                                # a problem that one setting did not finish
+    one = np.ones(len(c["docs"]), bool)
+    d = G.end_draws(c, np.ones((1, len(one))), one, "threshold")
+    want = dict(zip(c["keys"], G.share_after_end(c, one)))
+    assert d.tolist() == [pytest.approx([want[k] for k in c["settings"]["threshold"]])] * 2
+
+
 def test_a_real_run_is_read(real):
     run_dir, grid, verdicts, keys = real
     c = G.load_cell(run_dir, grid, verdicts)
     assert (c["model"], c["task"], c["docs"]) == ("llada-8b-instruct", "gsm8k", list(range(6)))
     assert c["keys"] == keys[:2]              # the third has no speed slot, like a conformal budget
     assert c["nfe"].shape == (2, 6) and (c["nfe"][0] == 8).all() and c["gen_length"] == 32
+    rows = [json.loads(x) for p in sorted(Path(run_dir).glob("*.jsonl")) for x in p.read_text().splitlines()]
+    want = {(r["config"], r["doc_id"]): G.passes_after_end(r) for r in rows}
+    assert c["after_end"].tolist() == [[want[k, d] for d in range(6)] for k in keys[:2]]
+    assert all(r["n_forward"] == len(set(r["commit_step"])) for r in rows)        # so the share is of all its passes
     v = [json.loads(x) for x in Path(verdicts).read_text().splitlines()]
     assert c["right"].sum() == sum(x["correct"] for x in v if x["config"] in keys[:2])
-    b = c["budget"]
-    assert b["keys"] == keys[2:] and b["right"].sum() == sum(x["correct"] for x in v if x["config"] == keys[2])
+    b = c["apart"]
+    assert b["keys"] == [keys[3], keys[2]] and b["published"] == [keys[3], keys[1]]        # keys[1] has a speed slot too
+    assert b["right"].sum(1).tolist() == [sum(x["correct"] for x in v if x["config"] == k) for k in b["keys"]]
+    nfe = {(r["config"], r["doc_id"]): r["n_forward"] for r in rows}
+    assert b["nfe"].tolist() == [[nfe[k, d] for d in range(6)] for k in b["keys"]]
+    assert b["after_end"].tolist() == [[want[k, d] for d in range(6)] for k in b["keys"]]
     assert [(r["config"], r["guarantee"]) for r in b["levels"]] == [
-        (None, {"full": False, "split1": False}), (keys[2], {"full": False, "split1": True}),
-        (keys[1], {"full": True, "split1": True})]
+        (None, {"full": None, "split1": None}), (keys[2], {"full": None, "split1": G.B.SPLIT1}),
+        (keys[1], {"full": G.B.CONDITIONAL, "split1": G.B.CONDITIONAL})]
 
 
 def test_a_setting_that_no_table_would_show_is_refused(real, sweep, tmp_path):
@@ -297,9 +373,10 @@ def _budget(cell, x, acc, seed=5):
     """Two levels, one of them with a setting of ``x`` tokens per step that is right with chance ``acc``."""
     rng = np.random.default_rng(seed)
     right = (rng.random(len(cell["docs"])) < acc).astype(float)
-    return {"keys": ["c3b[beta=.1]"], "nfe": np.full((1, len(right)), 256 / x), "right": right[None],
-            "levels": [{"alpha": .05, "config": None, "guarantee": {"full": False, "split1": False}},
-                       {"alpha": .1, "config": "c3b[beta=.1]", "guarantee": {"full": False, "split1": True}}]}
+    return {"keys": ["c3b[beta=.1]"], "published": [], "nfe": np.full((1, len(right)), 256 / x), "right": right[None],
+            "after_end": np.full((1, len(right)), 64 / x),
+            "levels": [{"alpha": .05, "config": None, "guarantee": {"full": None, "split1": None}},
+                       {"alpha": .1, "config": "c3b[beta=.1]", "guarantee": {"full": None, "split1": G.B.SPLIT1}}]}
 
 
 def test_a_budget_is_reported_apart_and_changes_nothing_else():
@@ -307,16 +384,17 @@ def test_a_budget_is_reported_apart_and_changes_nothing_else():
         return [make_cell(m, t, law, seed=i) for i, (m, t) in enumerate(G.CELLS)]
     splits = {t: {d: d % 2 for d in range(n)} for t, n in N.items()}
     plain, with_budget = cells(), cells()
-    with_budget[0]["budget"] = _budget(with_budget[0], 3.0, .8)
-    with_budget[1]["budget"] = _budget(with_budget[1], 1.2, .8)
-    with_budget[1]["budget"]["nfe"][0, :9] = np.nan                       # its failures leave every other speed alone
-    with_budget[1]["budget"]["right"][0, :9] = 0
+    with_budget[0]["apart"] = _budget(with_budget[0], 3.0, .8)
+    with_budget[1]["apart"] = _budget(with_budget[1], 1.2, .8)
+    with_budget[1]["apart"]["nfe"][0, :9] = np.nan                       # its failures leave every other speed alone
+    with_budget[1]["apart"]["right"][0, :9] = 0
     a, b = G.analyse(plain, splits, 200), G.analyse(with_budget, splits, 200)
     first, second = (b["detail"][n] for n in ("llada-8b-instruct/gsm8k", "llada-8b-instruct/mbpp"))
     none, row = first["full"]["at_budget"]
-    assert none == {"alpha": .05, "config": None, "guarantee": False}
-    assert row["tokens_per_step"] == pytest.approx(3) and not row["guarantee"] and first["split1"]["at_budget"][1]["guarantee"]
-    assert row["accuracy"]["value"] == with_budget[0]["budget"]["right"].mean()
+    assert none == {"alpha": .05, "config": None, "guarantee": None}
+    assert row["tokens_per_step"] == pytest.approx(3) and row["guarantee"] is None
+    assert first["split1"]["at_budget"][1]["guarantee"] == G.B.SPLIT1
+    assert row["accuracy"]["value"] == with_budget[0]["apart"]["right"].mean() and row["after_end"] == pytest.approx(.25)
     c = with_budget[0]
     line = G.read_at(*G.curves(c, np.empty((0, 400)), np.ones(400, bool))["threshold"], 3.0)
     assert row["threshold"]["value"] == pytest.approx(line[0])
@@ -326,7 +404,58 @@ def test_a_budget_is_reported_apart_and_changes_nothing_else():
         for c in d["detail"].values():
             for s in ("full", "split1"):
                 del c[s]["at_budget"]
+                assert c[s].pop("published") == []
     assert a == b
+
+
+def test_published_settings_are_read_off_both_lines_and_change_nothing_else():
+    """Deviation 38."""
+    def cells():
+        return [make_cell(m, t, law, seed=i) for i, (m, t) in enumerate(G.CELLS)]
+    splits = {t: {d: d % 2 for d in range(n)} for t, n in N.items()}
+    plain, more = cells(), cells()
+    klass, theirs = "klass[tau=.6]", "threshold[tau=.9]"
+    n = len(more[0]["docs"])
+    right = (np.random.default_rng(3).random((2, n)) < [[.7], [.75]]).astype(float)
+    more[0]["apart"] = {"keys": [klass, theirs], "nfe": np.array([[256 / 3.] * n, [256 / 1.2] * n]), "right": right,
+                        "after_end": np.array([[32 / 3.] * n, [0.] * n]),
+                        "levels": [], "published": [klass, theirs]}
+    own = more[1]["settings"]["threshold"][1]                             # one that is a setting of the sweep as well
+    more[1]["apart"] = {"keys": [], "nfe": np.empty((0, N["mbpp"])), "right": np.empty((0, N["mbpp"])),
+                        "after_end": np.empty((0, N["mbpp"])), "levels": [], "published": [own]}
+    a, b = G.analyse(plain, splits, 200), G.analyse(more, splits, 200)
+    d = b["detail"]["llada-8b-instruct/gsm8k"]
+    k, t = d["full"]["published"]
+    assert (k["config"], k["tokens_per_step"], k["n_failed"]) == (klass, pytest.approx(3), 0)
+    assert (k["after_end"], t["after_end"]) == (pytest.approx(.125), 0)
+    line = G.curves(more[0], np.empty((0, n)), np.ones(n, bool))
+    for p in ("c3b", "threshold"):
+        assert k[p]["value"] == pytest.approx(G.read_at(*line[p], 3.0)[0])
+    assert k["accuracy"]["value"] == right[0].mean() and k["accuracy"]["ci"][0] < k["accuracy"]["value"] < k["accuracy"]["ci"][1]
+    assert t["accuracy"]["value"] == right[1].mean() and t["threshold"] is None and t["c3b"] is None      # 1.2 is out of reach
+    half = np.array([splits["gsm8k"][x] == 1 for x in more[0]["docs"]])
+    assert d["split1"]["published"][0]["accuracy"]["value"] == pytest.approx(right[0, half].mean())
+    full = b["detail"]["llada-8b-instruct/mbpp"]["full"]
+    (o,), row = full["published"], next(x for x in full["settings"]["threshold"] if x["config"] == own)
+    assert o["tokens_per_step"] == row["tokens_per_step"] and o["accuracy"] == row["accuracy"]
+    assert o["threshold"] is None and o["c3b"]["value"] > 0                # its own line says nothing about it
+    for r in (a, b):
+        for c in r["detail"].values():
+            for s in ("full", "split1"):
+                del c[s]["published"]
+    assert a == b
+
+
+def test_the_published_settings_of_another_task_are_refused(real):
+    run_dir, grid, verdicts, _ = real
+    d = json.loads(grid.read_text())
+    d["published"]["task"] = "mbpp"
+    grid.write_text(json.dumps(d))
+    sha = G.sha256_file(grid)
+    for p in Path(run_dir).glob("*.meta.json"):
+        p.write_text(json.dumps({**json.loads(p.read_text()), "configs_sha256": sha}))
+    with pytest.raises(SystemExit, match="published settings for mbpp"):
+        G.load_cell(run_dir, grid, verdicts)
 
 
 def test_speeds_are_read_without_verdicts(real, capsys, monkeypatch):
