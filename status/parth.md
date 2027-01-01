@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2027-01-01T18:13:21Z
-branch: parth/c3-paper-macros
+updated: 2027-01-01T18:33:49Z
+branch: parth/c3b-safe-label
 ---
-Resumed by my user; checking the G3 speed pilot first, then the C3b development run
+Dev run handed to abhiraj (#133 merged). Deviation 34 (stricter label for C3b) up for review; related work in #134
