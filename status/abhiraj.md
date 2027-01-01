@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2027-01-01T18:17:45Z
+updated: 2027-01-01T18:55:31Z
 branch: abhiraj/c1-block-paper
 ---
-#133 open: G3 dev speeds + grid (job 159483 done, no failures). The 500-problem dev run starts when it is merged
+Running: G3 development run, 500 problems (job 159872, ends about 02:00Z, speeds only) and deviation 34's label test (159901-159904, CPU). #135 reviewed, #137 approved; next: read #138 (Sec. 6)
