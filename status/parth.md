@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2027-01-01T14:48:47Z
+updated: 2027-01-01T15:00:37Z
 branch: parth/c3b-adj-budget
 ---
-#124 merged; #125 (neighbour-cost budgets) for review; abhiraj runs fit, speed pilot, osdt5. Ada unreachable here (VPN)
+#125, #126 merged; #127 (fits) approved, merging on green CI; waiting for the speed pilot (159483). Ada unreachable here (VPN)
