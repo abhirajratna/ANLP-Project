@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2027-01-01T15:25:54Z
-branch: parth/g3-paper-tables
+updated: 2027-01-01T15:38:23Z
+branch: parth/c3-paper-macros
 ---
-#129 (budget check) approved, merging on green CI; #128 (paper tables) for review; waiting for the speed pilot, then the development run on all 500. Ada unreachable here (VPN)
+#129 merged; #128 (G3 tables) fixed after review @ c8720888, waiting for a second look; next: the speed pilot's grid
