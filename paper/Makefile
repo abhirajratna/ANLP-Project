@@ -7,6 +7,11 @@ main.pdf: main.tex sections/*.tex refs.bib ../artifacts/t0/macros.tex ../artifac
 # C3 outputs (parth, scripts/c3_paper_outputs.py): prerequisites only once they exist.
 main.pdf: $(wildcard ../artifacts/c3/macros_c3.tex ../artifacts/t12/t12_matched_speed.tex ../artifacts/t12/t12_sanity_cost.tex ../artifacts/t12/figures/t12_matched_speed.pdf)
 
-.PHONY: clean
+# For double-blind review.  tests/test_paper_anonymous.py checks what must not appear in it.
+anonymous: anonymous.pdf
+anonymous.pdf: anonymous.tex main.pdf
+	tectonic anonymous.tex
+
+.PHONY: clean anonymous
 clean:
-	rm -f main.pdf main.aux main.bbl main.blg main.log main.out
+	rm -f anonymous.pdf main.pdf main.aux main.bbl main.blg main.log main.out

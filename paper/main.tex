@@ -3,9 +3,9 @@
 % Course format (documents/project_guidelines.pdf, Sec. 4): ACL style, at most 8 pages excluding
 % references, plus an optional 2 pages of appendices.  Limitations goes in its own section just
 % before the references and holds nothing but limitations / future work; it is outside the count.
-% The guidelines do not ask for anonymity, so this uses the (default) final mode with authors.
+% This file builds the version with authors; anonymous.tex builds the one for review.
 \documentclass[11pt]{article}
-\usepackage{acl}
+\ifdefined\Anonymous\usepackage[review]{acl}\else\usepackage{acl}\fi % \Anonymous: see anonymous.tex
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
 \usepackage{times}
@@ -91,8 +91,12 @@ Finally, in an exploratory matched-speed comparison on GSM8K it beats decoders t
 \input{sections/limitations}
 
 \section*{Code and data}
+\ifdefined\Anonymous
+We will release the code, the 110M model and the traces with the paper.
+\else
 Code: \url{https://github.com/abhirajratna/ANLP-Project}\\
 Models and traces: \url{https://huggingface.co/ANLP-project}\\
+\fi
 
 \bibliography{refs}
 

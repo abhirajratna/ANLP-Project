@@ -22,6 +22,7 @@ logs/
 .claude/settings.local.json
 
 # LaTeX build intermediates (main.pdf is committed on purpose)
+paper/anonymous.pdf
 paper/main.aux
 paper/main.bbl
 paper/main.blg
