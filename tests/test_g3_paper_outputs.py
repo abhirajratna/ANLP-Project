@@ -158,3 +158,27 @@ def test_the_real_grids_fit_the_setting_column_and_keep_klass_fixed_knobs():
         if c["policy"] == "klass":
             assert (c["history"], c["fallback"]) == (2, 1) and "history" not in shown and "fallback" not in shown
         assert len(shown.replace("\\_", "_")) <= 30, key
+
+
+def test_the_budgets_have_a_table_and_macros_of_their_own(tmp_path):
+    from test_g3_main_test import _budget
+    cells = [make_cell(m, t, law, seed=i) for i, (m, t) in enumerate(G.CELLS)]
+    for c in cells:
+        c["budget"] = _budget(c, 3.0, .8)
+        name = "c3b[adj=2.0,beta=0.26371937056605127]"                # as the calibration writes them
+        c["budget"]["keys"] = [name]
+        c["budget"]["levels"][1]["config"] = name
+    r = G.analyse(cells, {t: {d: d % 2 for d in range(n)} for t, n in N.items()}, 200)
+    f = write(tmp_path, r)
+    full, half = f["g3_guaranteed.tex"], f["g3_guaranteed_split1.tex"]
+    for tex, said in ((full, "no"), (half, "yes")):
+        columns_agree(tex)
+        assert tex.count("$0.05$ & ---") == 4 and tex.count("\\texttt{adj=2, beta=0.264} & $3.00$") == 4
+        assert len(re.findall(rf"& 0 & {said} \\\\", tex)) == 4
+    mac = dict(re.findall(r"\\newcommand\{\\CThreeGThree(\w+)\}\{(.*)\}", f["macros_g3.tex"]))
+    row = r["detail"]["dream-7b-instruct/mbpp"]["split1"]["at_budget"][1]
+    assert mac["DreamMbppReportAtAlphaTenSpeed"] == "3.0"
+    assert mac["DreamMbppReportAtAlphaTenAccCThreeB"] == f"{row['accuracy']['value']:.3f}"
+    assert not any("AlphaFive" in k for k in mac)
+    (tmp_path / "none").mkdir()
+    assert "g3_guaranteed.tex" not in write(tmp_path / "none", result())

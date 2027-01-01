@@ -22,10 +22,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from add_crc_budgets import CONDITIONAL, SPLIT1
-from g3_paper_outputs import DASH, MODEL, TASK, est, label, num, order, parts, tabular
+from g3_paper_outputs import ALPHA, DASH, MODEL, TASK, est, label, num, order, parts, tabular
 from c3.provenance import sha256_file
 
-ALPHA = {.01: "AlphaOne", .025: "AlphaTwoHalf", .05: "AlphaFive", .1: "AlphaTen"}      # percent, in letters
 SCOPE = {CONDITIONAL: "full test set (conditional)", SPLIT1: "report half (not exact)", None: "none"}
 OVER = "$^\\dagger$"
 
