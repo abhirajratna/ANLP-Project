@@ -1,0 +1,174 @@
+{
+ "what": "C3b's features, step 1 of deviation 32",
+ "task": "mbpp-train",
+ "model": "dream-7b-instruct",
+ "chosen": "F1",
+ "sets": {
+  "F0": {
+   "position_features": [
+    "margin",
+    "entropy",
+    "log_dist_unmasked",
+    "block_rel_pos"
+   ],
+   "field_features": [
+    "median_ell",
+    "mask_rate",
+    "log_n_masked"
+   ]
+  },
+  "F1": {
+   "position_features": [
+    "margin",
+    "entropy",
+    "log_dist_unmasked",
+    "block_rel_pos"
+   ],
+   "field_features": [
+    "block_median_ell",
+    "block_mask_rate",
+    "log_n_eligible"
+   ]
+  },
+  "F2": {
+   "position_features": [
+    "margin",
+    "entropy",
+    "log_dist_unmasked",
+    "block_rel_pos",
+    "delta_ell",
+    "top1_changed",
+    "no_prev"
+   ],
+   "field_features": [
+    "block_median_ell",
+    "block_mask_rate",
+    "log_n_eligible"
+   ]
+  }
+ },
+ "log_loss": {
+  "F0": 0.4304300943812922,
+  "F1": 0.42784334822813647,
+  "F2": 0.42648135660531905
+ },
+ "commit_accuracy": {
+  "F0": {
+   "top1": 0.8236733894654396,
+   "top2": 0.7762299940723177,
+   "top4": 0.7053100725837259,
+   "top8": 0.5990890257789241,
+   "n_states": 10214
+  },
+  "F1": {
+   "top1": 0.8254356765224202,
+   "top2": 0.7774649278798657,
+   "top4": 0.7078314020119699,
+   "top8": 0.6003923774506441,
+   "n_states": 10214
+  },
+  "F2": {
+   "top1": 0.8258272958684159,
+   "top2": 0.7779589014028848,
+   "top4": 0.7076531261938113,
+   "top8": 0.6006118893111444,
+   "n_states": 10214
+  }
+ },
+ "comparisons": {
+  "F0 over F1": {
+   "log_loss_gain": -0.002586746153155739,
+   "ci": [
+    -0.005915098444430734,
+    0.0005071984573461136
+   ],
+   "top1_gain": {
+    "value": -0.0017622870569806149,
+    "ci": [
+     -0.004163562257032788,
+     0.0006789937319847012
+    ],
+    "n_states": 10214,
+    "n_docs": 202
+   }
+  },
+  "F2 over F1": {
+   "log_loss_gain": 0.0013619916228174156,
+   "ci": [
+    -0.0001348023571714721,
+    0.0025743020065114443
+   ],
+   "top1_gain": {
+    "value": 0.00039161934599569217,
+    "ci": [
+     -0.001256029938268951,
+     0.0020735302127851654
+    ],
+    "n_states": 10214,
+    "n_docs": 202
+   }
+  },
+  "F2 over F0": {
+   "log_loss_gain": 0.0039487377759731546,
+   "ci": [
+    0.0010930611300383546,
+    0.006912818685567637
+   ],
+   "top1_gain": {
+    "value": 0.002153906402976307,
+    "ci": [
+     -9.858531029119049e-05,
+     0.004563297851920422
+    ],
+    "n_states": 10214,
+    "n_docs": 202
+   }
+  }
+ },
+ "n_docs": 202,
+ "n_model_half": 202,
+ "missing_docs": {
+  "decoder:topk_conf:k2": [],
+  "decoder:topk_conf:k4": [],
+  "decoder:topk_conf:k8": []
+ },
+ "doc_ids_file": null,
+ "folds": 5,
+ "conformal_seed": 2,
+ "n_boot": 10000,
+ "arms": [
+  "decoder:topk_conf:k2",
+  "decoder:topk_conf:k4",
+  "decoder:topk_conf:k8"
+ ],
+ "holdout": "model half of the train split only; the half that calibrates beta is not read",
+ "inputs": {
+  "traces": {
+   "path": "/ssd_scratch/abhiraj.ratna/features/g3-dream-7b-instruct-mbpp-train/g3-dream-7b-instruct-mbpp-train.dataset.json",
+   "sha256": "5134f7e69df3efcec48c2b659e9ea871d36faeaeee46dd86f10ffff983201aa4"
+  },
+  "manifest": {
+   "path": "artifacts/split_manifest_mbpp-train.json",
+   "sha256": "8c2cfec2056bc8b77072cd7c27615a439e0bf2139c548a33bc16e72aeef52f8e"
+  }
+ },
+ "provenance": {
+  "git_commit": "c681f9a1b05b9b3bb33684b2284352b221f5e946",
+  "git_dirty": false,
+  "python": "3.12.4",
+  "platform": "Linux-5.15.0-208-generic-x86_64-with-glibc2.35",
+  "host": "gnode011",
+  "slurm_job_id": "159415",
+  "packages": {
+   "numpy": "2.5.4",
+   "scipy": "1.18.1",
+   "pandas": "3.0.6",
+   "pyarrow": "26.0.0",
+   "torch": "2.6.0+cu124",
+   "transformers": "4.46.3",
+   "bitsandbytes": "0.50.2",
+   "accelerate": "1.15.0",
+   "matplotlib": "3.11.2"
+  }
+ }
+}

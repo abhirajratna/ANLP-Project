@@ -1,0 +1,174 @@
+{
+ "what": "C3b's features, step 1 of deviation 32",
+ "task": "gsm8k-train",
+ "model": "llada-8b-instruct",
+ "chosen": "F2",
+ "sets": {
+  "F0": {
+   "position_features": [
+    "margin",
+    "entropy",
+    "log_dist_unmasked",
+    "block_rel_pos"
+   ],
+   "field_features": [
+    "median_ell",
+    "mask_rate",
+    "log_n_masked"
+   ]
+  },
+  "F1": {
+   "position_features": [
+    "margin",
+    "entropy",
+    "log_dist_unmasked",
+    "block_rel_pos"
+   ],
+   "field_features": [
+    "block_median_ell",
+    "block_mask_rate",
+    "log_n_eligible"
+   ]
+  },
+  "F2": {
+   "position_features": [
+    "margin",
+    "entropy",
+    "log_dist_unmasked",
+    "block_rel_pos",
+    "delta_ell",
+    "top1_changed",
+    "no_prev"
+   ],
+   "field_features": [
+    "block_median_ell",
+    "block_mask_rate",
+    "log_n_eligible"
+   ]
+  }
+ },
+ "log_loss": {
+  "F0": 0.4484906924913704,
+  "F1": 0.4485323533611527,
+  "F2": 0.44767087148167567
+ },
+ "commit_accuracy": {
+  "F0": {
+   "top1": 0.8854923210001469,
+   "top2": 0.8429184478924783,
+   "top4": 0.7712490636861729,
+   "top8": 0.6624525688806819,
+   "n_states": 61271
+  },
+  "F1": {
+   "top1": 0.8850842976285682,
+   "top2": 0.8424425426468537,
+   "top4": 0.7712616881422693,
+   "top8": 0.6626529899902042,
+   "n_states": 61271
+  },
+  "F2": {
+   "top1": 0.8847741998661683,
+   "top2": 0.8423030531783086,
+   "top4": 0.7712953533585262,
+   "top8": 0.6625674169322059,
+   "n_states": 61271
+  }
+ },
+ "comparisons": {
+  "F0 over F1": {
+   "log_loss_gain": 4.166086978230066e-05,
+   "ci": [
+    -0.00039292248854558146,
+    0.0004675512644198243
+   ],
+   "top1_gain": {
+    "value": 0.00040802337157872404,
+    "ci": [
+     -0.0002975293922302157,
+     0.001133262191347733
+    ],
+    "n_states": 61271,
+    "n_docs": 747
+   }
+  },
+  "F2 over F1": {
+   "log_loss_gain": 0.000861481879477044,
+   "ci": [
+    0.0006017429600641457,
+    0.0011218556972165713
+   ],
+   "top1_gain": {
+    "value": -0.0003100977623998303,
+    "ci": [
+     -0.000909744668222182,
+     0.0002933052055320845
+    ],
+    "n_states": 61271,
+    "n_docs": 747
+   }
+  },
+  "F2 over F0": {
+   "log_loss_gain": 0.0008198210096947434,
+   "ci": [
+    0.0003499117149024622,
+    0.0013096421703586436
+   ],
+   "top1_gain": {
+    "value": -0.0007181211339785543,
+    "ci": [
+     -0.0015079861758185119,
+     7.802487388319727e-05
+    ],
+    "n_states": 61271,
+    "n_docs": 747
+   }
+  }
+ },
+ "n_docs": 747,
+ "n_model_half": 747,
+ "missing_docs": {
+  "decoder:topk_conf:k2": [],
+  "decoder:topk_conf:k4": [],
+  "decoder:topk_conf:k8": []
+ },
+ "doc_ids_file": "artifacts/c3/g3_fit_docs_gsm8k-train.json",
+ "folds": 5,
+ "conformal_seed": 2,
+ "n_boot": 10000,
+ "arms": [
+  "decoder:topk_conf:k2",
+  "decoder:topk_conf:k4",
+  "decoder:topk_conf:k8"
+ ],
+ "holdout": "model half of the train split only; the half that calibrates beta is not read",
+ "inputs": {
+  "traces": {
+   "path": "/ssd_scratch/abhiraj.ratna/features/g3-llada-8b-instruct-gsm8k-train/g3-llada-8b-instruct-gsm8k-train.dataset.json",
+   "sha256": "39a11f188997491d56db59c8b131399284684c307a540e055de096eb074e4c1b"
+  },
+  "manifest": {
+   "path": "artifacts/split_manifest_gsm8k-train.json",
+   "sha256": "db22e329ffee4993b6552d7595c73c9860953e441aea16bed354cd58687370c7"
+  }
+ },
+ "provenance": {
+  "git_commit": "c681f9a1b05b9b3bb33684b2284352b221f5e946",
+  "git_dirty": false,
+  "python": "3.12.4",
+  "platform": "Linux-5.15.0-208-generic-x86_64-with-glibc2.35",
+  "host": "gnode011",
+  "slurm_job_id": "159412",
+  "packages": {
+   "numpy": "2.5.4",
+   "scipy": "1.18.1",
+   "pandas": "3.0.6",
+   "pyarrow": "26.0.0",
+   "torch": "2.6.0+cu124",
+   "transformers": "4.46.3",
+   "bitsandbytes": "0.50.2",
+   "accelerate": "1.15.0",
+   "matplotlib": "3.11.2"
+  }
+ }
+}
