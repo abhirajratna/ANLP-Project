@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2027-01-01T22:05:21Z
-branch: parth/g3-dream-floor
+updated: 2027-01-01T22:16:41Z
+branch: parth/g3-padding-share
 ---
-G3: #143 merged (fe0f0527); #144 (extend a knob run, deviation 37) waits for abhiraj; 160149 at 560/700, ends ~22:35Z, then pilot 160211 and the cutoff grid PR
+G3: #144 and #145 wait for abhiraj; cutoff speed run 160149 ends ~22:36Z, then the cutoff grid PR, 500-problem run and pilot 160211
