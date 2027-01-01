@@ -298,6 +298,44 @@ def test_passes_after_the_end_of_the_answer():
     assert G.share_after_end(cell, np.array([True, True, False])) == [.5, 0]
 
 
+def padded(more=0.0):
+    """Cells in which the share after the end rises with log2 of the speed, the same way for every decoder, plus ``more`` for C3b."""
+    out = [make_cell(m, t, law, seed=i) for i, (m, t) in enumerate(G.CELLS)]
+    for c in out:
+        rng, one = np.random.default_rng(len(c["model"])), np.ones(len(c["docs"]), bool)
+        own = rng.uniform(.5, 1.5, len(one))                               # problems differ in how much they pad
+        for i, k in enumerate(c["keys"]):
+            x = 256 * len(one) / c["nfe"][i].sum()
+            c["after_end"][i] = c["nfe"][i] * (.05 * math.log2(x) + more * (k[:3] == "c3b")) * own / (own * c["nfe"][i]).sum() * c["nfe"][i].sum()
+    return out
+
+
+def test_the_shares_after_the_end_are_compared_at_one_speed():
+    """Deviation 37: the settings miss a target by up to 10%, and that alone moves the share."""
+    splits = {t: {d: d % 2 for d in range(n)} for t, n in N.items()}
+    cells = padded()
+    at_settings = [G.share_after_end(cells[0], np.ones(400, bool))[cells[0]["keys"].index(f"{p}[2]")] for p in ("c3b", "threshold")]
+    assert abs(at_settings[0] - at_settings[1]) > .004                      # the two settings aimed at 8 are not at one speed
+    for more, differs in ((0.0, False), (.03, True)):
+        r = G.analyse(padded(more), splits, 300)
+        for n in r["detail"]:
+            rows = r["detail"][n]["full"]["c3b_minus"]
+            assert "after_end" not in rows["threshold"]["2"] and not any("after_end" in x for p in rows if p != "threshold" for x in rows[p].values())
+            for t in ("4", "8"):
+                e = rows["threshold"][t]["after_end"]
+                assert e["baseline"]["value"] == pytest.approx(.05 * math.log2(float(t)), abs=1e-3)
+                assert e["difference"]["value"] == pytest.approx(more, abs=1e-3)
+                assert e["difference"]["value"] == pytest.approx(e["c3b"]["value"] - e["baseline"]["value"], abs=1e-9)
+                lo, hi = e["difference"]["ci"]
+                assert (lo > 0 or hi < 0) is differs and (not differs or hi - lo < .02), (n, t, e["difference"])
+    c = cells[1]
+    c["nfe"][3, 5] = np.nan                                                # a problem that one setting did not finish
+    one = np.ones(len(c["docs"]), bool)
+    d = G.end_draws(c, np.ones((1, len(one))), one, "threshold")
+    want = dict(zip(c["keys"], G.share_after_end(c, one)))
+    assert d.tolist() == [pytest.approx([want[k] for k in c["settings"]["threshold"]])] * 2
+
+
 def test_a_real_run_is_read(real):
     run_dir, grid, verdicts, keys = real
     c = G.load_cell(run_dir, grid, verdicts)

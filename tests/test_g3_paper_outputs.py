@@ -111,6 +111,23 @@ def test_a_dropped_speed_is_a_dash_and_a_note(tmp_path):
     assert "AccThresholdEight" not in f["macros_g3.tex"]
 
 
+def test_the_shares_after_the_end_are_said_where_they_differ(tmp_path):
+    from test_g3_main_test import padded
+    splits = {t: {d: d % 2 for d in range(n)} for t, n in N.items()}
+    for more in (0.0, .03):
+        (tmp_path / str(more)).mkdir()
+        r = G.analyse(padded(more), splits, 200)
+        e = r["detail"]["dream-7b-instruct/mbpp"]["split1"]["c3b_minus"]["threshold"]["8"]["after_end"]
+        e["difference"] = {"value": -.0004, "ci": [-.2, .3], "ci90": [-.123, .045]}
+        f = write(tmp_path / str(more), r)["macros_g3.tex"]
+        mac = dict(re.findall(r"\\newcommand\{\\CThreeGThree(\w+)\}\{(.*)\}", f))
+        assert f.count("share of passes after the end") == (8 if more else 0)       # four cells, two speeds
+        name = "DreamMbppReportAfterEnd"
+        assert mac[name + "CThreeBEight"] == f"{100 * e['c3b']['value']:.0f}" and mac[name + "ThresholdEight"] == f"{100 * e['baseline']['value']:.0f}"
+        got = [mac[name + "DiffEight" + x] for x in ("", "Lo", "Hi")]
+        assert got == ["\\ensuremath{0.0}", "\\ensuremath{-12.3}", "\\ensuremath{4.5}"]       # 90% on the report half
+
+
 def test_every_verdict_has_a_wording():
     src = (ROOT / "scripts" / "g3_main_test.py").read_text(encoding="utf-8")
     said = set(re.findall(r'"((?:no claim|not tested|no difference|gain not)[^"]*)"', src)) | {G.BETTER, G.WORSE}

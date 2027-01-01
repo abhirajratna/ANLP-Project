@@ -245,9 +245,14 @@ def macros(r: dict) -> list[tuple[str, str]]:
                 out.append((name + "Speed", f"{x['tokens_per_step']:.1f}"))
                 out += [(name + who, f"{e['value']:.3f}") for who, e in (
                     ("Acc", x["accuracy"]), ("AccCThreeB", x["c3b"]), ("AccThreshold", x["threshold"])) if e]
-            for p in (G.OURS, G.MAIN, "topk_conf"):            # its settings aimed at 4 and 8 tokens per step
-                for s, x in zip(("4", "8"), d["settings"].get(p, [])[1:3]):
-                    out.append((f"{k}AfterEnd{DECODER[p][0]}{SPEED[s]}", f"{100 * x['after_end']:.0f}"))
+            for s, x in zip(("4", "8"), d["settings"].get("topk_conf", [])[1:3]):          # k = 4 and 8 are exact
+                out.append((f"{k}AfterEndTopK{SPEED[s]}", f"{100 * x['after_end']:.0f}"))
+            for s, x in d["c3b_minus"].get(G.MAIN, {}).items():                             # the others at 4 and 8, in percent
+                if "after_end" in x:
+                    e, name = x["after_end"], f"{k}AfterEnd"
+                    out += [(f"{name}{who}{SPEED[s]}", f"{100 * e[q]['value']:.0f}") for who, q in (("CThreeB", "c3b"), ("Threshold", "baseline"))]
+                    for end, v in (("", e["difference"]["value"]), ("Lo", e["difference"][ci][0]), ("Hi", e["difference"][ci][1])):
+                        out.append((f"{name}Diff{SPEED[s]}{end}", "\\ensuremath{" + f"{100 * v:.1f}".replace("-0.0", "0.0") + "}"))
             for p, rows in d["c3b_minus"].items():
                 for s, x in rows.items():
                     if "difference" not in x:
@@ -276,6 +281,11 @@ def notes(r: dict) -> list[str]:
             out.append(f"{n}: only {c['speeds']} tokens per step is used; the paper says so")
         if r["detail"][n]["inputs"].get("extra"):
             out.append(f"{n}: has the one more setting, set on test speeds; the paper says so")
+        for s, x in r["detail"][n]["full"]["c3b_minus"].get(G.MAIN, {}).items():
+            e = x.get("after_end", {}).get("difference")
+            if e and not e["ci"][0] <= 0 <= e["ci"][1]:
+                out.append(f"{n}: at {s} tokens per step C3b's share of passes after the end of the answer is {100 * e['value']:+.1f} points from the "
+                           f"threshold's; the paper says that a part of the difference in accuracy can come from there (deviation 37)")
         if c["baselines_missing"]:
             out.append(f"{n}: no run of {', '.join(c['baselines_missing'])}; 'every baseline' cannot be written")
         elif c["beats_every_baseline"]:
