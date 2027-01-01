@@ -1,6 +1,5 @@
 % =====================================================================================
-% Limitations (unnumbered; ACL puts it before the references, outside the 8-page count, and
-% the course guidelines allow nothing but limitations / future work in it: no results).
+% Limitations (unnumbered; before the references, outside ACL's page count; no results here).
 % Owner: ayush (writing lead).  Draft by ojas.  Numbers are design constants of Sec. 3.
 % =====================================================================================
 
@@ -42,17 +41,13 @@ not levels; the levels we report (E3, the native gap) are descriptive.
 
 \paragraph{Exploratory analyses and C3.}
 Analyses outside the E1/E2 Holm families (decoder states at $k\in\{2,8\}$, block-decoded states, matched uniform states,
-$\beta_z$, $\gamma_k$, E3, the native gap, the controls, and the robustness runs of \S\ref{sec:c1-robust}) carry no claims. C3a is fitted on
-teacher-forced states but applied to free-running generation, and compared on one model, against static cutoffs only (not dynamic ones, \citealt{shen2025osdt}), with
-greedy decoding, one seed and two tasks. Its calibration and its monotonicity in $\ell$ are checked
-on held-out teacher-forced states, not in free generation, which has no reference token per position.
-There its features span the whole 256-token canvas, future blocks included, unlike the answer-only
-states it is fitted on; beyond the range check, the effect of this shift is unmeasured, and how often a
-step falls back to a forced single commit was not logged.
-% TODO(results): name the T12 precision (bf16 on an A100 or fp16 on Ada; PR #7 allows both),
-%   which differs from the fp16 traces C3a is fitted on if bf16.  Say whether C3b and HumanEval
-%   ran; if not, add "C3b, which can reorder positions, and HumanEval were not run."  If T12 is
-%   not done at the freeze, replace this paragraph's C3 part with one sentence saying C3 is
-%   untested.
-% TODO(results): the trace release (8B traces ~64 GB; final-plan.md: a subset or aggregates)
-%   is a limitation on repeating the audit if only part of it is public by 31 Oct.
+$\beta_z$, $\gamma_k$, E3, the native gap, the controls, and the robustness runs of \S\ref{sec:c1-robust}) carry no claims. In C3 only the main comparison is a test (\S\ref{sec:c3}).
+
+\paragraph{The commit rule.}
+C3b is fitted, and its budgets are calibrated, on teacher-forced states, where everything committed so far is right. A free decoder also
+visits states that contain errors. Generation has no reference token per position, so neither the estimate nor the guarantee could be
+checked there, only the answers. The label is the reference token, so a valid rewording counts as an error in the fit too. All decoding
+is greedy, with one seed, 256 tokens and blocks of 32, for two models. Speed is counted in forward passes; the time of a pass is that of our implementation on one type of GPU.
+C3b was designed on half of the GSM8K and MBPP test problems, which is why the other half is also reported alone. Its settings for HumanEval come from MBPP.
+% SLOT(learned): if no learned policy is run as a baseline, add: "We did not compare with learned commit policies
+%   \citep{jazbec2026learning,sakurai2026unmasking}, which train a small network on decoding trajectories."

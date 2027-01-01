@@ -1,8 +1,6 @@
 % C3 final paper.  Build: `make` in this directory (tectonic main.tex).
 % Layout (ayush): one file per section under sections/; macros come from committed artifacts.
-% Course format (documents/project_guidelines.pdf, Sec. 4): ACL style, at most 8 pages excluding
-% references, plus an optional 2 pages of appendices.  Limitations goes in its own section just
-% before the references and holds nothing but limitations / future work; it is outside the count.
+% ACL style for now: 8 pages of text; Limitations, references and the appendix do not count.
 % This file builds the version with authors; anonymous.tex builds the one for review.
 \documentclass[11pt]{article}
 \ifdefined\Anonymous\usepackage[review]{acl}\else\usepackage{acl}\fi % \Anonymous: see anonymous.tex
@@ -53,8 +51,7 @@
   Selection Bias in Confidence-Based Token Commitment in Diffusion Language Models}
 
 % Code and data links: unnumbered section after Limitations (ayush, 31 Oct), outside the 8-page body.
-\author{Abhiraj Ratna \And Ayush SM \And Ojas Kataria \And Parth Sharma \AND
-  \mdseries Team DuckDuckDuckGoose}
+\author{Abhiraj Ratna \And Ayush SM \And Ojas Kataria \And Parth Sharma}
 
 \begin{document}
 \maketitle
@@ -104,7 +101,7 @@ Models and traces: \url{https://huggingface.co/ANLP-project}\\
 
 \bibliography{refs}
 
-\clearpage   % the appendix fills exactly two pages (p. 11-12)
+\clearpage
 \appendix
 \input{sections/appendix}
 
