@@ -26,6 +26,22 @@ model also trained on more tokens; no checkpoint of it at \CTwoAltFtTokensM{}M w
 $k=\CTwoAltConfCrossKatRhoOne$ for every
 $\rho\ge\CTwoAltConfCrossRhoMin$ under both rules.
 
+% LLaDA-8B-Base on the probe: scripts/macros_probe8b.py (Ada jobs 158431, 158741, 158742).
+\paragraph{An 8B model with examples in context.}
+We also score LLaDA-8B-Base, not fine-tuned on the probe, on \CTwoLladaProbeNInstances{} instances,
+with no examples and with \CTwoLladaProbeShots{} of the same schema and $\rho$ before each instance
+(\CTwoLladaProbeNCopies{} instances meet an identical copy of themselves). Summed per instance, (B) is
+\CTwoLladaProbeBZeroShotMin--\CTwoLladaProbeBZeroShotMax{} nats over the cells without examples and
+\CTwoLladaProbeBShotMin--\CTwoLladaProbeBShotMax{} with them, and mean (A) stays below mean (B) per
+slot in every cell. This measures in-context learning on this probe, not what LLaDA does on text it
+knows. With examples, at $\rho=0$ and $k=1$, (B) is \CTwoLladaProbeBSlotShot{} nats per slot, worse
+than a uniform guess over the allowed values (\CTwoLladaProbeBSlotUniform) and than the posterior
+mean of a Dirichlet(1) prior after counting the same examples (\CTwoLladaProbeBSlotReader): it puts
+probability outside the allowed values or on the wrong ones among them; we did not separate the two.
+(A) at $k=8$, $\rho=1$ with examples under the confidence rule is
+\CTwoLladaProbeASlotKEightRhoOne{} per slot, above both $\rho=0$ references, so the run does not
+rule out the crossover of \S\ref{sec:c2-results} in an 8B model with better marginals.
+
 % 256 tokens: config.max_tokens in both T10 JSONs (the C1 length filter); ids: documents.last_doc_id.
 % Passes: 299.9M / 99.98M tokens (artifacts/probe/main_variant.json) over 200k instances of ~84 tokens (c3/probe).
 \paragraph{Real text.}
