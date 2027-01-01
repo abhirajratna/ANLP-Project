@@ -1,0 +1,183 @@
+{
+ "what": "C3a calibrator (plan v2 T11), frozen: pi_hat(ell, s) on the decode-time field features, fitted on the fit half only",
+ "calibrator": {
+  "kind": "context_logistic",
+  "features": [
+   "median_ell",
+   "mask_rate",
+   "log_n_masked"
+  ],
+  "interactions": true,
+  "knots": [
+   -2.332845687866211,
+   -2.002745747566223,
+   -1.6159799098968506,
+   -1.1082479953765874,
+   -0.5284805297851565,
+   0.10517382621765164,
+   0.95943284034729,
+   2.4529740810394283,
+   5.648669242858887
+  ],
+  "intercept": -0.8313600009067743,
+  "beta": [
+   0.8492915776556796,
+   6.624595041242084,
+   15.960169413200465,
+   -66.24451236103012,
+   78.52838129943281,
+   -59.565010313977965,
+   32.430096591563135,
+   -7.91136333463493,
+   -0.0251769475870547,
+   -1.0893442161624893,
+   0.14940134649093048,
+   -0.02779071743719856,
+   -0.2731467510963675,
+   -0.017094287125500075
+  ],
+  "converged": true,
+  "feature_ranges": {
+   "median_ell": {
+    "min": -2.736844062805176,
+    "max": 14.919647216796875
+   },
+   "mask_rate": {
+    "min": 0.00398406374501992,
+    "max": 1.0
+   },
+   "log_n_masked": {
+    "min": 0.0,
+    "max": 5.545177444479562
+   }
+  }
+ },
+ "active_block_only": true,
+ "block_length": 32,
+ "features_requested": [
+  "median_ell",
+  "mask_rate",
+  "log_n_masked"
+ ],
+ "arms": [
+  "decoder:topk_conf:k2",
+  "decoder:topk_conf:k4",
+  "decoder:topk_conf:k8"
+ ],
+ "weights": "pool (calibrators.pool_weights)",
+ "n_fit_docs": 459,
+ "n_fit_positions": 427671,
+ "n_fit_states": 26437,
+ "feature_quantiles": {
+  "median_ell": {
+   "p05": -2.200124645233154,
+   "p50": -0.8401041030883789,
+   "p95": 5.167528343200681
+  },
+  "mask_rate": {
+   "p05": 0.058823529411764705,
+   "p50": 0.5167785234899329,
+   "p95": 1.0
+  },
+  "log_n_masked": {
+   "p05": 1.3862943611198906,
+   "p50": 3.5553480614894135,
+   "p95": 4.990432586778736
+  }
+ },
+ "monotone_share": 1.0,
+ "traces": {
+  "path": "/ssd_scratch/abhiraj.ratna/features/g3-llada-8b-instruct-mbpp-train/g3-llada-8b-instruct-mbpp-train.dataset.json",
+  "sha256": "a922126bd6a661271730d23a30af75cf20e11a524b4d5437d4b6d540ffdf0238",
+  "block_length": 32,
+  "design": {
+   "decoder_k": [
+    2,
+    4,
+    8
+   ],
+   "decoder_policies": [
+    "topk_conf"
+   ],
+   "decoder_states": null,
+   "min_masked": 1,
+   "block_length": 32,
+   "task_format": "chat",
+   "max_doc_tokens": 1024
+  },
+  "model": "llada-8b-instruct",
+  "variant": "instruct",
+  "precision": "fp16",
+  "dataset": "mbpp-train",
+  "git_commit": "bb9dbb50ac4a4548febc8bf7abb698c8cfcf75f3",
+  "revision": "08b83a6feb34df1a6011b80c3c00c7563e963b07"
+ },
+ "split": {
+  "path": "artifacts/split_manifest_mbpp-train.json",
+  "sha256": "8c2cfec2056bc8b77072cd7c27615a439e0bf2139c548a33bc16e72aeef52f8e",
+  "fit_half": 0
+ },
+ "dev_check": {
+  "n_dev_fit_docs": 217,
+  "n_dev_eval_docs": 242,
+  "features_used": [
+   "median_ell",
+   "mask_rate",
+   "log_n_masked"
+  ],
+  "converged": true,
+  "log_loss": {
+   "raw": 0.5121147207364554,
+   "calibrated": 0.46518447977452937,
+   "gain": 0.046930240961925995,
+   "gain_ci": [
+    0.039028203043579734,
+    0.055313759567951766
+   ]
+  },
+  "brier": {
+   "raw": 0.1623060031921041,
+   "calibrated": 0.15120363070336965,
+   "gain": 0.011102372488734441,
+   "gain_ci": [
+    0.008962321004802657,
+    0.013376645844249302
+   ]
+  },
+  "ece": {
+   "raw": {
+    "value": 0.07115991074614468,
+    "ci": [
+     0.06253832802221465,
+     0.08046235103696128
+    ]
+   },
+   "calibrated": {
+    "value": 0.012857836200229384,
+    "ci": [
+     0.008846506420310967,
+     0.01862384114182346
+    ]
+   }
+  }
+ },
+ "provenance": {
+  "git_commit": "d9cb645a56bfb3e177f87d177082b5286982c92f",
+  "git_dirty": false,
+  "python": "3.12.4",
+  "platform": "Linux-5.15.0-208-generic-x86_64-with-glibc2.35",
+  "host": "gnode011",
+  "slurm_job_id": "159443",
+  "packages": {
+   "numpy": "2.5.4",
+   "scipy": "1.18.1",
+   "pandas": "3.0.6",
+   "pyarrow": "26.0.0",
+   "torch": "2.6.0+cu124",
+   "transformers": "4.46.3",
+   "bitsandbytes": "0.50.2",
+   "accelerate": "1.15.0",
+   "matplotlib": "3.11.2"
+  }
+ }
+}
