@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2027-01-01T22:57:20Z
-branch: parth/g3-share-at-speed
+updated: 2027-01-01T23:16:26Z
+branch: parth/g3-dream-floor
 ---
-G3: #145, #146 merged; #147 approved (text corrected, 1d177182); #148 (shares at exact speeds) in review; #144 waits for pilot 160211; 160191 running, 160275 queued
+G3: #144 ready for second look (0ed30b3d), then #147, #148; 160275 (cutoffs on 500) and 160191 (Dream GSM8K knobs) running; Dream MBPP knobs next
