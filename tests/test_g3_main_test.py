@@ -30,7 +30,7 @@ def make_cell(model, task, acc, speed=SPEED, seed=0, n=None):
             nfe.append(256 / x * w)
             right.append((u < acc(p, x, np.array(docs))).astype(float))
     return {"model": model, "task": task, "docs": docs, "settings": settings, "keys": sum(settings.values(), []),
-            "nfe": np.array(nfe), "right": np.array(right), "gen_length": 256, "inputs": {}}
+            "nfe": np.array(nfe), "right": np.array(right), "seconds": .18 * np.array(nfe), "gen_length": 256, "inputs": {}}
 
 
 def run(acc, n_boot=400, **kw):
@@ -234,7 +234,10 @@ def real(sweep, tmp_path):
     grid = tmp_path / "grid.json"
     cfgs = [{"policy": "topk_conf", "k": 4}, {"policy": "threshold", "tau": .5}, {"policy": "threshold", "tau": .2}]
     keys = [G.K.config_key(c) for c in cfgs]
-    grid.write_text(json.dumps({"configs": cfgs, "picks": [], "speed_of_config": {keys[0]: 2, keys[1]: 2}}))
+    levels = [{"alpha": a, "beta": b, "config_key": k, "decision": "", "guarantee": g} for a, b, k, g in (
+        (.05, None, None, None), (.1, .2, keys[2], G.B.SPLIT1), (.2, .3, keys[1], G.B.CONDITIONAL))]
+    grid.write_text(json.dumps({"configs": cfgs, "picks": [], "speed_of_config": {keys[0]: 2, keys[1]: 2},
+                                "crc_budgets": {"task": "gsm8k", "levels": levels}}))
     run_dir, v = sweep(grid, "run")
     return run_dir, grid, v, keys
 
@@ -273,6 +276,57 @@ def test_a_real_run_is_read(real):
     assert c["nfe"].shape == (2, 6) and (c["nfe"][0] == 8).all() and c["gen_length"] == 32
     v = [json.loads(x) for x in Path(verdicts).read_text().splitlines()]
     assert c["right"].sum() == sum(x["correct"] for x in v if x["config"] in keys[:2])
+    b = c["budget"]
+    assert b["keys"] == keys[2:] and b["right"].sum() == sum(x["correct"] for x in v if x["config"] == keys[2])
+    assert [(r["config"], r["guarantee"]) for r in b["levels"]] == [
+        (None, {"full": False, "split1": False}), (keys[2], {"full": False, "split1": True}),
+        (keys[1], {"full": True, "split1": True})]
+
+
+def test_a_setting_that_no_table_would_show_is_refused(real, sweep, tmp_path):
+    _, grid, _, _ = real
+    d = json.loads(grid.read_text())
+    del d["crc_budgets"]
+    grid.write_text(json.dumps(d))
+    run_dir, v = sweep(grid, "other")
+    with pytest.raises(SystemExit, match="tau=0.2.*no table would show"):
+        G.load_cell(run_dir, grid, v)
+
+
+def _budget(cell, x, acc, seed=5):
+    """Two levels, one of them with a setting of ``x`` tokens per step that is right with chance ``acc``."""
+    rng = np.random.default_rng(seed)
+    right = (rng.random(len(cell["docs"])) < acc).astype(float)
+    return {"keys": ["c3b[beta=.1]"], "nfe": np.full((1, len(right)), 256 / x), "right": right[None],
+            "levels": [{"alpha": .05, "config": None, "guarantee": {"full": False, "split1": False}},
+                       {"alpha": .1, "config": "c3b[beta=.1]", "guarantee": {"full": False, "split1": True}}]}
+
+
+def test_a_budget_is_reported_apart_and_changes_nothing_else():
+    def cells():
+        return [make_cell(m, t, law, seed=i) for i, (m, t) in enumerate(G.CELLS)]
+    splits = {t: {d: d % 2 for d in range(n)} for t, n in N.items()}
+    plain, with_budget = cells(), cells()
+    with_budget[0]["budget"] = _budget(with_budget[0], 3.0, .8)
+    with_budget[1]["budget"] = _budget(with_budget[1], 1.2, .8)
+    with_budget[1]["budget"]["nfe"][0, :9] = np.nan                       # its failures leave every other speed alone
+    with_budget[1]["budget"]["right"][0, :9] = 0
+    a, b = G.analyse(plain, splits, 200), G.analyse(with_budget, splits, 200)
+    first, second = (b["detail"][n] for n in ("llada-8b-instruct/gsm8k", "llada-8b-instruct/mbpp"))
+    none, row = first["full"]["at_budget"]
+    assert none == {"alpha": .05, "config": None, "guarantee": False}
+    assert row["tokens_per_step"] == pytest.approx(3) and not row["guarantee"] and first["split1"]["at_budget"][1]["guarantee"]
+    assert row["accuracy"]["value"] == with_budget[0]["budget"]["right"].mean()
+    c = with_budget[0]
+    line = G.read_at(*G.curves(c, np.empty((0, 400)), np.ones(400, bool))["threshold"], 3.0)
+    assert row["threshold"]["value"] == pytest.approx(line[0])
+    slow = second["full"]["at_budget"][1]
+    assert slow["threshold"] is None and slow["n_failed"] == 9            # the threshold's line does not reach 1.2
+    for d in (a, b):
+        for c in d["detail"].values():
+            for s in ("full", "split1"):
+                del c[s]["at_budget"]
+    assert a == b
 
 
 def test_speeds_are_read_without_verdicts(real, capsys, monkeypatch):

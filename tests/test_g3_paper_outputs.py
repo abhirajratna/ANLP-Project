@@ -11,6 +11,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import g3_main_test as G
 import g3_paper_outputs as O
+import pick_knobs as K
 from test_g3_main_test import EVERY, N, SPEED, law, make_cell
 
 
@@ -104,3 +105,80 @@ def test_every_verdict_has_a_wording():
     said = set(re.findall(r'"((?:no claim|not tested|no difference|gain not)[^"]*)"', src)) | {G.BETTER, G.WORSE}
     assert said == set(O.VERDICT)
     assert all(len(O.textwrap.wrap(v, 20)) <= 2 for v in O.VERDICT.values())        # the main table has two lines for it
+
+
+def test_klass_fixed_knobs_are_left_out_only_at_their_values():
+    """history=2 and fallback=1 are named in the caption; a setting that differs must still show it."""
+    assert O.knobs("klass[eps_kl=0.0099,fallback=1,history=2,tau=0.7901]") == "eps\\_kl=0.0099, tau=0.7901"
+    assert O.knobs("klass[eps_kl=0.1,fallback=2,history=2,tau=0.8]") == "eps\\_kl=0.1, fallback=2, tau=0.8"
+    assert O.knobs("klass[eps_kl=0.1,fallback=1,history=3,tau=0.8]") == "eps\\_kl=0.1, history=3, tau=0.8"
+    # not the same text, not hidden: another spelling, a longer number that starts like it
+    assert O.knobs("klass[eps_kl=0.1,fallback=1.0,history=2,tau=0.8]") == "eps\\_kl=0.1, fallback=1.0, tau=0.8"
+    assert O.knobs("klass[eps_kl=0.1,fallback=10,history=20,tau=0.8]") == "eps\\_kl=0.1, fallback=10, history=20, tau=0.8"
+    # only KLASS has fixed knobs; a knob of the same name elsewhere is printed
+    assert O.knobs("c3b[adj=8.0,beta=0.654,fallback=1,history=2]") == "adj=8.0, beta=0.654, fallback=1, history=2"
+    assert O.knobs("topk_conf[history=2,k=4]") == "history=2, k=4"
+    assert O.knobs("pc_sampler[alpha=10.0,k=4,lam=0.25]") == "alpha=10.0, k=4, lam=0.25"
+
+
+def test_the_settings_tables_hide_klass_fixed_knobs_and_nothing_else(tmp_path):
+    names = {"klass[knob_x=0,y=2]": "klass[eps_kl=0.0099,fallback=1,history=2,tau=0.7901]",
+             "klass[knob_x=1,y=2]": "klass[eps_kl=0.1,fallback=2,history=2,tau=0.8]",
+             "klass[knob_x=2,y=2]": "klass[eps_kl=0.3,fallback=1,history=3,tau=0.2]"}
+    text = json.dumps(result())
+    for old, new in names.items():                      # the name is a key of n_failed too
+        text = text.replace(old, new)
+    f = write(tmp_path, json.loads(text))
+    want = {"eps\\_kl=0.0099, tau=0.7901", "eps\\_kl=0.1, fallback=2, tau=0.8", "eps\\_kl=0.3, history=3, tau=0.2"}
+    for t in O.TASK:
+        for end in ("", "_split1"):
+            if f"g3_settings_{t}{end}.tex" not in f:
+                continue
+            tex = f[f"g3_settings_{t}{end}.tex"]
+            rows = re.findall(r"^KLASS & \\texttt\{(.*?)\} &", tex, re.M)
+            assert len(rows) == 3 * 2 and set(rows) == want          # 3 settings, 2 models
+            assert "fallback=1" not in tex and "history=2" not in tex
+            assert tex.count("\\texttt{knob\\_x=0, y=2}") == 8 * 2      # the other 8 decoders are as they were
+            columns_agree(tex)
+
+
+def test_the_real_grids_fit_the_setting_column_and_keep_klass_fixed_knobs():
+    """Every config of the grids, as the tables print it.  The fixed knobs of KLASS are at the values the caption
+    names, and no setting is longer than the width measured for the tables allows: with the longest setting of the grids
+    (25 characters of \\texttt: Courier, 5.4 pt each at \\footnotesize) the widest tabular is 378 pt of the 455 pt; the
+    limit of 30 characters keeps 27 pt of that.  A longer setting needs a new measurement (tectonic, the preamble of
+    paper/main.tex, \\the\\wd of a box around the tabular)."""
+    configs = K.exact_configs()
+    for grid in ("g3_knobs.json", "g3_dev_grid.json"):
+        configs += json.loads((ROOT / "prereg" / grid).read_text(encoding="utf-8"))["configs"]
+    assert {c["policy"] for c in configs} >= {"klass", "c3b", "osdt", "pc_sampler", "threshold"}
+    for c in configs:
+        key = K.config_key(c)
+        shown = O.knobs(key)
+        if c["policy"] == "klass":
+            assert (c["history"], c["fallback"]) == (2, 1) and "history" not in shown and "fallback" not in shown
+        assert len(shown.replace("\\_", "_")) <= 30, key
+
+
+def test_the_budgets_have_a_table_and_macros_of_their_own(tmp_path):
+    from test_g3_main_test import _budget
+    cells = [make_cell(m, t, law, seed=i) for i, (m, t) in enumerate(G.CELLS)]
+    for c in cells:
+        c["budget"] = _budget(c, 3.0, .8)
+        name = "c3b[adj=2.0,beta=0.26371937056605127]"                # as the calibration writes them
+        c["budget"]["keys"] = [name]
+        c["budget"]["levels"][1]["config"] = name
+    r = G.analyse(cells, {t: {d: d % 2 for d in range(n)} for t, n in N.items()}, 200)
+    f = write(tmp_path, r)
+    full, half = f["g3_guaranteed.tex"], f["g3_guaranteed_split1.tex"]
+    for tex, said in ((full, "no"), (half, "yes")):
+        columns_agree(tex)
+        assert tex.count("$0.05$ & ---") == 4 and tex.count("\\texttt{adj=2, beta=0.264} & $3.00$") == 4
+        assert len(re.findall(rf"& 0 & {said} \\\\", tex)) == 4
+    mac = dict(re.findall(r"\\newcommand\{\\CThreeGThree(\w+)\}\{(.*)\}", f["macros_g3.tex"]))
+    row = r["detail"]["dream-7b-instruct/mbpp"]["split1"]["at_budget"][1]
+    assert mac["DreamMbppReportAtAlphaTenSpeed"] == "3.0"
+    assert mac["DreamMbppReportAtAlphaTenAccCThreeB"] == f"{row['accuracy']['value']:.3f}"
+    assert not any("AlphaFive" in k for k in mac)
+    (tmp_path / "none").mkdir()
+    assert "g3_guaranteed.tex" not in write(tmp_path / "none", result())
