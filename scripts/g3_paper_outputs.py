@@ -84,7 +84,10 @@ def main_table(r: dict) -> str:
         said = textwrap.wrap(verdict, 20) + [""]
         return [" & ".join([name, *full, said[0]]) + " \\\\", " & ".join(["\\ \\ report half", *half, said[1]]) + " \\\\"]
 
-    for n in order(x for x in r["detail"] if parts(x)[1] in G.TESTED):
+    for n in order(f"{m}/{t}" for m, t in G.CELLS):
+        if n not in r["detail"]:                # a table of three cells must not look like the design
+            rows.append(f"{label(n)} & \\multicolumn{{8}}{{l}}{{not in the main test; the text gives the reason}} & no claim \\\\")
+            continue
         c, lines = r["cells"].get(n), []
         for part, (ci, _) in PART.items():
             d = r["detail"][n][part]
