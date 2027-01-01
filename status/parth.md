@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2027-01-01T19:31:45Z
+updated: 2027-01-01T19:57:38Z
 branch: parth/c3b-cutoff
 ---
-C3: #140 open (deviation 35: C3b with a cutoff, both labels) - abhiraj reviews and runs the strict fit; nothing of the dev run is scored before it. Next: text of #138
+C3: #139 merged. #140 @ c2583c7d: review points in, 2 more strict settings for speed run 160066 (must start from this commit); waits for abhiraj's look and CI
