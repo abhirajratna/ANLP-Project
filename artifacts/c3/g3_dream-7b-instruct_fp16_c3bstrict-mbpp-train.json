@@ -1,0 +1,208 @@
+{
+ "what": "C3b's calibrator with the strict label of deviation 34: P(this token and every token of the block committed before it or in the same step is right)",
+ "label": "strict",
+ "calibrator": {
+  "kind": "position_logistic",
+  "position_features": [
+   "margin",
+   "entropy",
+   "log_dist_unmasked",
+   "block_rel_pos"
+  ],
+  "field_features": [
+   "block_median_ell",
+   "block_mask_rate",
+   "log_n_eligible"
+  ],
+  "features": [
+   "margin",
+   "entropy",
+   "log_dist_unmasked",
+   "block_rel_pos",
+   "block_median_ell",
+   "block_mask_rate",
+   "log_n_eligible"
+  ],
+  "interactions": true,
+  "knots": [
+   -2.632603645324707,
+   -2.15348995923996,
+   -1.669272208213806,
+   -1.1115232825279235,
+   -0.4954690933227539,
+   0.17107582092285156,
+   1.1281991481781013,
+   2.751363158226009,
+   5.963429117202759
+  ],
+  "center": {
+   "margin": 0.35486040873161667,
+   "entropy": 2.7130052719292888,
+   "log_dist_unmasked": 1.9781049195924074,
+   "block_rel_pos": 0.5870330736822348,
+   "block_median_ell": -0.2025663961533832,
+   "block_mask_rate": 0.7072538841721017,
+   "log_n_eligible": 2.9534991682584923
+  },
+  "scale": {
+   "margin": 0.37039563213135485,
+   "entropy": 1.8993227545073479,
+   "log_dist_unmasked": 0.8601567426465484,
+   "block_rel_pos": 0.25580180607565706,
+   "block_median_ell": 2.1021366627737255,
+   "block_mask_rate": 0.24738091807010484,
+   "log_n_eligible": 0.5190320349747484
+  },
+  "constant": [],
+  "intercept": 5.211018753863308,
+  "beta": [
+   7.8259432413499255,
+   -54.89726016877895,
+   3.0641976056834292,
+   89.78841219862092,
+   3.92711050606787,
+   -121.22468013527765,
+   118.73723961100774,
+   -27.76059867901692,
+   -0.24037467561639872,
+   0.23783154374370877,
+   0.2738519925036792,
+   -0.011511586997556606,
+   0.09528605391400166,
+   -0.27508544560913145,
+   -0.2742721735337226,
+   1.0559791873818665,
+   -0.7004448331742811,
+   -0.06668644801038587,
+   -0.04353931198347082,
+   0.06874049605553682,
+   -0.14518036092854827,
+   0.14249244130629532
+  ],
+  "converged": true,
+  "feature_ranges": {
+   "margin": {
+    "min": 0.0,
+    "max": 1.0
+   },
+   "entropy": {
+    "min": 2.469594733156555e-07,
+    "max": 10.739648818969727
+   },
+   "log_dist_unmasked": {
+    "min": 0.6931471805599453,
+    "max": 3.4965075614664802
+   },
+   "block_rel_pos": {
+    "min": 0.0,
+    "max": 0.96875
+   },
+   "block_median_ell": {
+    "min": -3.1553611755371094,
+    "max": 15.640657424926758
+   },
+   "block_mask_rate": {
+    "min": 0.03225806451612903,
+    "max": 1.0
+   },
+   "log_n_eligible": {
+    "min": 0.0,
+    "max": 3.4657359027997265
+   }
+  }
+ },
+ "calibrator_fitted_on": "the model half, as the plain one; the calibration half is not read",
+ "features_chosen_by": {
+  "path": "artifacts/c3/g3_feature_choice_dream-7b-instruct_mbpp-train.json",
+  "sha256": "0f07f8913d1ec22b424108ae8db10303d3b5b3871a317a3e10c0d605a6d3ef9f"
+ },
+ "position_features": [
+  "margin",
+  "entropy"
+ ],
+ "structural_features": [
+  "log_dist_unmasked",
+  "block_rel_pos"
+ ],
+ "block_length": 32,
+ "active_block_only": true,
+ "state_features_over": {
+  "block_median_ell": "active block",
+  "block_mask_rate": "active block",
+  "log_n_eligible": "active block"
+ },
+ "gen_length": 256,
+ "field_features": [
+  "block_median_ell",
+  "block_mask_rate",
+  "log_n_eligible"
+ ],
+ "arms": [
+  "decoder:topk_conf:k2",
+  "decoder:topk_conf:k4",
+  "decoder:topk_conf:k8"
+ ],
+ "weights": "pool (calibrators.pool_weights)",
+ "traces": {
+  "path": "/ssd_scratch/abhiraj.ratna/features/g3-dream-7b-instruct-mbpp-train/g3-dream-7b-instruct-mbpp-train.dataset.json",
+  "sha256": "5134f7e69df3efcec48c2b659e9ea871d36faeaeee46dd86f10ffff983201aa4",
+  "block_length": 32,
+  "design": {
+   "decoder_k": [
+    2,
+    4,
+    8
+   ],
+   "decoder_policies": [
+    "topk_conf"
+   ],
+   "decoder_states": null,
+   "min_masked": 1,
+   "block_length": 32,
+   "task_format": "chat",
+   "max_doc_tokens": 1024
+  },
+  "model": "dream-7b-instruct",
+  "variant": "instruct",
+  "precision": "fp16",
+  "dataset": "mbpp-train",
+  "git_commit": "bb9dbb50ac4a4548febc8bf7abb698c8cfcf75f3",
+  "revision": "05334cb9faaf763692dcf9d8737c642be2b2a6ae"
+ },
+ "split": {
+  "path": "artifacts/split_manifest_mbpp-train.json",
+  "sha256": "8c2cfec2056bc8b77072cd7c27615a439e0bf2139c548a33bc16e72aeef52f8e",
+  "fit_half": 0
+ },
+ "n_calibrator_docs": 202,
+ "n_calibrator_positions": 162754,
+ "label_share": {
+  "plain": 0.3860857490445703,
+  "strict": 0.2053835850424567
+ },
+ "plain": {
+  "path": "artifacts/c3/g3_dream-7b-instruct_fp16_c3b-mbpp-train.json",
+  "sha256": "ff1c1355aeca2688b482ae4ca58adfc4d0cd4b43d9048ac0a85b4f69de37e1a2",
+  "refit_max_difference": 0.0
+ },
+ "conformal_seed": 2,
+ "provenance": {
+  "git_commit": "381e74371022a9978672a58c063ebd12e0a3b05e",
+  "git_dirty": false,
+  "python": "3.12.4",
+  "platform": "Linux-5.15.0-208-generic-x86_64-with-glibc2.35",
+  "host": "gnode007",
+  "slurm_job_id": "160062",
+  "packages": {
+   "numpy": "2.5.4",
+   "scipy": "1.18.1",
+   "pandas": "3.0.6",
+   "pyarrow": "26.0.0",
+   "torch": "2.6.0+cu124",
+   "transformers": "4.46.3",
+   "bitsandbytes": "0.50.2",
+   "accelerate": "1.15.0",
+   "matplotlib": "3.11.2"
+  }
+ }
+}
