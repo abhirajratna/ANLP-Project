@@ -13,8 +13,8 @@ the top is raised by that factor.  The grid depends on no data, as the guarantee
 otherwise these are not its data.
 
 The loss is still agreement with the reference token by token.  It does not see the damage that
-neighbours do to each other, which is what ``adj`` is for: the guarantee holds for the rule as decoded, but is
-no evidence for the neighbour cost.
+neighbours do to each other, which is what ``adj`` is for: the guarantee holds for this rule replayed on
+teacher-forced states, not for a free-running decode, and is no evidence for the neighbour cost.
 """
 from __future__ import annotations
 

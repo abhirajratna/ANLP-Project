@@ -671,7 +671,7 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       does not see the damage neighbours do to each other. If adj > 0 is chosen, the budget is calibrated with
       `budget_greedy`, whose committed sets are nested in beta, and the paper says what the guarantee leaves out. Written 1 Jan
       2027, before any development decode: `scripts/c3b_adj_budget.py` calibrates beta on the calibration half of the frozen fit, at the
-      same levels; the grid of budgets is the fit's, continued at the same ratio up to 1 + adj times its top, because a position costs up to
+      same levels; the grid of budgets is the fit's, continued at the same ratio to the first step at or above 1 + adj times its top (12.4 for adj 2, 38.6 for adj 8), because a position costs up to
       that much more. `scripts/c3b_budget_transfer.py` then checks these budgets as in deviation 28.
 
 33. **Section 6: what the full test sweep has to show (31 Dec 2026; revised 1 Jan 2027 after abhiraj's and ojas's reviews;
