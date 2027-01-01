@@ -1,4 +1,7 @@
 """The decode loop and the T12 commit policies, on the CPU toy model."""
+import json
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -78,6 +81,17 @@ def test_klass_needs_a_stable_history_and_confidence():
     # Step 0 has no KL history (fallback: one token); at step 1 every position
     # has one small KL and passes, so the rest are committed in parallel.
     assert [s.positions.size for s in res.steps] == [1, 31]
+
+
+def test_the_g3_grid_takes_klass_to_the_end_of_its_rule():
+    """Deviation 36: two steps per block, one more in the first, whose positions have no history yet.  So 8 tokens per step
+    is within the grid, and a KLASS that misses it is not called unable to."""
+    grid = json.loads((Path(__file__).resolve().parents[1] / "prereg" / "g3_knobs.json").read_text())["configs"]
+    fastest = [c for c in grid if c["policy"] == "klass"][-1]
+    model, _, x = _setup(L=8 + 96)
+    res = decode(model, x, KLASS(**{k: v for k, v in fastest.items() if k != "policy"}), block_length=32)
+    _check_run(res, x, model.mask_token_id)
+    assert [s.positions.size for s in res.steps] == [1, 1, 30, 1, 31, 1, 31] and res.tokens_per_step > 8
 
 
 def test_pc_sampler_positional_weight_decodes_left_to_right():

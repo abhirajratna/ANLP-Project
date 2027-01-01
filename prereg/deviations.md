@@ -811,3 +811,15 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       sweep. It is then the threshold policy of Fast-dLLM on a calibrated probability that also sees margin, entropy, place and change, and the paper says so. MBPP and Dream take the same
       choice with their own fits.
     - *Known when this was written.* The numbers above, and the speeds of the budget variants and the threshold on the 50 problems. No accuracy of any of them.
+
+36. **Section 6: KLASS gets three faster settings in the knob grid (2 Jan 2027, before any knob run was finished).** Deviation 33 names KLASS as a baseline that cannot reach 8 tokens
+    per step and takes it at its nearest setting. That was October's implementation, whose history started anew in every block and cost two warm-up steps. Since `2d2e871` the history covers the
+    whole answer, as in the reference, and a block costs one warm-up step. The rule can now finish a block in two steps, 16 tokens per step, and only our grid stopped early.
+    - *Change.* `prereg/g3_knobs.json` goes on along KLASS's path: (tau, eps_kl) = (0.1, 1), (0.05, 3) and (0.02, 10), history 2 and fallback 1 as before. At the last one nearly
+      every position counts as stable, so the setting for 8 lies between two of them. It is then matched on speed like the other baselines. The speed can jump between two neighbours (on
+      that problem from 4.65 to 11.1), so the setting chosen for 8 may still miss it. Then deviation 33's nearest setting is used and the row is marked, and the paper does not say that KLASS cannot reach 8.
+    - *What the paper says.* The authors' scripts (github.com/shkim0116/KLASS) use tau 0.6 to 0.9 and eps_kl 0.001 to 0.015: 0.6, 0.7 and 0.9 for LLaDA on GSM8K, MBPP and HumanEval, in blocks
+      of 64, and 0.9, 0.9 and 0.8 for Dream. October's settings for 4 tokens per step (tau 0.29 and 0.23, eps_kl 0.17 and 0.25) were already outside that range, and the one for 8 is further out.
+      The settings table shows all of them, and the text does not present the comparisons at 4 and 8 as KLASS as its authors use it. It also names the block length. (Range corrected after
+      abhiraj's review, which found it: the first version had "about 0.6".)
+    - *Known when this was written.* Speeds of 45 settings on one Dream GSM8K problem (Ada job 160175, stopped for this change; KLASS's fastest was at 4.65), and October's speeds. No accuracy.
