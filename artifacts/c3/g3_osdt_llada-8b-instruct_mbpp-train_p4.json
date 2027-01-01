@@ -1,0 +1,54 @@
+{
+  "kind": "osdt_schedule",
+  "task": "mbpp-train",
+  "model": "llada-8b-instruct",
+  "model_revision": "08b83a6feb34df1a6011b80c3c00c7563e963b07",
+  "precision": "fp16",
+  "gen_length": 256,
+  "block_length": 32,
+  "prompt": {
+    "format": "chat",
+    "fewshot": 0
+  },
+  "doc_id": 4,
+  "task_jsonl_sha256": "9a4411f50ac191c6782f96f990a6db97a389eb5a961f231b081dfdd5c3a99b14",
+  "manifest_sha256": "8c2cfec2056bc8b77072cd7c27615a439e0bf2139c548a33bc16e72aeef52f8e",
+  "tau": 0.9,
+  "mode": "block",
+  "mu": "q1",
+  "schedule": {
+    "0": 0.2945622503757477,
+    "1": 0.8800747990608215,
+    "2": 0.9571239352226257,
+    "3": 0.6935803145170212,
+    "4": 0.6299584954977036,
+    "5": 0.0709279328584671,
+    "6": 0.09449923783540726,
+    "7": 0.09850675240159035
+  },
+  "provenance": {
+    "git_commit": "d9cb645a56bfb3e177f87d177082b5286982c92f",
+    "git_dirty": false,
+    "python": "3.12.4",
+    "platform": "Linux-5.15.0-208-generic-x86_64-with-glibc2.35",
+    "host": "gnode067",
+    "slurm_job_id": "159448",
+    "packages": {
+      "numpy": "2.5.4",
+      "scipy": "1.18.1",
+      "pandas": "3.0.6",
+      "pyarrow": "26.0.0",
+      "torch": "2.6.0+cu124",
+      "transformers": "4.46.3",
+      "bitsandbytes": "0.50.2",
+      "accelerate": "1.15.0",
+      "matplotlib": "3.11.2"
+    },
+    "gpu": {
+      "cuda": true,
+      "gpu": "NVIDIA GeForce RTX 2080 Ti",
+      "capability": "7.5",
+      "n_gpus": 2
+    }
+  }
+}
