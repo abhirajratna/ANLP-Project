@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2027-01-01T14:14:21Z
+updated: 2027-01-01T14:19:47Z
 branch: abhiraj/c1-block-paper
 ---
-Running the four G3 fits on Ada for parth; then the speed pilot and osdt5
+On Ada for parth: G3 fits (MBPP done, GSM8K running), osdt5 running; speed pilot next
