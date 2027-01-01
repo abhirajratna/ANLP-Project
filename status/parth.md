@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2027-01-01T22:16:41Z
-branch: parth/g3-padding-share
+updated: 2027-01-01T22:35:48Z
+branch: parth/g3-cut-grid
 ---
-G3: #144 and #145 wait for abhiraj; cutoff speed run 160149 ends ~22:36Z, then the cutoff grid PR, 500-problem run and pilot 160211
+G3: 160275 (cutoffs on 500 problems) queued from #146; 160191 (Dream GSM8K knobs) and 160211 (pilot) running; #144 (waits for the pilot), #145, #146 in review
