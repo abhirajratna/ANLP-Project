@@ -109,4 +109,6 @@ if that claim is made. All other comparisons are descriptive.
 Averaged over the four cells, C3b minus the threshold is \CresCI{CThreeGThreeMainDiff} on the full test sets and
 \CresCI{CThreeGThreeMainReportDiff} (90\%) on the report half (Table~\ref{tab:c3-main}).
 % SLOT(baselines): one sentence on Table~\ref{tab:c3-baselines-llada} and \ref{tab:c3-baselines-dream}.  "Every baseline" only where the notes allow it.
+% SLOT(time): one sentence on milliseconds per forward pass, C3b against the threshold (g3_settings_<task>): equal tokens per step is equal
+%   time only if they agree.  The pilot had C3b 3.4% slower because of our loop; fixed in parth/decode-change-cost, to be measured again.
 % SLOT(why): what the ablation (C3a, top-k with the neighbour cost) and deviation 31 (calibration of the whole answer) say about the cause.
