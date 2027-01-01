@@ -26,6 +26,11 @@ Input: one ``run_t12.py`` output directory per task, run with ``prereg/t12_cal.j
   ``unmatched_at_target`` in ``picks`` with the speed it achieved.  Downstream matching
   reads it as '---' at 8.  October's KLASS took two warm-up steps per block and could not reach 8; since 2d2e871 it takes
   one, and prereg/g3_knobs.json goes up to where the rule itself ends, two steps per block (deviation 36).
+* ``--extend RUN`` adds a later run's settings to the run of the same model and task, for a decoder whose settings did
+  not enclose a target (train splits only, deviation 37).  The problems and every input but the grid must be the same.  The
+  code may be newer: the grid names both commits.  The later settings have no ms/forward, since their node may differ.
+* If a decoder's slowest setting comes from such a later run and is still above 2, it serves that target, flagged in the
+  same way: Dream fills the 256 tokens after a short answer with end-of-text, a block per step at any cutoff.
 * Refuses any run whose meta ``half`` is not ``fit``, which has no manifest to check against,
   whose prompt is not the chat prompt, or that holds a record of a report-half problem.
 
@@ -160,7 +165,7 @@ def _knobs_of(policy: str, cfg: dict) -> dict:
 
 
 def pick_for_target(policy: str, points: list[tuple], target: float,
-                    tolerance: float = TOLERANCE) -> tuple[dict, dict]:
+                    tolerance: float = TOLERANCE, slowest_may_serve: bool = False) -> tuple[dict, dict]:
     """The knob of ``policy`` whose speed is ``target``: (knob fields, info).
 
     ``points``: [(tokens/step, config)] of the calibrated settings of this policy, in any
@@ -189,7 +194,7 @@ def pick_for_target(policy: str, points: list[tuple], target: float,
     if j == 0:
         if ys[0] <= target * (1 + tolerance):
             return whole(0)
-        if policy == "osdt":                              # eps and kappa only lower its thresholds
+        if policy == "osdt" or slowest_may_serve and target == min(TARGETS):    # OSDT's eps and kappa only lower its thresholds
             return whole(0, unmatched=True)
         raise OutOfRange(f"{policy}: slowest calibrated setting is {ys[0]:.2f} tok/step, "
                          f"target {target:g}")
@@ -260,6 +265,29 @@ def load_run(run_dir) -> tuple[dict, dict[str, list[dict]]]:
     return meta, by
 
 
+def extend_run(run, meta: dict, by: dict[str, list[dict]], extra) -> None:
+    """Add the settings of ``extra``, a later run of the same cell on the same problems, to ``by``."""
+    more_meta, more = load_run(extra)
+    diff = [f for f in SHARED if f != "configs_sha256" and more_meta.get(f) != meta.get(f)]
+    if diff:
+        sys.exit(f"{extra} does not extend {run}: they differ in {diff}")
+    twice = sorted(set(by) & set(more))
+    if twice:
+        sys.exit(f"{extra} repeats settings of {run}: {twice}")
+    docs = [{r["doc_id"] for rs in b.values() for r in rs} for b in (by, more)]
+    if docs[0] != docs[1]:
+        sys.exit(f"{extra} has other problems than {run}: {len(docs[0] ^ docs[1])} are in one only")
+    if not meta["task"].endswith("-train"):
+        sys.exit(f"{run}: only a knob run on a train split is extended (deviation 37)")
+    by.update(more)
+    meta["later"] = meta.get("later", []) + [
+        {"configs_sha256": more_meta.get("configs_sha256"), "git_commits": commits(more), "settings": sorted(more)}]
+
+
+def commits(by: dict[str, list[dict]]) -> list[str]:
+    return sorted({r["git_commit"] for rs in by.values() for r in rs if r.get("git_commit")})
+
+
 def measure(by: dict[str, list[dict]], gen_length: int) -> tuple[dict, int]:
     """Per configuration, on the problems every configuration finished:
     {key: {config, n, tokens_per_step, mean_of_ratios, ms_per_forward}}, and that N."""
@@ -299,15 +327,17 @@ def build_grid(task: str, meas: dict, n_problems: int, meta: dict) -> dict:
     if len(set(policies) & set(C3B)) > 1:
         sys.exit(f"{task}: several versions of C3b {[p for p in C3B if p in policies]}; choose one with --version")
     picks, chosen = [], {p: [] for p in policies}
+    later = {k for x in meta.get("later", []) for k in x["settings"]}
     for pol in policies:
         if len(by_policy[pol]) < 2:
             sys.exit(f"{task}: {len(by_policy[pol])} calibrated {pol} settings; need at least 2")
         if pol == "c3b" and len({cfg.get("adj", 0.0) for _, cfg in by_policy[pol]}) > 1:
             sys.exit(f"{task}: c3b settings with different adj; one variant per calibration run")
         extra = (EXTRA_TARGET,) if task.endswith("-train") and pol in EXTRA_POLICIES else ()
+        slowest = min((cfg for _, cfg in by_policy[pol]), key=lambda cfg: _axis(pol, cfg))
         for slot, target in enumerate(TARGETS + extra, 1):
             try:
-                knobs, info = pick_for_target(pol, by_policy[pol], target)
+                knobs, info = pick_for_target(pol, by_policy[pol], target, slowest_may_serve=config_key(slowest) in later)
             except OutOfRange as exc:
                 sys.exit(f"{task}: {exc}; the calibration grid does not bracket this target")
             cfg = {"policy": pol, **knobs}
@@ -339,6 +369,7 @@ def build_grid(task: str, meas: dict, n_problems: int, meta: dict) -> dict:
         "matching": MATCHING,
         "calibration": {"n_problems": n_problems, "run_id": meta.get("run_id"),
                         "configs_sha256": meta.get("configs_sha256"),
+                        **({"git_commits": meta["git_commits"], "extended_by": meta["later"]} if later else {}),
                         "precision": meta.get("precision"), "model": meta.get("model"),
                         # run_t12 refuses the sweep if it is given other files than these.
                         "calibrator_sha256_by_kind": meta.get("calibrator_sha256_by_kind"),
@@ -352,20 +383,28 @@ def build_grid(task: str, meas: dict, n_problems: int, meta: dict) -> dict:
     }
 
 
-def pick_runs(run_dirs, adj: float | None = None, version: str | None = None) -> dict[str, dict]:
+def pick_runs(run_dirs, adj: float | None = None, version: str | None = None, extend=()) -> dict[str, dict]:
     """{task: grid} from fit-half calibration runs, one run per task.  ``version`` and, for the budget, ``adj``: the
-    C3b to keep."""
+    C3b to keep.  ``extend``: later runs with more settings, each for the run of its task."""
     if adj is not None:
         if version not in (None, "c3b"):
             sys.exit(f"{version} has no neighbour cost")
         version = "c3b"
-    grids = {}
+    grids, later = {}, defaultdict(list)
+    for x in extend:
+        later[load_run(x)[0]["task"]].append(x)
     for run in run_dirs:
         meta, by = load_run(run)
         task = meta["task"]
         if task in grids:
             sys.exit(f"two runs for task {task}: one calibration run per task")
+        meta["git_commits"] = commits(by)
+        for x in later.pop(task, []):
+            extend_run(run, meta, by, x)
         meas, n = measure(by, int(meta["gen_length"]))      # before the choice: every variant on the same problems
+        for x in meta.get("later", []):
+            for k in x["settings"]:
+                meas[k]["ms_per_forward"] = None            # another job, perhaps another node
         if version is not None:
             drop = [k for k, m in meas.items() if m["config"]["policy"] in C3B and (
                 m["config"]["policy"] != version or adj is not None and float(m["config"].get("adj", 0.0)) != adj)]
@@ -373,6 +412,8 @@ def pick_runs(run_dirs, adj: float | None = None, version: str | None = None) ->
             if not any(m["config"]["policy"] == version for m in meas.values()):
                 sys.exit(f"{run}: no {version} setting" + (f" with adj {adj:g}" if adj is not None else ""))
         grids[task] = build_grid(task, meas, n, meta)
+    if later:
+        sys.exit(f"{sorted(map(str, sum(later.values(), [])))}: no run of that task to extend")
     return grids
 
 
@@ -381,7 +422,8 @@ def report(grid: dict) -> str:
     lines = [f"== {grid['task']}: {cal['n_problems']} common fit-half problems"]
     for key, m in cal["settings"].items():
         lines.append(f"  {key:56s} n={m['n']:3d}  {m['tokens_per_step']:6.2f} tok/step "
-                     f"(mean of ratios {m['mean_of_ratios']:6.2f})  {m['ms_per_forward']:5.1f} ms/forward")
+                     f"(mean of ratios {m['mean_of_ratios']:6.2f})  " + ("added later" if m["ms_per_forward"] is None
+                                                                            else f"{m['ms_per_forward']:5.1f} ms/forward"))
     lines.append(f"  picks (target tok/step 2 / 4 / 8):")
     for p in grid["picks"]:
         how = (f"setting at {p['achieved_tokens_per_step']:.2f}" if p["bracket"] is None
@@ -402,8 +444,10 @@ def main(argv=None) -> int:
                     help="keep C3b at this neighbour cost, the choice of c3b_dev.py (deviation 32)")
     ap.add_argument("--version", choices=C3B, default=None,
                     help="keep this version of C3b, the choice of c3b_dev.py (deviation 35)")
+    ap.add_argument("--extend", nargs="+", default=[], metavar="RUN",
+                    help="later runs of the same cells on the same problems, with more settings (deviation 37)")
     a = ap.parse_args(argv)
-    grids = pick_runs(a.runs, a.adj, a.version)
+    grids = pick_runs(a.runs, a.adj, a.version, a.extend)
     for grid in grids.values():
         print(report(grid))
     if a.out_dir:

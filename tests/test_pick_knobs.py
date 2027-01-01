@@ -450,6 +450,89 @@ def _edit(path, **over):
     path.write_text(json.dumps({**json.loads(path.read_text()), **over}))
 
 
+def _split(tmp_path, moved, task="gsm8k-train"):
+    """One run with every setting, and the same records as two runs: ``moved`` says which settings came later."""
+    full = make_run(tmp_path, "full", task, cal_configs())
+    rows = [json.loads(x) for x in (full / "t12.shard0of1.jsonl").read_text().splitlines()]
+    out = [full]
+    for name, keep in (("first", lambda r: not moved(r)), ("later", moved)):
+        run = tmp_path / name
+        run.mkdir()
+        (run / "t12.shard0of1.meta.json").write_text((full / "t12.shard0of1.meta.json").read_text())
+        _edit(run / "t12.shard0of1.meta.json", configs_sha256=name)
+        code = {"git_commit": "c0" if name == "first" else "c1"}
+        (run / "t12.shard0of1.jsonl").write_text("".join(json.dumps({**r, **code}) + "\n" for r in rows if keep(r)))
+        out.append(run)
+    return out
+
+
+def _slow(r):
+    return r["policy"] == "threshold" and r["n_forward"] > 64              # 2 and 2.67 tokens per step
+
+
+def test_a_later_run_extends_the_first_as_if_they_were_one(tmp_path):
+    full, first, later = _split(tmp_path, _slow)
+    want, got = pk.pick_runs([full])["gsm8k-train"], pk.pick_runs([first], extend=[later])["gsm8k-train"]
+    assert got["configs"] == want["configs"] and got["picks"] == want["picks"]
+    cal, one = got["calibration"], want["calibration"]
+    added = [k for k, m in cal["settings"].items() if m["ms_per_forward"] is None]       # not timed on the same node
+    assert added == ["threshold[tau=0.95]", "threshold[tau=0.99]"]
+    assert cal["settings"] == {k: {**m, "ms_per_forward": None} if k in added else m for k, m in one["settings"].items()}
+    assert (cal["configs_sha256"], cal["git_commits"]) == ("first", ["c0"]) and "extended_by" not in one
+    assert cal["extended_by"] == [{"configs_sha256": "later", "git_commits": ["c1"], "settings": added}]
+    pk.main([str(first), "--extend", str(later), "--out-dir", str(tmp_path / "o")])
+    assert json.loads((tmp_path / "o" / "t12_grid_gsm8k-train.json").read_text())["configs"] == want["configs"]
+
+
+def test_a_run_that_is_not_the_same_cell_extends_nothing(tmp_path):
+    _, first, later = _split(tmp_path, _slow)
+    log, meta = later / "t12.shard0of1.jsonl", later / "t12.shard0of1.meta.json"
+    rows = log.read_text().splitlines()
+    with pytest.raises(SystemExit, match="repeats settings"):
+        pk.pick_runs([first], extend=[later, later])
+    log.write_text("\n".join(x for x in rows if json.loads(x)["doc_id"]) + "\n")
+    with pytest.raises(SystemExit, match="other problems"):
+        pk.pick_runs([first], extend=[later])
+    log.write_text("\n".join(rows) + "\n")
+    for field in ("model", "calibrator_sha256_by_kind", "gen_length"):
+        was = meta.read_text()
+        _edit(meta, **{field: 128})
+        with pytest.raises(SystemExit, match=field):
+            pk.pick_runs([first], extend=[later])
+        meta.write_text(was)
+    with pytest.raises(SystemExit, match="no run of that task"):
+        pk.pick_runs([], extend=[later])
+
+
+def test_a_later_run_extends_no_test_task(tmp_path):
+    _, first, later = _split(tmp_path, _slow, "gsm8k")
+    with pytest.raises(SystemExit, match="only a knob run on a train split"):
+        pk.pick_runs([first], extend=[later])
+
+
+@pytest.mark.parametrize("passes, later, refused", [
+    # the run ends at this many passes per problem, of 256 tokens; the later run brings the setting at ``later``
+    (127, None, "target 2"),                        # slowest at 2.67, and nobody tried a slower one
+    (95, 96, None),                                 # 2.67 is the slower one that was tried: it serves 2, flagged
+    (95, 32, "target 2"),                           # the later run is at the other end: nobody tried a slower one
+    (63, 64, "two speeds picked"),                  # slowest at 4 after all: it would serve 2 and 4
+    (47, 48, "target 4")])                          # at 5.33: 4 is refused
+def test_the_slowest_setting_serves_2_only_after_slower_ones_were_tried(tmp_path, passes, later, refused):
+    """Deviation 37."""
+    full, first, more = _split(tmp_path, lambda r: r["policy"] == "threshold" and r["n_forward"] == later)
+    log = first / "t12.shard0of1.jsonl"
+    rows = [json.loads(x) for x in log.read_text().splitlines()]
+    log.write_text("".join(json.dumps(r) + "\n" for r in rows if r["policy"] != "threshold" or r["n_forward"] <= passes))
+    extend = [more] if later else []
+    if refused:
+        with pytest.raises(SystemExit, match=refused):
+            pk.pick_runs([first], extend=extend)
+        return
+    picks = [p for p in pk.pick_runs([first], extend=extend)["gsm8k-train"]["picks"] if p["policy"] == "threshold"]
+    assert [p["unmatched_at_target"] for p in picks] == [True, False, False, False]
+    assert picks[0]["achieved_tokens_per_step"] == pytest.approx(256 / 96)
+
+
 def test_a_manifest_of_the_train_split_is_refused_for_a_test_run(tmp_path):
     run = make_run(tmp_path, "cal", "gsm8k", cal_configs())
     pk.load_run(run)
@@ -558,3 +641,14 @@ def test_the_g3_knob_grid_can_be_read_by_run_t12_and_rises_in_speed():
             axis = [pk._axis(p, c) for c in cfgs if c["policy"] == p and c.get("adj") == adj]
             assert axis == sorted(axis) and len(set(axis)) == len(axis) >= 6
             [pk._coords(p, c) for c in cfgs if c["policy"] == p]
+
+
+def test_the_pilot_needs_no_rule_for_a_missed_4():
+    """Deviation 37: the numbers of its paragraph on Dream MBPP, from the committed speeds of Ada job 160211."""
+    _, by = pk.load_run(ROOT / "artifacts" / "t12" / "g3-dream-floor-mbpp")
+    grid = {pk.config_key(c) for c in json.loads((ROOT / "prereg" / "g3_knobs.json").read_text())["configs"]}
+    speed = {k: pk.aggregate_speed(rs, 256) for k, rs in by.items() if k in grid}
+    assert {k: round(v, 2) for k, v in speed.items()} == {
+        "threshold[tau=0.99]": 1.90, "entropy_bounded[gamma=0.005]": 1.71, "c3b[adj=0.0,beta=0.05]": 1.78,
+        "c3b_cut[tau=0.98]": 1.73, "c3b_cut_strict[tau=0.95]": 1.50}
+    assert all(len(rs) == 10 for rs in by.values()) and round(max(256 / r["n_forward"] for k in speed for r in by[k]), 1) == 3.2

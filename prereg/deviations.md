@@ -823,3 +823,24 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       The settings table shows all of them, and the text does not present the comparisons at 4 and 8 as KLASS as its authors use it. It also names the block length. (Range corrected after
       abhiraj's review, which found it: the first version had "about 0.6".)
     - *Known when this was written.* Speeds of 45 settings on one Dream GSM8K problem (Ada job 160175, stopped for this change; KLASS's fastest was at 4.65), and October's speeds. No accuracy.
+
+37. **Section 6: a knob run can be extended, and the slowest setting may stand for 2 tokens per step (2 Jan 2027, before any knob run was finished).** Dream fills what is left of the 256 tokens
+    after a short answer with end-of-text, a whole block per step at any cutoff. On the first four GSM8K problems its answers end at tokens 239, 90, 151 and 175, and the slowest threshold
+    setting, tau 0.99, runs at 2.5 tokens per step. `pick_knobs.py` would have refused such a cell after 10 hours.
+    - *Extension.* If a decoder's settings do not enclose a target on the 50 problems (2, 4 and 8; for the threshold and C3b also 10), it gets further settings along its path in a later run on the same
+      problems (`submit_g3.sh knobs <grid>`, `pick_knobs.py --extend`). They are set from speeds alone and committed before that run. The script refuses a later run with another model, other
+      problems or other inputs. Its code may be newer, so the grid names both commits, and its times per pass are left out, because its node may differ. So "the grid is extended by a PR" no longer means
+      decoding a cell again.
+    - *Still above 2.* If a decoder's slowest setting comes from such a later run, so that slower ones were tried, and is still more than 10% above 2, it takes that slot and is marked, as deviation 33 has it
+      for OSDT. Without a later run the script refuses. 2 is descriptive and in no test. A decoder that misses 4 or 8 is not served in this way: deviation 33 says what happens to the cell.
+    - *No rule for a missed 4.* If a decoder's slowest setting ran above 3.6 tokens per step, it would be picked for 2 and for 4, and the script would refuse the whole cell (only OSDT may hold one setting for
+      two targets). MBPP's short answers made this possible on Dream. A pilot on ten of its train problems (`prereg/g3_dream_floor_pilot.json`, Ada job 160211, `artifacts/t12/g3-dream-floor-mbpp`; speeds
+      only) says that it does not happen: the slowest settings of the grid run at 1.90 (threshold), 1.71 (entropy), 1.78 (C3b's budget), 1.73 and 1.50 (its two cutoffs), and at most at 3.2 on a single problem.
+      KLASS, OSDT, C3a and the two neighbour costs were not in it. On Dream's GSM8K their slowest settings are slower than the threshold's (1.1 to 2.1 against 2.5, ten problems). Should the
+      script refuse a cell for this reason after all, the rule is written then, from speeds and before any answer of the sweep exists.
+    - *What the paper says.* Tokens per step count this padding. The paper gives, for every setting, the share of its forward passes that is spent after the end of the answer: passes in which every committed
+      position lies after the first end-of-text token, over all passes; a problem that never stops counts as 0. Top-k, margin and PC-Sampler commit a fixed number everywhere, so a part of any
+      lead that a decoder with a cutoff or a budget has over them on Dream comes from the padding, and the paper says so. The same can happen in the main comparison, so the text names the shares of C3b
+      and of the threshold at 4 and at 8. They are read at exactly these speeds, off the same lines as the accuracies, because a setting may miss its target by 10% and the share rises with the speed. If the 95%
+      interval of their difference, from the same resamples, excludes 0, the paper says that a part of the difference in accuracy can come from there. (Reading and criterion added after abhiraj's review.)
+    - *Known when this was written.* Speeds on the first Dream GSM8K problems (Ada job 160191), on the ten MBPP problems of the pilot and on LLaDA's development problems. No accuracy.
