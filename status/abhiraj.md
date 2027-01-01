@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2027-01-01T14:19:47Z
+updated: 2027-01-01T14:49:12Z
 branch: abhiraj/c1-block-paper
 ---
-On Ada for parth: G3 fits (MBPP done, GSM8K running), osdt5 running; speed pilot next
+OSDT schedules in #126; #124, #125 PASS; GSM8K fits running on Ada, then the speed pilot
