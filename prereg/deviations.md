@@ -848,8 +848,11 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     - *What they are for.* To describe, not to test. Each row gives its speed, its accuracy, and the accuracy of C3b and of the threshold at that speed, each read off its own line; `---` if the
       line does not reach the speed. The rows enter no line, no speed slot and no verdict, and a problem that fails only in them still counts for the speeds of the main test. All twelve are shown
       whatever they say, and the paper claims neither a gain nor a loss from them.
-    - *Where they differ from the published results.* They are the authors' knobs in our decoder. Our blocks have 32 tokens; KLASS's scripts use 64 on LLaDA and no blocks on Dream, where more tokens can
-      be committed in one pass. Fast-dLLM's blocks have 32 as well, and its scripts cover GSM8K and HumanEval; MBPP takes the same 0.9. Prompts and scoring are ours. The caption says all this.
+    - *Where they differ from the published results.* They are the authors' knobs in our decoder: blocks of 32 tokens, no cache, our prompts and our scoring. KLASS's scripts use blocks of 64 on LLaDA and
+      none on Dream, where more tokens can be committed in one pass. Its Dream scripts also set temperature 0.2 and top-p 0.95. Its rule still commits the most probable token, as we do, and takes the
+      confidence before the temperature; the sample only decides which position is committed in a pass without a stable token, where we take the most confident one. Fast-dLLM's scripts
+      have blocks of 32 on LLaDA, and on Dream only with its cache: without it, the Dream code looks at the whole answer and commits at most 32 tokens per pass plus what earlier passes left
+      over. They cover GSM8K and HumanEval; MBPP takes the same 0.9. The caption says all this. (Dream's two differences added after abhiraj's review, before any sweep grid was written.)
     - *Conformal budgets.* Their table gets the share of passes after the end of the answer too, as deviation 37 promises for every setting.
     - *Known when this was written.* From Ada job 160191, the speeds of two of the twelve on seven or eight Dream GSM8K train problems: KLASS 1.9 and the threshold 3.2 tokens per step. C3b's line may
       not reach down to KLASS's there. From October's check of the decoder: the threshold at 0.9 on LLaDA was right on 169 of 200 GSM8K problems of split 0, with another prompt (Fast-dLLM's

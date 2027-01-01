@@ -1,8 +1,8 @@
 {
  "what": "Deviation 38: the settings that the authors of two baselines use, for rows that only describe; they enter no line, no speed slot and no verdict.",
  "sources": {
-  "klass": "github.com/shkim0116/KLASS at ad87ecbe9fdef4a6e93701afbc150cb9213fbcd7, scripts/{llada,dream}_{gsm8k,mbpp,humaneval}.sh: 256 tokens in 256 steps (so a pass without a stable token commits one), history 2. LLaDA in blocks of 64, Dream with no blocks; ours has blocks of 32 for both.",
-  "threshold": "github.com/NVlabs/Fast-dLLM at a9b81e4caa240c8cad4f7dc1889ff4852a0fca5b, v1/{llada,dream}/eval_{gsm8k,humaneval}.sh: 0.9 for both models, blocks of 32. There is no script for MBPP; it takes the same 0.9."
+  "klass": "github.com/shkim0116/KLASS at ad87ecbe9fdef4a6e93701afbc150cb9213fbcd7, scripts/{llada,dream}_{gsm8k,mbpp,humaneval}.sh: 256 tokens in 256 steps (so a pass without a stable token commits one), history 2. LLaDA in blocks of 64, Dream with no blocks; ours has blocks of 32 for both. Dream at temperature 0.2 and top-p 0.95, which only decide the position committed in a pass without a stable token (src/model/dream_klass.py commits the most probable token and takes the confidence before the temperature); ours takes the most confident position.",
+  "threshold": "github.com/NVlabs/Fast-dLLM at a9b81e4caa240c8cad4f7dc1889ff4852a0fca5b, v1/{llada,dream}/eval_{gsm8k,humaneval}.sh: 0.9 for both models. Blocks of 32 on LLaDA, and on Dream only with use_cache; without it, v1/dream/model/generation_utils.py has no blocks and commits at most 32 tokens per pass plus what earlier passes left over. Ours has blocks of 32 and no cache. There is no script for MBPP; it takes the same 0.9."
  },
  "settings": {
   "llada-8b-instruct": {

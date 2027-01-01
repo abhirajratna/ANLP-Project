@@ -26,8 +26,10 @@ The setting column leaves out KLASS's two fixed knobs, ``fallback`` and ``histor
 settings tables has to name them: "KLASS: history 2, fallback 1".  The caption of g3_guaranteed.tex has to say what
 its last column means: the share of wrong commits per step, averaged over states and problems, not the accuracy;
 "conditional": if test problems are like train problems; "not exact": the budget was calibrated on the other half.
-The caption of g3_published.tex has to say that the blocks are ours, of 32 tokens, where KLASS's authors use 64 on LLaDA
-and none on Dream, that 0.9 is the threshold of Fast-dLLM, which has no script for MBPP, and that the rows are not tested.
+The caption of g3_published.tex has to say that the rows are not tested, and that the decoder is ours, with blocks of 32 and no
+cache.  KLASS's authors use blocks of 64 on LLaDA and none on Dream, where a pass without a stable token commits a position
+drawn at temperature 0.2.  0.9 is the threshold of Fast-dLLM, which has blocks of 32 on LLaDA, on Dream only with its cache,
+and no script for MBPP.
 
 Nothing is computed here: each number and each verdict is the main test's own.  Accuracies and differences
 are fractions with 3 decimals, as in the rest of the paper.  A row at a baseline's end setting, because it cannot
