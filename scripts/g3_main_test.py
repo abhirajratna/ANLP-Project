@@ -126,6 +126,8 @@ def load_cell(run, grid_path, verdicts_path=None) -> dict:
     lost = [(k, d) for k in keys + more for d in docs if (k, d) not in rec]
     if len(docs) != SIZE[task] or lost:
         raise SystemExit(f"{run}: {len(docs)} of {SIZE[task]} problems, {len(lost)} records missing, e.g. {lost[:3]}")
+    if any(s.get("workers", 1) > 1 for x in metas for s in x["starts"]):        # their times overlap: no decoder's own
+        rec = {k: (*v[:2], np.nan, v[3]) for k, v in rec.items()}
     get = lambda i, of=keys: np.array([[rec[k, d][i] for d in docs] for k in of], float).reshape(len(of), len(docs))
     apart = {"keys": more, "nfe": get(0, more), "right": get(1, more), "after_end": get(3, more),
              "published": published["configs"],

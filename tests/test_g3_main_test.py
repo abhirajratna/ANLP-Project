@@ -359,6 +359,19 @@ def test_a_real_run_is_read(real):
         (keys[1], {"full": G.B.CONDITIONAL, "split1": G.B.CONDITIONAL})]
 
 
+def test_times_of_a_run_with_two_workers_are_not_reported(real):
+    run_dir, grid, verdicts, _ = real
+    c = G.load_cell(run_dir, grid, verdicts)
+    assert np.isfinite(c["seconds"]).all()
+    p = sorted(Path(run_dir).glob("*.meta.json"))[1]
+    m = json.loads(p.read_text())
+    m["starts"][0]["workers"] = 2
+    p.write_text(json.dumps(m))
+    d = G.load_cell(run_dir, grid, verdicts)
+    assert np.isnan(d["seconds"]).all() and G.ms_per_pass(d, np.ones(6, bool)) == [None] * 2
+    assert (d["nfe"] == c["nfe"]).all() and (d["right"] == c["right"]).all() and (d["after_end"] == c["after_end"]).all()
+
+
 def test_a_setting_that_no_table_would_show_is_refused(real, sweep, tmp_path):
     _, grid, _, _ = real
     d = json.loads(grid.read_text())

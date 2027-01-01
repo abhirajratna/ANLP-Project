@@ -275,6 +275,69 @@ def test_a_failing_problem_is_recorded_and_the_sweep_goes_on(tmp_path):
     assert recs[1]["completion"] is None and "non-finite" in recs[1]["error"]
 
 
+def _by_pair(path):
+    return {(r["config"], r["doc_id"]): {k: v for k, v in r.items() if k not in ("seconds", "run_id")} for r in _read(path)}
+
+
+def test_workers_decode_at_the_same_time_and_write_the_records_of_one(tmp_path):
+    """Also C3a's log of each step, which a policy object holds: the workers must not share one."""
+    pytest.importorskip("torch")
+    import threading
+
+    from c3.traces.models import ToyDiffusionLM
+    from test_c3a_policy import _calibrator
+
+    class Meets(ToyDiffusionLM):
+        """Every pass waits until the other worker is in a pass too; alone it gives up after a while."""
+        met, barrier = 0, threading.Barrier(2)
+
+        def logits(self, input_ids):
+            try:
+                self.barrier.wait(.5)
+                type(self).met += 1
+            except threading.BrokenBarrierError:
+                pass
+            return super().logits(input_ids)
+
+    cfgs = [{"policy": "c3a", "alpha": 0.3}, {"policy": "topk_conf", "k": 4}, {"policy": "klass", "tau": .3, "eps_kl": 1., "history": 2, "fallback": 1}]
+    cal = {"context_logistic": _calibrator()}
+    one = _sweep(tmp_path / "one", ToyDiffusionLM(noise_dispersion=0.3), cfgs, calibrators=cal)
+    two = _sweep(tmp_path / "two", Meets(noise_dispersion=0.3), cfgs, calibrators=cal, workers=2)
+    assert Meets.met > 10
+    assert _by_pair(one) == _by_pair(two) and len(_read(two)) == 9
+    workers = [json.loads((p.parent / "t12.shard0of1.meta.json").read_text())["starts"][0]["workers"] for p in (one, two)]
+    assert workers == [1, 2]
+    two.write_text("".join(two.read_text().splitlines(True)[:4]))                 # a job cut off, resumed by three
+    _sweep(tmp_path / "two", ToyDiffusionLM(noise_dispersion=0.3), cfgs, calibrators=cal, workers=3)
+    assert _by_pair(one) == _by_pair(two) and len(_read(two)) == 9
+
+
+def test_an_error_in_one_worker_ends_the_run(tmp_path):
+    pytest.importorskip("torch")
+    from c3.traces.models import ToyDiffusionLM
+
+    class Breaks(ToyDiffusionLM):
+        says = "a bug"
+
+        def logits(self, input_ids):
+            if input_ids.shape[1] == len(task_prompt("gsm8k", _recs()[1], ChatTok())) + 16:
+                raise RuntimeError(self.says)
+            return super().logits(input_ids)
+
+    cfg = [{"policy": "topk_conf", "k": 4}]
+    with pytest.raises(RuntimeError, match="a bug"):
+        _sweep(tmp_path / "a", Breaks(), cfg, workers=2)
+
+    class Full(Breaks):
+        says = "CUDA out of memory"
+
+    # Alone it is a failure of this problem; beside another worker it may be the other's, so nothing is recorded.
+    assert [r["error"] is None for r in _read(_sweep(tmp_path / "b", Full(), cfg))] == [True, False, True]
+    with pytest.raises(SystemExit, match="--workers 1"):
+        _sweep(tmp_path / "c", Full(), cfg, workers=2)
+    assert all(r["error"] is None for r in _read(tmp_path / "c" / "out" / "t12.shard0of1.jsonl"))
+
+
 def test_c3a_runs_through_the_sweep_and_logs_every_step(tmp_path):
     pytest.importorskip("torch")
     from c3.traces.models import ToyDiffusionLM

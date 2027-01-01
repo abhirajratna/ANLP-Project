@@ -51,8 +51,10 @@ import argparse
 import json
 import os
 import sys
+import threading
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -357,12 +359,12 @@ def done_pairs(path: Path) -> set:
     return done
 
 
-def open_run(meta_path: Path, meta: dict, allow_mixed_commits: bool) -> dict:
+def open_run(meta_path: Path, meta: dict, allow_mixed_commits: bool, workers: int = 1) -> dict:
     """The run's meta: new, or the existing one if ``meta`` is the same run (then this
     start is appended to its ``starts``).  Refuses to resume into a different run."""
     start = {"at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
              "git_commit": meta["provenance"].get("git_commit"),
-             "git_dirty": meta["provenance"].get("git_dirty")}
+             "git_dirty": meta["provenance"].get("git_dirty"), "workers": workers}
     if not meta_path.exists():
         meta = {**meta, "run_id": uuid.uuid4().hex[:12], "starts": [start]}
     else:
@@ -386,13 +388,18 @@ def open_run(meta_path: Path, meta: dict, allow_mixed_commits: bool) -> dict:
 
 def run_sweep(model, tok, records, prompts, configs, out: Path, stem: str, meta: dict,
               calibrators: dict | None = None, log_freq=None, clamp: bool = False, until=None,
-              allow_mixed_commits: bool = False, osdt: dict | None = None) -> Path:
-    """Decode every (problem, configuration) not yet recorded; problems are the outer loop."""
+              allow_mixed_commits: bool = False, osdt: dict | None = None, workers: int = 1) -> Path:
+    """Decode every (problem, configuration) not yet recorded; problems are the outer loop.
+
+    ``workers`` threads share the one model, each on a problem of its own.  A model laid out over two
+    GPUs uses them in turn, so a second worker fills the idle one.  The forward passes stay those of one
+    worker (one problem each), and so do the records, but for their order and ``seconds``."""
     # Before the run is opened: a grid that cannot be built must not leave a meta behind.
-    policies = [(config_key(c), c, build_policy(c, calibrators, log_freq, clamp, osdt))
-                for c in configs]
+    # A set of policies per worker: C3a and C3b keep a log of the problem they are on.
+    grids = [[(config_key(c), c, build_policy(c, calibrators, log_freq, clamp, osdt))
+              for c in configs] for _ in range(workers)]
     out.mkdir(parents=True, exist_ok=True)
-    meta = open_run(out / f"{stem}.meta.json", meta, allow_mixed_commits)
+    meta = open_run(out / f"{stem}.meta.json", meta, allow_mixed_commits, workers)
     stamp = {"run_id": meta["run_id"], "precision": meta["precision"],
              "git_commit": meta["starts"][-1]["git_commit"]}
     rec_path = out / f"{stem}.jsonl"
@@ -400,34 +407,66 @@ def run_sweep(model, tok, records, prompts, configs, out: Path, stem: str, meta:
     done = done_pairs(rec_path)
     stops = stop_ids(tok)
     print(f"[t12] {meta['task']} {meta['half']}: {len(records)} problems, {len(configs)} "
-          f"configurations, {len(done)} records already done (run {meta['run_id']})", flush=True)
+          f"configurations, {len(done)} records already done (run {meta['run_id']}), "
+          f"{workers} worker(s)", flush=True)
     t_all, n_new = time.time(), 0
+    todo, lock, stop = iter(records), threading.Lock(), threading.Event()
     with rec_path.open("a", encoding="utf-8") as fh:
-        for r in records:
-            d = int(r["doc_id"])
-            for key, cfg, policy in policies:
-                if (key, d) in done:
-                    continue
-                if hasattr(policy, "log"):
-                    policy.log = []
-                rec = {"config": key, **cfg, "task": meta["task"], "doc_id": d, **stamp}
-                try:
-                    g = generate(model, prompts[d], policy, stops, meta["gen_length"],
-                                 meta["block_length"])
-                except (FloatingPointError, MemoryError, RuntimeError) as exc:
-                    if isinstance(exc, RuntimeError) and "out of memory" not in str(exc).lower():
-                        raise
-                    _free_cuda()
-                    rec.update({"completion": None, "error": f"{type(exc).__name__}: {exc}"})
-                else:
-                    text = tok.decode(g["completion_ids"], skip_special_tokens=True)
-                    rec.update({"completion": cut_at_strings(text, until), **g, "error": None})
-                if getattr(policy, "log", None) is not None:
-                    rec["c3a_steps"] = policy.log
-                fh.write(json.dumps(rec) + "\n")
-                fh.flush()
-                os.fsync(fh.fileno())
-                n_new += 1
+        def one(d: int, key: str, cfg: dict, policy) -> dict:
+            if hasattr(policy, "log"):
+                policy.log = []
+            rec = {"config": key, **cfg, "task": meta["task"], "doc_id": d, **stamp}
+            try:
+                g = generate(model, prompts[d], policy, stops, meta["gen_length"],
+                             meta["block_length"])
+            except (FloatingPointError, MemoryError, RuntimeError) as exc:
+                oom = "out of memory" in str(exc).lower()
+                if isinstance(exc, RuntimeError) and not oom:
+                    raise
+                if workers > 1 and not isinstance(exc, FloatingPointError):
+                    # The other worker's memory may be the cause: not a failure of this setting.
+                    raise SystemExit(f"out of memory with {workers} workers on problem {d}, {key}: "
+                                     f"resume the run with --workers 1") from exc
+                _free_cuda()
+                rec.update({"completion": None, "error": f"{type(exc).__name__}: {exc}"})
+            else:
+                text = tok.decode(g["completion_ids"], skip_special_tokens=True)
+                rec.update({"completion": cut_at_strings(text, until), **g, "error": None})
+            if getattr(policy, "log", None) is not None:
+                rec["c3a_steps"] = policy.log
+            return rec
+
+        def work(policies) -> None:
+            nonlocal n_new
+            try:
+                while not stop.is_set():
+                    with lock:
+                        r = next(todo, None)
+                    if r is None:
+                        return
+                    d = int(r["doc_id"])
+                    for key, cfg, policy in policies:
+                        if (key, d) in done:
+                            continue
+                        if stop.is_set():
+                            return
+                        line = json.dumps(one(d, key, cfg, policy)) + "\n"
+                        with lock:
+                            fh.write(line)
+                            fh.flush()
+                            os.fsync(fh.fileno())
+                            n_new += 1
+            except BaseException:
+                stop.set()                     # the others finish their record and stop
+                raise
+
+        if workers == 1:
+            work(grids[0])
+        else:
+            with ThreadPoolExecutor(workers) as pool:
+                jobs = [pool.submit(work, g) for g in grids]
+            for j in jobs:
+                j.result()
     print(f"[t12] {n_new} new records in {time.time() - t_all:.0f} s -> {rec_path}", flush=True)
     return rec_path
 
@@ -477,6 +516,9 @@ def main() -> int:
                     help="background text for PC-Sampler's p_D (reserve docs; never scored)")
     ap.add_argument("--gen-length", type=int, default=256)
     ap.add_argument("--block-length", type=int, default=32)
+    ap.add_argument("--workers", type=int, default=1,
+                    help="problems decoded at a time, by threads that share the model; 2 when it lies over two "
+                         "GPUs.  The records are those of 1, but their seconds no longer time a decoder")
     ap.add_argument("--shard", type=int, default=0)
     ap.add_argument("--num-shards", type=int, default=1)
     ap.add_argument("--allow-mixed-commits", action="store_true")
@@ -485,6 +527,8 @@ def main() -> int:
     a = ap.parse_args()
     if a.half != "fit" and a.task.endswith("-train"):
         raise SystemExit(f"{a.task} is fitting data only: use --half fit")
+    if a.workers < 1:
+        raise SystemExit("--workers must be at least 1")
     if a.half != "all" and not a.manifest:
         raise SystemExit("--half fit/report needs --manifest")
     if (a.configs is None) == (a.profile_osdt is None):
@@ -576,7 +620,7 @@ def main() -> int:
                     osdt_schedule_sha256=sha256_file(a.osdt_schedule))
     run_sweep(model, tok, records, prompts, configs, Path(a.out_dir),
               f"t12.shard{a.shard}of{a.num_shards}", meta, calibrators, log_freq, a.clamp,
-              until, a.allow_mixed_commits, osdt)
+              until, a.allow_mixed_commits, osdt, a.workers)
     return 0
 
 
