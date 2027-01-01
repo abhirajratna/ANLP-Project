@@ -675,7 +675,8 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
 33. **Section 6: what the full test sweep has to show (31 Dec 2026; revised 1 Jan 2027 after abhiraj's and ojas's reviews;
     before any development decode, any fit on the train traces and any C3b decode of a `split == 1` problem).** Deviation 26 says
     what is run. It did not say which comparison is the result, at which speeds, or how several tests are handled. For the full
-    sweep this replaces deviation 17's matching rule, resamples and main table; October's numbers keep them.
+    sweep this replaces deviation 17's matching rule, resamples and main table, and its "no Holm family and no declaration rule";
+    October's numbers keep them and stay exploratory.
     - *Known when this was written.* October's sweep of LLaDA on `split == 1` (GSM8K 659 problems, MBPP 121): C3a was level
       with the threshold at 2 and 4 tokens per step and 6.4 points below it at 8 on GSM8K, and level at all three speeds on MBPP,
       where at 8 the threshold solved only 9% and top-k 3%. C3b's results on the traces of `split == 0` (deviation 30) are known
@@ -687,15 +688,20 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       A cell is a model and a task: LLaDA and Dream on GSM8K (1,319) and MBPP (500). HumanEval has 164 problems and no
       fitting data: it is reported whole, with MBPP's fits, and takes part in no test. The five MBPP train problems that repeat
       a test problem are in no fit (deviation 28).
-    - *Settings.* C3b here means its four speed-matched settings, aimed at 2, 4, 8 and 10 tokens per step from the train split.
+    - *Settings.* C3b here means its speed-matched settings, four unless the next point adds one, aimed at 2, 4, 8 and 10 tokens per step from the train split.
       The threshold has the same four, so that 8 lies between two settings. Rows at a conformal budget never enter a line.
     - *Speed.* Each decoder's accuracy is read at exactly 4 and 8 tokens per step, on the straight line in log2(speed)
       between its two neighbouring settings on the same problems. If a target is outside, the line is extended by at
       most 10% of the target, and only from two settings whose speeds differ by at least 5%. Speeds are taken over
       the problems that every setting of the cell finished, at least 95% of them; accuracy counts all, a failure as wrong.
       Whether a target is reached is decided once per cell, on the full test set, and kept in every resample and on `split == 1`.
-      All speeds are read before any answer is scored. If C3b or the threshold misses 4 or 8 in a cell, it gets a new
-      setting then, from speed alone. No setting is added after an answer is scored.
+      All speeds are read before any answer is scored. If C3b or the threshold then misses 4 or 8 in a cell, it gets one more
+      setting there, once. A missed target lies outside the line, so its knob is extrapolated, in the coordinates of
+      `pick_knobs.py`: on the line through the decoder's two settings nearest the target in this cell, log(speed) against the
+      knob, extended to 10 tokens per step if the decoder is too slow for the target and to 2 if it is too fast. The new setting is decoded
+      alone, on every problem of the cell, and joins the line as a fifth; the other settings stay and are not decoded again. It is the only
+      setting fitted on test problems, `split == 1` included; it uses speeds and no answer, and the paper says where it was needed.
+      No setting is added after an answer is scored.
     - *Missing parts.* A target that either of the two still misses is dropped for both, and the cell uses the other one; the paper
       says so. If a cell has neither, has too few finished problems or is missing, the main test is not made: the other
       cells are printed with intervals and without a claim. The weights never change.
@@ -715,11 +721,12 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       printed with intervals and carry no claim. The differences at 4 and at 8 stand beside each average, with both
       accuracies, and the paper says so if their signs differ: where both decoders mostly fail, as on MBPP at 8 in October, a difference means little.
     - *Other baselines.* Top-k, margin, entropy, KLASS, PC-Sampler, OSDT and C3a, at 2, 4 and 8: paired differences with 95%
-      intervals, descriptive. A baseline that cannot reach a target (KLASS, perhaps OSDT) is taken at its end setting nearest the target,
-      and C3b and the threshold are read off their own lines at that setting's speed, in every resample. Nothing is decoded for
+      intervals, descriptive. A baseline that cannot reach a target (KLASS, perhaps OSDT) is taken at its end setting nearest the target
+      (the same one for two targets if need be), and C3b and the threshold are read off their own lines at that setting's speed, in every resample. Nothing is decoded for
       it; this replaces the second half of deviation 32 (c). The table marks such a row.
       "C3b beats every baseline" is written only for a cell claimed as a gain, if every one of these differences at 4 and at 8 has its 95% interval
-      above 0 and its 90% interval on `split == 1` above 0. If a row is marked, the sentence names the speed.
+      above 0 and its 90% interval on `split == 1` above 0. All eight, the threshold included, must be in the cell. If a row is marked,
+      the sentence names the speed.
     - *What it can detect.* From October's paired differences, the 95% interval alone finds a true gain with 80% power at about 2 to 4 points
       in a GSM8K cell, 2.5 to 4.5 in an MBPP cell (before Holm, which needs about 1.2 times more) and 1.2 to 2.6 for the mean of the four.
       The condition on `split == 1` raises these by about a quarter, to 1.5 to 3.2 for the mean. The lower ends take C3b to differ from the
