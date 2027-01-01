@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2027-01-01T15:38:23Z
+updated: 2027-01-01T15:40:45Z
 branch: parth/c3-paper-macros
 ---
-#129 merged; #128 (G3 tables) fixed after review @ c8720888, waiting for a second look; next: the speed pilot's grid
+#128 (G3 tables) waits for a second look; speed figure pushed on top of it; next: the speed pilot's grid
