@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2027-01-01T20:39:57Z
-branch: parth/paper-sec6
+updated: 2027-01-01T21:05:03Z
+branch: main
 ---
-G3: cutoff speed run 160149 and timing run 160150 on Ada, both end by ~22:30Z, then the cutoff grid PR. #142 waits for abhiraj's review; #138 (draft) @ 6c616005 has the budget/cutoff/label table
+G3: cutoff speed run 160149 ends ~22:30Z, then grid PR + 500-problem run; knob run 160175 (Dream GSM8K) submitted from 1bbe8209; LLaDA knob cells offered to abhiraj
