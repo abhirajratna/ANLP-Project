@@ -30,7 +30,7 @@ def make_cell(model, task, acc, speed=SPEED, seed=0, n=None):
             nfe.append(256 / x * w)
             right.append((u < acc(p, x, np.array(docs))).astype(float))
     return {"model": model, "task": task, "docs": docs, "settings": settings, "keys": sum(settings.values(), []),
-            "nfe": np.array(nfe), "right": np.array(right), "gen_length": 256, "inputs": {}}
+            "nfe": np.array(nfe), "right": np.array(right), "seconds": .18 * np.array(nfe), "gen_length": 256, "inputs": {}}
 
 
 def run(acc, n_boot=400, **kw):

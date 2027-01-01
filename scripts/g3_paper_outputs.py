@@ -8,11 +8,17 @@ Writes macros_g3.tex and bare tabulars:
     g3_main.tex            C3b against the threshold at 4 and 8 tokens per step: both accuracies, the differences,
                            their average with its interval, and the sentence the rule allows
     g3_baselines_<model>.tex   C3b minus every baseline at 2, 4 and 8, with intervals
-    g3_settings_<task>.tex     every setting decoded: speed, accuracy, failed problems
+    g3_settings_<task>.tex     every setting decoded: speed, time per forward pass, accuracy, failed problems
+                               (KLASS's fixed knobs are left out, see below)
 
 The main table has a second row per cell for the report half (split == 1); the other two have a second file,
 ..._split1.tex.  Intervals are 95% on the full test set and 90% on the report half, as the rule reads them.
-HumanEval has no halves.  Each tabular fits the text width of the ACL style (455 pt).
+HumanEval has no halves.  Each tabular fits the text width of the ACL style (455 pt), as measured with the preamble
+of paper/main.tex (the ``times`` package makes \\texttt the wide Courier) and the longest knob values of the grids.
+
+The setting column leaves out KLASS's two fixed knobs, ``fallback`` and ``history``, only where they have the values
+1 and 2; any other value of either is printed, so the table never hides a setting that differs.  The caption of the
+settings tables has to name them: "KLASS: history 2, fallback 1".
 
 Nothing is computed here: each number and each verdict is the main test's own.  Accuracies and differences
 are fractions with 3 decimals, as in the rest of the paper.  A row at a baseline's end setting, because it cannot
@@ -44,6 +50,8 @@ VERDICT = {G.BETTER: "C3b better", G.WORSE: "C3b worse", "no difference detected
            "no claim: the main test was not made": "no claim (test not made)"}
 PART = {"full": ("ci", 95), "split1": ("ci90", 90)}        # the interval of each slice, and its level
 DASH, MARK = "---", "$^\\ddagger$"
+# A knob that every setting of a decoder holds fixed, at the value the caption names: printed only when it differs.
+FIXED = {"klass": {"history": "2", "fallback": "1"}}
 
 
 def num(x: float) -> str:
@@ -120,19 +128,31 @@ def baseline_table(r: dict, model: str, part: str) -> str:
     return tabular("llll", rows)
 
 
+def knobs(config: str) -> str:
+    """The setting column of a config key, ``policy[a=1,b=2]``: its knobs, without the fixed knobs of the decoder
+    (FIXED) that sit at their fixed value.  The same knob at another value is printed."""
+    policy, rest = config.split("[", 1)
+    shown = []
+    for knob in rest.rstrip("]").split(","):
+        name, _, value = knob.partition("=")
+        if FIXED.get(policy, {}).get(name) != value:
+            shown.append(knob)
+    return ", ".join(shown).replace("_", "\\_")
+
+
 def settings_table(r: dict, task: str, part: str) -> str:
     ci, level = PART[part]
-    rows = [f"Decoder & Setting & Tokens/step & Accuracy [{level}\\%] & Failed \\\\"]
+    rows = [f"Decoder & Setting & Tokens/step & ms/step & Accuracy [{level}\\%] & Failed \\\\"]
     for n in order(x for x in r["detail"] if parts(x)[1] == task):
         d, more = r["detail"][n][part], r["detail"][n]["inputs"].get("extra")
-        rows += ["\\midrule", f"\\multicolumn{{5}}{{l}}{{\\textbf{{{label(n)}}} ($N={d['n']}$)"
+        rows += ["\\midrule", f"\\multicolumn{{6}}{{l}}{{\\textbf{{{label(n)}}} ($N={d['n']}$)"
                  + ("; one setting added after its speeds were read (deviation 33)" if more else "") + "} \\\\"]
         for p in DECODER:
             for x in d["settings"].get(p, []):
-                knobs = x["config"].split("[", 1)[1].rstrip("]").replace("_", "\\_").replace(",", ", ")
-                rows.append(f"{DECODER[p][1]} & \\texttt{{{knobs}}} & ${x['tokens_per_step']:.2f}$ & {est(x['accuracy'], ci)} & "
+                rows.append(f"{DECODER[p][1]} & \\texttt{{{knobs(x['config'])}}} & ${x['tokens_per_step']:.2f}$ & "
+                            f"{DASH if x['ms_per_pass'] is None else format(x['ms_per_pass'], '.0f')} & {est(x['accuracy'], ci)} & "
                             f"{d['n_failed'][x['config']]} \\\\")
-    return tabular("llrlr", rows)
+    return tabular("llrrlr", rows)
 
 
 def macros(r: dict) -> list[tuple[str, str]]:

@@ -93,13 +93,15 @@ def load_cell(run, grid_path, verdicts_path=None) -> dict:
             v = verdict.get((r["run_id"], *k))
             if v is None and not bad and verdicts_path:
                 raise SystemExit(f"{verdicts_path}: no verdict for {k}")
-            rec[k] = (np.nan if bad else float(r["n_forward"]), (bool(v) and not bad) if verdicts_path else np.nan)
+            rec[k] = (np.nan if bad else float(r["n_forward"]), (bool(v) and not bad) if verdicts_path else np.nan,
+                      np.nan if bad else float(r.get("seconds") or np.nan))
     docs = sorted({d for _, d in rec})
     lost = [(k, d) for k in keys for d in docs if (k, d) not in rec]
     if len(docs) != SIZE[task] or lost:
         raise SystemExit(f"{run}: {len(docs)} of {SIZE[task]} problems, {len(lost)} records missing, e.g. {lost[:3]}")
     get = lambda i: np.array([[rec[k, d][i] for d in docs] for k in keys], float)
     cell = {"model": model, "task": task, "docs": docs, "keys": keys, "settings": settings, "nfe": get(0),
+            "seconds": get(2),
             "identity": _shardless(m), "extends": grid.get("extends"),
             "configs": {K.config_key(c): c for c in grid["configs"] if K.config_key(c) in keys},
             "right": get(1), "gen_length": int(m["gen_length"]), "manifest": m.get("manifest"),
@@ -164,6 +166,7 @@ def join(cell: dict, extra: dict) -> dict:
     out = {**cell, "settings": {p: v + extra["settings"].get(p, []) for p, v in cell["settings"].items()},
            "keys": cell["keys"] + extra["keys"], "configs": {**cell["configs"], **extra["configs"]},
            "nfe": np.vstack([cell["nfe"], extra["nfe"]]), "right": np.vstack([cell["right"], extra["right"]]),
+           "seconds": np.vstack([cell["seconds"], extra["seconds"]]),
            "extra": extra["keys"], "inputs": {**cell["inputs"], "extra": extra["inputs"]}}
     check_finished(out)
     return out
@@ -235,10 +238,19 @@ def plan(cell: dict) -> dict:
     return out
 
 
+def ms_per_pass(cell: dict, where: np.ndarray) -> list:
+    """Wall-clock milliseconds per forward pass of every setting, over the problems that all of them finished; None
+    if a time is missing.  A shard decodes a problem with every setting on one machine, so the settings compare."""
+    use = where & np.isfinite(cell["nfe"]).all(0)
+    t, n = cell["seconds"][:, use].sum(1), cell["nfe"][:, use].sum(1)
+    return [float(1000 * a / b) if np.isfinite(a) else None for a, b in zip(t, n)]
+
+
 def analyse_cell(cell: dict, counts: np.ndarray, where: np.ndarray, at: dict) -> tuple[dict, np.ndarray | None]:
     """(report, draws of C3b - threshold averaged over the main speeds); None if none can be compared."""
     c = curves(cell, counts, where)
-    table = {p: [{"config": k, "tokens_per_step": float(s[0, i]), "accuracy": estimate(a[:, i])}
+    ms = dict(zip(cell["keys"], ms_per_pass(cell, where)))
+    table = {p: [{"config": k, "tokens_per_step": float(s[0, i]), "ms_per_pass": ms[k], "accuracy": estimate(a[:, i])}
                  for i, k in enumerate(cell["settings"][p])] for p, (s, a) in c.items()}
     against, main = {p: {} for p in c if p != OURS}, {}
     for (p, t), how in at.items():
