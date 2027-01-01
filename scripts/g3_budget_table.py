@@ -26,7 +26,7 @@ from g3_paper_outputs import DASH, MODEL, TASK, est, label, num, order, parts, t
 from c3.provenance import sha256_file
 
 ALPHA = {.01: "AlphaOne", .025: "AlphaTwoHalf", .05: "AlphaFive", .1: "AlphaTen"}      # percent, in letters
-SCOPE = {CONDITIONAL: "full test set (conditional)", SPLIT1: "report half only", None: "none"}
+SCOPE = {CONDITIONAL: "full test set (conditional)", SPLIT1: "report half (not exact)", None: "none"}
 OVER = "$^\\dagger$"
 
 
@@ -103,7 +103,14 @@ def main(argv=None) -> int:
             + "".join(f"% {Path(p).name} sha256 {sha256_file(p)}\n" for p in a.transfer)
             + "".join(f"% NOTE {n}: kept at alpha {x['alpha']:g} with a risk above it; the paper says so\n"
                       for n, d in cells.items() for x in d["levels"] if over(x))
-            + "% NOTE the guarantee on the full test set is conditional on train and test problems being exchangeable\n")
+            + "% NOTE the guarantee on the full test set is conditional on train and test problems being exchangeable\n"
+            + "".join(f"% NOTE {n}: recalibrated at alpha {x['alpha']:g}; the guarantee on the report half is not exact, because "
+                      "the documents that triggered the recalibration also set the budget (deviation 28)\n"
+                      for n, d in cells.items() for x in d["levels"] if x["guarantee"] == SPLIT1)
+            + "".join(f"% NOTE {n}: at alpha {x['alpha']:g} a fit-half budget is shown but not used: the rule recalibrates only "
+                      "a train budget that failed, and train gave none\n" for n, d in cells.items() for x in d["levels"]
+                      if not x["train"]["usable"] and x["recalibrated_on_split0"]["usable"])
+            + "% NOTE the last risk column is measured on the documents that set its budget, so it is no check of it\n")
     out = Path(a.out_dir)
     out.mkdir(parents=True, exist_ok=True)
     for name, text in (("g3_budgets.tex", table(cells)), ("macros_g3_budgets.tex", "".join(

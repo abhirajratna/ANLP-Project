@@ -41,14 +41,19 @@ def test_every_level_has_its_numbers_and_its_scope(made):
 def test_a_kept_budget_above_alpha_is_marked(made):
     marked = [r for r in made["g3_budgets.tex"].splitlines() if "dagger" in r]
     assert len(marked) == 1 and marked[0].startswith("$0.05$") and "0.051" in marked[0]
-    assert "NOTE dream-7b-instruct/gsm8k: kept at alpha 0.05" in made["macros_g3_budgets.tex"]
+    for tex in made.values():                       # what the caption has to say
+        notes = [x for x in tex.splitlines() if x.startswith("% NOTE")]
+        assert sum("kept at alpha 0.05 " in x and "dream-7b-instruct/gsm8k" in x for x in notes) == 1
+        assert [x.split()[2:6] for x in notes if "not exact" in x] == [
+            ["llada-8b-instruct/gsm8k:", "recalibrated", "at", "alpha"]] * 2
+        assert ["dream-7b-instruct/mbpp: at alpha 0.025" in x for x in notes if "shown but not used" in x] == [True]
 
 
 def test_macros(made):
     mac = re.findall(r"\\newcommand\{\\CThreeGThreeBudget(\w+)\}\{(.*)\}", made["macros_g3_budgets.tex"])
     assert len(dict(mac)) == len(mac) and all(re.fullmatch("[A-Za-z]+", k) for k, _ in mac)
     mac = dict(mac)
-    assert mac["LladaGsmAlphaFiveScope"] == "report half only" and mac["DreamMbppAlphaTwoHalfScope"] == "none"
+    assert mac["LladaGsmAlphaFiveScope"] == "report half (not exact)" and mac["DreamMbppAlphaTwoHalfScope"] == "none"
     assert "DreamMbppAlphaTwoHalfTrainRisk" not in mac
     assert int(mac["Kept"]) + int(mac["Recalibrated"]) == int(mac["Checked"])
 
