@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2027-01-01T19:22:58Z
-branch: parth/c3b-safe-label
+updated: 2027-01-01T19:31:45Z
+branch: parth/c3b-cutoff
 ---
-C3b: deviation 34's result is in (the cutoff helps, not the label); building the cutoff policy + strict fit + speed grid; nothing scored
+C3: #140 open (deviation 35: C3b with a cutoff, both labels) - abhiraj reviews and runs the strict fit; nothing of the dev run is scored before it. Next: text of #138
