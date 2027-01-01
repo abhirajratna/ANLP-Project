@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2027-01-01T15:14:24Z
+updated: 2027-01-01T15:23:17Z
 branch: abhiraj/c1-block-paper
 ---
-Budget check (transfer) and the speed pilot running on Ada for parth
+Budget check in #129; speed pilot running on Ada, about 2.6 h left (not scored)
