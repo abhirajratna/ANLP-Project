@@ -345,15 +345,21 @@ def build_grid(task: str, meas: dict, n_problems: int, meta: dict) -> dict:
     }
 
 
-def pick_runs(run_dirs) -> dict[str, dict]:
-    """{task: grid} from fit-half calibration runs, one run per task."""
+def pick_runs(run_dirs, adj: float | None = None) -> dict[str, dict]:
+    """{task: grid} from fit-half calibration runs, one run per task.  ``adj``: the C3b variant to keep."""
     grids = {}
     for run in run_dirs:
         meta, by = load_run(run)
         task = meta["task"]
         if task in grids:
             sys.exit(f"two runs for task {task}: one calibration run per task")
-        meas, n = measure(by, int(meta["gen_length"]))
+        meas, n = measure(by, int(meta["gen_length"]))      # before the choice: every variant on the same problems
+        if adj is not None:
+            drop = [k for k, m in meas.items() if m["config"]["policy"] == "c3b"
+                    and float(m["config"].get("adj", 0.0)) != adj]
+            meas = {k: m for k, m in meas.items() if k not in drop}
+            if not any(m["config"]["policy"] == "c3b" for m in meas.values()):
+                sys.exit(f"{run}: no c3b setting with adj {adj:g}")
         grids[task] = build_grid(task, meas, n, meta)
     return grids
 
@@ -380,8 +386,10 @@ def main(argv=None) -> int:
     ap.add_argument("runs", nargs="+", help="fit-half calibration run directories, one per task")
     ap.add_argument("--out-dir", default=None,
                     help="write t12_grid_<task>.json here (default: print only)")
+    ap.add_argument("--adj", type=float, default=None,
+                    help="keep C3b at this neighbour cost, the choice of c3b_dev.py (deviation 32)")
     a = ap.parse_args(argv)
-    grids = pick_runs(a.runs)
+    grids = pick_runs(a.runs, a.adj)
     for grid in grids.values():
         print(report(grid))
     if a.out_dir:

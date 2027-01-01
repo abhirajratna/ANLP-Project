@@ -9,6 +9,10 @@
 #   bash slurm/submit_g3.sh test             # split == 0 of the test sets, for deviation 28's check
 #   bash slurm/submit_g3.sh dev <tag> <grid> <C3b calibrator> [limit]   # LLaDA, development problems
 #   bash slurm/submit_g3.sh fit              # C3a, and C3b with those features (after features)
+#   bash slurm/submit_g3.sh knobs            # speeds of every decoder's settings, 50 train problems (after fit, osdt)
+#   bash slurm/submit_g3.sh transfer         # do the conformal budgets hold on split 0? (after fit)
+#   bash slurm/submit_g3.sh sweep            # the full test sets, once; every input committed
+#   C3_TASKS=gsm8k bash slurm/submit_g3.sh extra <model> <grid>   # deviation 33's one more setting
 #   bash slurm/submit_g3.sh merge <run>
 #   bash slurm/submit_g3.sh features         # which features C3b uses (after merge)
 #   DRY_RUN=1 bash slurm/submit_g3.sh collect          # print the sbatch lines only
@@ -58,6 +62,34 @@ trace() {   # trace <run> <model> <task> [limit]
         slurm/collect_traces.sbatch
 }
 
+need() {   # every file exists and is committed as it is: the sweep must be reproducible from its commit
+    local f
+    for f in "$@"; do
+        [ -s "$f" ] || { echo "[g3] FATAL: $f is missing" >&2; exit 1; }
+        git ls-files --error-unmatch "$f" >/dev/null 2>&1 && git diff --quiet HEAD -- "$f" \
+            || { echo "[g3] FATAL: $f is not committed" >&2; exit 1; }
+    done
+}
+
+all_or_none() {   # a dry run first: one missing file must not leave half of the jobs submitted
+    [ -n "${DRY_RUN:-}" ] || DRY_RUN=1 bash slurm/submit_g3.sh "$@" > /dev/null
+}
+
+inputs() {   # inputs <model> <train task>: sets CALS and OSDT, the frozen inputs of knobs and sweep
+    local c3a="artifacts/c3/g3_$1_fp16_c3a-$2.json" c3b="artifacts/c3/g3_$1_fp16_c3b-$2.json"
+    OSDT="artifacts/c3/g3_osdt_$1_$2.json" CALS="$c3a;$c3b"
+    need "$c3a" "$c3b" "$OSDT"
+}
+
+sweep() {   # sweep <model> <task> <grid> <tag>
+    local model=$1 task=$2 grid=$3 tag=$4 fit="$2-train" shards="${C3_SHARDS:-4}"
+    [ "$task" != humaneval ] || fit=mbpp-train            # it has no train split (deviation 28)
+    inputs "$model" "$fit"; need "$grid"
+    submit "$tag" --array="0-$((shards - 1))" --job-name="c3-$tag" \
+        --export="ALL,C3_MODEL=$model,C3_TASK=$task,C3_HALF=all,C3_TAG=$tag,C3_NUM_SHARDS=$shards,C3_CONFIGS=$grid,C3_CALIBRATOR=$CALS,C3_OSDT_SCHEDULE=$OSDT" \
+        slurm/t12.sbatch
+}
+
 case "${1:-}" in
 osdt|osdt5)
     n=1; [ "$1" = osdt5 ] && n=5
@@ -91,13 +123,46 @@ features|fit)   # deviation 32, step 1, then the fits it decides, on the merged 
             --export="ALL,C3_STEP=$1,C3_RUN=$run,C3_MODEL=$m,C3_TASK=$t" slurm/c3b_features.sbatch
     done; done
     ;;
+transfer)   # LLaDA's split-0 test traces are C1's block-decoded runs, Dream's are the test stage's
+    for m in $MODELS; do for t in $TASKS; do
+        case "$m-$t" in
+            llada-8b-instruct-gsm8k) run=c1b-llada-instruct-gsm8k ;;
+            llada-8b-instruct-mbpp) run=c1b-llada-instruct-mbpp-fit ;;
+            *) run="g3test-$m-$t-split0" ;;
+        esac
+        submit "transfer:$m-$t" --job-name="c3-transfer-$m-$t" \
+            --export="ALL,C3_STEP=transfer,C3_RUN=$run,C3_MODEL=$m,C3_TASK=$t" slurm/c3b_features.sbatch
+    done; done
+    ;;
+knobs)
+    all_or_none knobs
+    need prereg/g3_knobs.json
+    for m in $MODELS; do for t in $TASKS; do t="$t-train"; inputs "$m" "$t"; extra=""
+        [ "$t" != gsm8k-train ] || extra=",C3_EXTRA_ARGS=--doc-ids artifacts/c3/g3_dev_docs_gsm8k-train.json"
+        submit "g3knobs-$m-$t" --job-name="c3-knobs-$m-$t" \
+            --export="ALL,C3_MODEL=$m,C3_TASK=$t,C3_HALF=fit,C3_LIMIT=50,C3_TAG=g3knobs-$m-$t,C3_CONFIGS=prereg/g3_knobs.json,C3_CALIBRATOR=$CALS,C3_OSDT_SCHEDULE=$OSDT$extra" \
+            slurm/t12.sbatch
+    done; done
+    ;;
+sweep)      # deviations 28 and 33; grids from pick_knobs.py and add_crc_budgets.py
+    all_or_none sweep
+    for m in $MODELS; do for t in ${C3_TASKS:-gsm8k mbpp humaneval}; do
+        fit="$t-train"; [ "$t" != humaneval ] || fit=mbpp-train
+        sweep "$m" "$t" "prereg/g3_grid_${m}_$fit.json" "g3-sweep-$m-$t"
+    done; done
+    ;;
+extra)      # only if g3_main_test.py --speeds shows a miss; the grid is its --extra-grid
+    m="${2:?usage: C3_TASKS=<task> submit_g3.sh extra <model> <grid>}" GRID="${3:?grid}"
+    case "$TASKS" in *" "*) echo "[g3] FATAL: set C3_TASKS to the one task of $GRID"; exit 1 ;; esac
+    sweep "$m" "$TASKS" "$GRID" "g3-extra-$m-$TASKS"
+    ;;
 merge)
     RUN="${2:?usage: submit_g3.sh merge <run>}"
     submit "merge:$RUN" --job-name="c3-merge-$RUN" --export="ALL,C3_RUN=$RUN,C3_GPUS=2" \
         slurm/merge_validate.sbatch
     ;;
 *)
-    sed -n '2,19p' "$0"
+    sed -n '2,23p' "$0"
     exit 2
     ;;
 esac
