@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2027-01-01T12:42:53Z
-branch: parth/c3-paper-macros
+updated: 2027-01-01T13:05:33Z
+branch: parth/g3-main-test
 ---
-#115 and #116 wait for re-review; #120 (Ada job for C3b step 1) for review. Nothing is fitted on the train traces before #115 merges. Ada unreachable here (VPN)
+#115 @ 453fcea1 and #116 @ 56ae5296 answer ojas's review, wait for re-review; #120 open. Nothing fitted before #115 merges. Ada unreachable here (VPN)
