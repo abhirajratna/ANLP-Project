@@ -1,0 +1,35 @@
+{
+ "what": "Deviations 34 and 35: C3b with a cutoff at 4 and 8 tokens per step, set by speed alone",
+ "task": "gsm8k-train",
+ "targets": [
+  4.0,
+  8.0
+ ],
+ "calibration": {
+  "model": "llada-8b-instruct",
+  "n_problems": 50,
+  "calibrator_sha256_by_kind": {
+   "position_logistic": "f4cdc289b61c5949e25bf4a8d734431de7d15ef17d3fc28fa43fc9616de50e8d",
+   "position_logistic_strict": "587824704b076dd1626ab4f2350a4747a2a2d9d4c030f68f42665ce21dc25eae"
+  },
+  "osdt_schedule_sha256": null
+ },
+ "configs": [
+  {
+   "policy": "c3b_cut",
+   "tau": 0.682
+  },
+  {
+   "policy": "c3b_cut",
+   "tau": 0.337
+  },
+  {
+   "policy": "c3b_cut_strict",
+   "tau": 0.473
+  },
+  {
+   "policy": "c3b_cut_strict",
+   "tau": 0.125
+  }
+ ]
+}
