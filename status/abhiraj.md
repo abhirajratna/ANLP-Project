@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2027-01-01T21:47:43Z
+updated: 2027-01-01T22:17:23Z
 branch: abhiraj/c1-block-paper
 ---
-#143 approved. LLaDA knob cells resubmitted with the 76-setting grid: 160224/160225 (bc62dc8d), queued behind dev run 159872 (2,492/6,000 at 21:44Z, no failures, ends ~02:00Z)
+#144 reviewed, two changes requested. Dev run 159872: 2,939/6,000 at 22:15Z, no failures, ends ~01:50Z, speeds only. LLaDA knob cells 160224/160225 queued behind it
