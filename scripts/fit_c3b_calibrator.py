@@ -581,6 +581,19 @@ def crc_dev(cal, tr: FitRows, names, ev: FitRows, alphas, grid, seed: int) -> li
     return out
 
 
+def chosen_features(step1, traces, arms, conformal_seed: int) -> dict:
+    """{option: features} of the set that ``c3b_feature_choice.py`` chose, for the traces it chose on."""
+    d = json.loads(Path(step1).read_text())
+    if d["inputs"]["traces"]["sha256"] != sha256_file(traces):
+        raise SystemExit(f"{step1} chose features on other traces than {traces}")
+    if sorted(d["arms"]) != sorted(arms) or d["conformal_seed"] != conformal_seed:
+        raise SystemExit(f"{step1} used other arms or another conformal seed than this fit")
+    s = d["sets"][d["chosen"]]
+    return {"position_features": [f for f in s["position_features"] if f not in STRUCTURAL_FEATURES],
+            "structural_features": [f for f in s["position_features"] if f in STRUCTURAL_FEATURES],
+            "field_features": list(s["field_features"])}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -596,6 +609,9 @@ def main() -> int:
     ap.add_argument("--structural-features", nargs="*", default=list(STRUCTURAL_FEATURES),
                     help="per-position, read off the canvas rather than the logits; these "
                          "are what the ranking is actually made of (see the docstring)")
+    ap.add_argument("--features", default=None, metavar="STEP1.json",
+                    help="the output of c3b_feature_choice.py on these traces: fit the set it "
+                         "chose (deviation 32); not with the three lists above")
     ap.add_argument("--block-length", type=int, default=32,
                     help="the block layout the decoder will use, for block_rel_pos")
     ap.add_argument("--active-block-only", action="store_true",
@@ -617,6 +633,11 @@ def main() -> int:
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     refuse_overwrite(a.out)
+    if a.features:
+        for k, v in chosen_features(a.features, a.traces, a.arms, a.conformal_seed).items():
+            if getattr(a, k) != ap.get_default(k):
+                raise SystemExit(f"--features sets --{k.replace('_', '-')}; do not give both")
+            setattr(a, k, v)
 
     split = load_split(a.manifest, trace_meta(a.traces).get("dataset"))
     # A block-decoded trace still holds every masked position of the span, so fitting on all
@@ -676,6 +697,8 @@ def main() -> int:
     cal.fit(model_rows.pos.ell, model_rows.pos.agree, model_rows.features(names),
             pool_weights(model_rows.pos))
     if not cal.converged:
+        if a.features:
+            raise SystemExit("the final fit did not converge; nothing is written")
         print("[c3b] WARNING: the final fit did not converge", flush=True)
     if cal.constant:
         print(f"[c3b] WARNING: {cal.constant} never varied in the model half", flush=True)
@@ -733,6 +756,7 @@ def main() -> int:
         "calibrator_fitted_on": "the model half of the fit half; the conformal budget is "
                                 "calibrated on the disjoint calibration half, and this is "
                                 "the calibrator that budget belongs to (see crc.split)",
+        "features_chosen_by": {"path": a.features, "sha256": sha256_file(a.features)} if a.features else None,
         "position_features": list(a.position_features),
         "structural_features": list(a.structural_features),
         "block_length": int(a.block_length),

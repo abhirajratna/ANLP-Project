@@ -125,3 +125,40 @@ def test_block_progress_counts_blocks_of_the_canvas_not_of_the_answer():
     got = fit.block_on_traces(df, np.array([True, True]), 32, 256)
     assert got["block_progress"].tolist() == [1 / 8] * 2 and got["block_mask_rate"].tolist() == [.25] * 2
     assert got["block_median_ell"].tolist() == [2., 2.]
+
+
+def test_the_fit_takes_the_chosen_features_and_no_others(tmp_path, monkeypatch):
+    path, man = _toy(tmp_path)
+    arms = ["--arms", "decoder:topk_conf:k2", "decoder:topk_conf:k4"]
+    step1, out = tmp_path / "step1.json", tmp_path / "c3b.json"
+    F.main(["--traces", str(path), "--manifest", str(man), "--n-boot", "50", "--folds", "2", *arms, "--out", str(step1)])
+    d = json.loads(step1.read_text())
+
+    def run(*more, traces=path, name=out):
+        monkeypatch.setattr(sys, "argv", ["fit", "--traces", str(traces), "--manifest", str(man), "--block-length", "8",
+                                          "--n-boot", "20", "--active-block-only", *arms, "--features", str(step1),
+                                          "--out", str(name), *more])
+        return fit.main()
+
+    for pick in F.SETS:
+        step1.write_text(json.dumps({**d, "chosen": pick}))
+        name = tmp_path / f"{pick}.json"
+        run(name=name)
+        got = json.loads(name.read_text())
+        want = F.SETS[pick]
+        assert got["position_features"] + got["structural_features"] == [f for f in want[0] if f not in fit.STRUCTURAL_FEATURES] + \
+            [f for f in want[0] if f in fit.STRUCTURAL_FEATURES]
+        assert got["field_features"] == list(want[1])
+        assert got["features_chosen_by"]["sha256"] == F.sha256_file(step1)
+        import c3b_dev                                   # the development decodes accept it
+        c3b_dev.check_features({"calibrator_sha256_by_kind": {"position_logistic": F.sha256_file(name)},
+                                "model": d["model"], "task": d["task"]}, name, step1)
+    with pytest.raises(SystemExit, match="do not give both"):
+        run("--field-features", "mask_rate")
+    with pytest.raises(SystemExit, match="another conformal seed"):
+        run("--conformal-seed", "5")
+    df = pd.read_parquet(path)
+    df.iloc[:-1].to_parquet(path, index=False)
+    with pytest.raises(SystemExit, match="other traces"):
+        run()
+    assert not out.exists()

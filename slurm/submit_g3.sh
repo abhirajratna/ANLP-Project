@@ -8,6 +8,7 @@
 #   bash slurm/submit_g3.sh collect          # LLaDA then Dream, GSM8K train (1,500) + MBPP train
 #   bash slurm/submit_g3.sh test             # split == 0 of the test sets, for deviation 28's check
 #   bash slurm/submit_g3.sh dev <tag> <grid> <C3b calibrator> [limit]   # LLaDA, development problems
+#   bash slurm/submit_g3.sh fit              # C3a, and C3b with those features (after features)
 #   bash slurm/submit_g3.sh merge <run>
 #   bash slurm/submit_g3.sh features         # which features C3b uses (after merge)
 #   DRY_RUN=1 bash slurm/submit_g3.sh collect          # print the sbatch lines only
@@ -84,10 +85,10 @@ dev)    # deviation 32, step 2: first prereg/g3_dev_speed.json with limit 50, th
         --export="ALL,C3_MODEL=llada-8b-instruct,C3_TASK=gsm8k-train,C3_HALF=fit,C3_TAG=$TAG,C3_NUM_SHARDS=$SHARDS,C3_CONFIGS=$GRID,C3_CALIBRATOR=$CAL${LIMIT:+,C3_LIMIT=$LIMIT},C3_EXTRA_ARGS=--doc-ids artifacts/c3/g3_dev_docs_gsm8k-train.json" \
         slurm/t12.sbatch
     ;;
-features)   # deviation 32, step 1, on the merged train traces; CPU only
+features|fit)   # deviation 32, step 1, then the fits it decides, on the merged train traces; CPU only
     for m in $MODELS; do for t in $TASKS; do t="$t-train"; run="g3-$m-$t"
-        submit "features:$run" --job-name="c3-features-$m-$t" \
-            --export="ALL,C3_RUN=$run,C3_MODEL=$m,C3_TASK=$t" slurm/c3b_features.sbatch
+        submit "$1:$run" --job-name="c3-$1-$m-$t" \
+            --export="ALL,C3_STEP=$1,C3_RUN=$run,C3_MODEL=$m,C3_TASK=$t" slurm/c3b_features.sbatch
     done; done
     ;;
 merge)
@@ -96,7 +97,7 @@ merge)
         slurm/merge_validate.sbatch
     ;;
 *)
-    sed -n '2,18p' "$0"
+    sed -n '2,19p' "$0"
     exit 2
     ;;
 esac
