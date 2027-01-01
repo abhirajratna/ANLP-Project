@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2027-01-01T15:49:27Z
+updated: 2027-01-01T15:55:09Z
 branch: parth/c3-paper-macros
 ---
-#128 merged (a1d2b9c2); #130 (speed figure) approved, merges when CI is green; next: check the speed pilot's grid and the C3b ranges in prereg/g3_knobs.json
+#128 and #130 merged: G3 tables and figure are on main; next: check the speed pilot's grid and the C3b ranges in prereg/g3_knobs.json
