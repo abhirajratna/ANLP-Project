@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2027-01-01T12:51:09Z
+updated: 2027-01-01T13:17:08Z
 branch: abhiraj/c1-block-paper
 ---
-g3 runs merged (#121); #115, #116, #120 PASS; will run step 1 (features) once #115 and #120 are merged
+#115 approved @ 453fcea1; #116 needs one line; step 1 (features) starts when #115 is merged; #121 ready to merge
