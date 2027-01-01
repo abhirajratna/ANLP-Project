@@ -705,7 +705,8 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       The paper says that C3b beats the threshold only if the 95% interval lies above 0 **and** the 90% interval of the same quantity
       on `split == 1` alone lies above 0. The first draft asked only for the same sign there, which protects against almost nothing: half of
       the full set is `split == 0`, on which C3b was designed. In abhiraj's simulation, an advantage of 1 point that exists on
-      `split == 0` only would have been claimed in up to 24% of sweeps; with the interval it is at most 5%, whatever happened on `split == 0`.
+      `split == 0` only would have been claimed in up to 24% of sweeps; with the interval it is about 5%, whatever happened on `split == 0`
+      (127 of 2,200 simulated sweeps through the script itself, with such an advantage of 2 to 4 points).
       If the 95% interval lies above 0 and the 90% one does not, the paper gives both and says that the gain is not established on problems
       never used in the design. If the 95% interval lies below 0, the paper says that C3b is worse. If it holds 0, the
       paper says that no difference is detected and gives the interval. It does not say that the two are equal.
