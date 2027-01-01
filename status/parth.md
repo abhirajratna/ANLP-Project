@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2027-01-01T18:33:49Z
-branch: parth/c3b-safe-label
+updated: 2027-01-01T18:50:21Z
+branch: parth/paper-sec6
 ---
-Dev run handed to abhiraj (#133 merged). Deviation 34 (stricter label for C3b) up for review; related work in #134
+C3b: #135 (deviation 34) waits for review and its 4 CPU jobs; new Section 6 in draft #138; #134, #136, #137 wait for review
