@@ -184,7 +184,7 @@ def test_the_budgets_have_a_table_and_macros_of_their_own(tmp_path):
     full, half = f["g3_guaranteed.tex"], f["g3_guaranteed_split1.tex"]
     for tex, said in ((full, "no"), (half, "not exact")):
         columns_agree(tex)
-        assert tex.count("$0.05$ & ---") == 4 and tex.count("\\texttt{adj=2, beta=0.264} & $3.00$") == 4
+        assert tex.count("$0.05$ & ---") == 4 and tex.count("\\texttt{adj=2, beta=0.264} & $3.00$ & $0.25$ &") == 4
         assert len(re.findall(rf"& 0 & {said} \\\\", tex)) == 4
         assert "Step risk" in tex and "Guarantee" not in tex        # the accuracies beside it have none
     mac = dict(re.findall(r"\\newcommand\{\\CThreeGThree(\w+)\}\{(.*)\}", f["macros_g3.tex"]))
@@ -203,6 +203,7 @@ def test_the_published_settings_have_a_table_and_macros_of_their_own(tmp_path):
         n = len(c["docs"])
         right = np.tile([1., 1., 1., 0.], n)[:n]
         c["apart"] = {"keys": keys, "nfe": np.array([[256 / 3.] * n, [256 / 2.5] * n]), "right": np.array([right, right]),
+                      "after_end": np.array([[32 / 3.] * n, [0.] * n]),
                       "levels": [], "published": keys}
     splits = {t: {d: d % 2 for d in range(n)} for t, n in N.items()}
     r = G.analyse(cells, splits, 200)
@@ -210,7 +211,7 @@ def test_the_published_settings_have_a_table_and_macros_of_their_own(tmp_path):
     full, half = f["g3_published.tex"], f["g3_published_split1.tex"]
     for tex, n in ((full, 6), (half, 4)):                                  # HumanEval has no halves
         columns_agree(tex)
-        assert tex.count("KLASS & 0.6 & 0.015 & $3.00$ & ") == n == tex.count("Threshold & 0.9 & --- & $2.50$ & ")
+        assert tex.count("KLASS & 0.6 & 0.015 & $3.00$ & $0.12$ & ") == n == tex.count("Threshold & 0.9 & --- & $2.50$ & $0.00$ & ")
         assert len(re.findall(r"Threshold .*\]\} & --- & 0 ", tex)) == n         # not read off its own line
     assert "g3_guaranteed.tex" not in f
     mac = dict(re.findall(r"\\newcommand\{\\CThreeGThree(\w+)\}\{(.*)\}", f["macros_g3.tex"]))

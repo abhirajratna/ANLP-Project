@@ -177,7 +177,7 @@ merge)
         slurm/merge_validate.sbatch
     ;;
 *)
-    sed -n '2,31p' "$0"
+    sed -n '2,33p' "$0"
     exit 2
     ;;
 esac

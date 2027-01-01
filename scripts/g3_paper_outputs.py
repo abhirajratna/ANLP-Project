@@ -174,34 +174,34 @@ def budget_rows(r: dict, part: str) -> str:
     is about the risk of a step and not about the accuracies beside it, so the heading says so."""
     ci, level = PART[part]
     short = lambda key: re.sub(r"=([\d.]+)", lambda m: f"={float(m[1]):.3g}", knobs(key))    # budgets have 17 digits
-    rows = [f"$\\alpha$ & Setting & Tokens/step & C3b [{level}\\%] & Thr. at this speed & Failed & Step risk $\\leq\\alpha$ \\\\"]
+    rows = [f"$\\alpha$ & Setting & Tok./step & After end & C3b [{level}\\%] & Thr. at this speed & Failed & Step risk $\\leq\\alpha$ \\\\"]
     for n in order(x for x in r["detail"] if part in r["detail"][x]):
         d = r["detail"][n][part]
-        rows += ["\\midrule", f"\\multicolumn{{7}}{{l}}{{\\textbf{{{label(n)}}} ($N={d['n']}$)}} \\\\"]
+        rows += ["\\midrule", f"\\multicolumn{{8}}{{l}}{{\\textbf{{{label(n)}}} ($N={d['n']}$)}} \\\\"]
         for x in d["at_budget"]:
             row = [f"${x['alpha']:g}$"]
-            row += [f"\\texttt{{{short(x['config'])}}}", f"${x['tokens_per_step']:.2f}$", est(x["accuracy"], ci), est(x["threshold"], ci),
-                    str(x["n_failed"]), HOLDS[x["guarantee"]]] if x["config"] else [DASH] * 6
+            row += [f"\\texttt{{{short(x['config'])}}}", f"${x['tokens_per_step']:.2f}$", f"${x['after_end']:.2f}$", est(x["accuracy"], ci), est(x["threshold"], ci),
+                    str(x["n_failed"]), HOLDS[x["guarantee"]]] if x["config"] else [DASH] * 7
             rows.append(" & ".join(row) + " \\\\")
-    return tabular("llrllrl", rows)
+    return tabular("llrrllrl", rows)
 
 
 def published_table(r: dict, part: str) -> str:
     """``---``: that line does not reach the speed, or the row is a threshold itself."""
     ci, level = PART[part]
-    rows = [f"Decoder & $\\tau$ & $\\epsilon$ & Tokens/step & Accuracy [{level}\\%] & C3b at this speed & Thr. at this speed & Failed \\\\"]
+    rows = [f"Decoder & $\\tau$ & $\\epsilon$ & Tokens/step & After end & Accuracy [{level}\\%] & C3b at this speed & Thr. at this speed & Failed \\\\"]
     for n in order(x for x in r["detail"] if r["detail"][x].get(part, {}).get("published")):
         d = r["detail"][n][part]
-        rows += ["\\midrule", f"\\multicolumn{{8}}{{l}}{{\\textbf{{{label(n)}}} ($N={d['n']}$)}} \\\\"]
+        rows += ["\\midrule", f"\\multicolumn{{9}}{{l}}{{\\textbf{{{label(n)}}} ($N={d['n']}$)}} \\\\"]
         for x in d["published"]:
             p, rest = x["config"][:-1].split("[", 1)
             v = dict(k.split("=", 1) for k in rest.split(","))
             other = {k: y for k, y in v.items() if k not in ("tau", "eps_kl")}
             if other != FIXED.get(p, {}):
                 raise SystemExit(f"{n}: the published table has no column for {other} of {x['config']}")
-            rows.append(" & ".join([DECODER[p][1], v["tau"], v.get("eps_kl", DASH), f"${x['tokens_per_step']:.2f}$", est(x["accuracy"], ci),
-                                    est(x["c3b"], ci), est(x["threshold"], ci), str(x["n_failed"])]) + " \\\\")
-    return tabular("lllrlllr", rows)
+            rows.append(" & ".join([DECODER[p][1], v["tau"], v.get("eps_kl", DASH), f"${x['tokens_per_step']:.2f}$", f"${x['after_end']:.2f}$",
+                                    est(x["accuracy"], ci), est(x["c3b"], ci), est(x["threshold"], ci), str(x["n_failed"])]) + " \\\\")
+    return tabular("lllrrlllr", rows)
 
 
 def macros(r: dict) -> list[tuple[str, str]]:

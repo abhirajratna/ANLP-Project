@@ -315,6 +315,7 @@ def test_a_real_run_is_read(real):
     assert b["right"].sum(1).tolist() == [sum(x["correct"] for x in v if x["config"] == k) for k in b["keys"]]
     nfe = {(r["config"], r["doc_id"]): r["n_forward"] for r in rows}
     assert b["nfe"].tolist() == [[nfe[k, d] for d in range(6)] for k in b["keys"]]
+    assert b["after_end"].tolist() == [[want[k, d] for d in range(6)] for k in b["keys"]]
     assert [(r["config"], r["guarantee"]) for r in b["levels"]] == [
         (None, {"full": None, "split1": None}), (keys[2], {"full": None, "split1": G.B.SPLIT1}),
         (keys[1], {"full": G.B.CONDITIONAL, "split1": G.B.CONDITIONAL})]
@@ -335,6 +336,7 @@ def _budget(cell, x, acc, seed=5):
     rng = np.random.default_rng(seed)
     right = (rng.random(len(cell["docs"])) < acc).astype(float)
     return {"keys": ["c3b[beta=.1]"], "published": [], "nfe": np.full((1, len(right)), 256 / x), "right": right[None],
+            "after_end": np.full((1, len(right)), 64 / x),
             "levels": [{"alpha": .05, "config": None, "guarantee": {"full": None, "split1": None}},
                        {"alpha": .1, "config": "c3b[beta=.1]", "guarantee": {"full": None, "split1": G.B.SPLIT1}}]}
 
@@ -354,7 +356,7 @@ def test_a_budget_is_reported_apart_and_changes_nothing_else():
     assert none == {"alpha": .05, "config": None, "guarantee": None}
     assert row["tokens_per_step"] == pytest.approx(3) and row["guarantee"] is None
     assert first["split1"]["at_budget"][1]["guarantee"] == G.B.SPLIT1
-    assert row["accuracy"]["value"] == with_budget[0]["apart"]["right"].mean()
+    assert row["accuracy"]["value"] == with_budget[0]["apart"]["right"].mean() and row["after_end"] == pytest.approx(.25)
     c = with_budget[0]
     line = G.read_at(*G.curves(c, np.empty((0, 400)), np.ones(400, bool))["threshold"], 3.0)
     assert row["threshold"]["value"] == pytest.approx(line[0])
@@ -378,13 +380,16 @@ def test_published_settings_are_read_off_both_lines_and_change_nothing_else():
     n = len(more[0]["docs"])
     right = (np.random.default_rng(3).random((2, n)) < [[.7], [.75]]).astype(float)
     more[0]["apart"] = {"keys": [klass, theirs], "nfe": np.array([[256 / 3.] * n, [256 / 1.2] * n]), "right": right,
+                        "after_end": np.array([[32 / 3.] * n, [0.] * n]),
                         "levels": [], "published": [klass, theirs]}
     own = more[1]["settings"]["threshold"][1]                             # one that is a setting of the sweep as well
-    more[1]["apart"] = {"keys": [], "nfe": np.empty((0, N["mbpp"])), "right": np.empty((0, N["mbpp"])), "levels": [], "published": [own]}
+    more[1]["apart"] = {"keys": [], "nfe": np.empty((0, N["mbpp"])), "right": np.empty((0, N["mbpp"])),
+                        "after_end": np.empty((0, N["mbpp"])), "levels": [], "published": [own]}
     a, b = G.analyse(plain, splits, 200), G.analyse(more, splits, 200)
     d = b["detail"]["llada-8b-instruct/gsm8k"]
     k, t = d["full"]["published"]
     assert (k["config"], k["tokens_per_step"], k["n_failed"]) == (klass, pytest.approx(3), 0)
+    assert (k["after_end"], t["after_end"]) == (pytest.approx(.125), 0)
     line = G.curves(more[0], np.empty((0, n)), np.ones(n, bool))
     for p in ("c3b", "threshold"):
         assert k[p]["value"] == pytest.approx(G.read_at(*line[p], 3.0)[0])

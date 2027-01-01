@@ -127,7 +127,8 @@ def load_cell(run, grid_path, verdicts_path=None) -> dict:
     if len(docs) != SIZE[task] or lost:
         raise SystemExit(f"{run}: {len(docs)} of {SIZE[task]} problems, {len(lost)} records missing, e.g. {lost[:3]}")
     get = lambda i, of=keys: np.array([[rec[k, d][i] for d in docs] for k in of], float).reshape(len(of), len(docs))
-    apart = {"keys": more, "nfe": get(0, more), "right": get(1, more), "published": published["configs"],
+    apart = {"keys": more, "nfe": get(0, more), "right": get(1, more), "after_end": get(3, more),
+             "published": published["configs"],
              "levels": [{"alpha": r["alpha"], "config": r["config_key"],
                          "guarantee": {s: next((x["guarantee"] for x in B.claim(grid, r["config_key"], task, half)
                                                 if r["config_key"] and x["alpha"] == r["alpha"]), None)
@@ -301,16 +302,17 @@ def rows_apart(cell: dict, counts: np.ndarray, where: np.ndarray, part: str) -> 
     used = sorted({r["config"] for r in b["levels"] if r["config"]} | set(b["published"]))
     if used:
         both = {**cell, "keys": cell["keys"] + b["keys"], "nfe": np.vstack([cell["nfe"], b["nfe"]]),
-                "right": np.vstack([cell["right"], b["right"]]),
+                "right": np.vstack([cell["right"], b["right"]]), "after_end": np.vstack([cell["after_end"], b["after_end"]]),
                 "settings": {"apart": used, **{p: cell["settings"][p] for p in (OURS, MAIN)}}}
         c = curves(both, counts, where)
         full = curves(both, np.empty((0, len(where))), np.ones(len(where), bool))
+        end = dict(zip(both["keys"], share_after_end(both, where)))
 
     def row(key: str, *lines: str) -> dict:
         i = used.index(key)
         speed, acc = (x[:, i] for x in c["apart"])
         there = {p: reaches(full[p][0][0], full["apart"][0][0, i]) for p in lines if p != key.split("[", 1)[0]}
-        return {"tokens_per_step": float(speed[0]), "accuracy": estimate(acc),
+        return {"tokens_per_step": float(speed[0]), "after_end": end[key], "accuracy": estimate(acc),
                 **{p: estimate(read_at(*c[p], speed)) if there.get(p) else None for p in lines},
                 "n_failed": int(np.isnan(both["nfe"][both["keys"].index(key), where]).sum())}
 
