@@ -65,12 +65,14 @@
   {"policy": "c3b_cut", "tau": 0.35},
   {"policy": "c3b_cut", "tau": 0.15},
   {"policy": "c3b_cut", "tau": 0.05},
+  {"policy": "c3b_cut", "tau": 0.02},
   {"policy": "c3b_cut_strict", "tau": 0.95},
   {"policy": "c3b_cut_strict", "tau": 0.85},
   {"policy": "c3b_cut_strict", "tau": 0.65},
   {"policy": "c3b_cut_strict", "tau": 0.4},
   {"policy": "c3b_cut_strict", "tau": 0.2},
   {"policy": "c3b_cut_strict", "tau": 0.08},
-  {"policy": "c3b_cut_strict", "tau": 0.02}
+  {"policy": "c3b_cut_strict", "tau": 0.02},
+  {"policy": "c3b_cut_strict", "tau": 0.007}
  ]
 }
