@@ -87,6 +87,13 @@ def test_from_the_fits_to_the_sweep_grid(made, tmp_path, strict):  # noqa: F811
     t = json.loads((tmp_path / "t.json").read_text())
     assert t["policy"] == version and t["levels"][-1]["train"]["beta_hat"] == cut["crc"]["levels"][-1]["lambda"]
 
+    rows, p = T.scored_rows(json.loads(used.read_text()), str(trace), list(range(40)))     # the check replays the cutoff, not the budget
+    L = budget_loss_matrix(p, rows.pos.agree, rows.pos.state_id, rows.pos.doc_id, C.GRID, cut=True)[0].mean(0)
+    assert any(x["train"]["usable"] for x in t["levels"])
+    for x in t["levels"]:
+        if x["train"]["usable"]:
+            assert x["train"]["risk_on_split0"] == pytest.approx(L[np.argmin(abs(C.GRID - x["train"]["beta_hat"]))])
+
     kinds = {"position_logistic": sha256_file(c3b), run_t12.STRICT: sha256_file(other)}
     grid = {"task": "gsm8k-train", "configs": [{"policy": version, "tau": .5}], "calibration": {"calibrator_sha256_by_kind": kinds}}
     got = A.add_budgets(grid, t, {})
