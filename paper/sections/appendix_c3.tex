@@ -1,54 +1,55 @@
-% =====================================================================================
-% Appendix to Sec. 6 (C3).  Owner: parth.  FALLBACK skeleton by ojas (branch ojas/paper-c3).
-% Same macro file and helpers as 06_c3.tex (\Cres, \CresCI, \CthreePending, \Cfit).
-% Labels defined: sec:c3-app, fig:c3-speed.
-% The T12 sanity/cost table and the speed-1/3 rows are NOT in the paper: they go to the code
-% archive's results README (parth).  NO RESULTS EXIST YET.
-% Sanity design: prereg/t12_sanity.json (PR #7): Fast-dLLM's LLaDA-8B-Instruct GSM8K settings,
-% lm-eval 5-shot, 200 fit-half problems, top-k k=1 (published 79.3) and threshold 0.9
-% (published 79.2; Fast-dLLM Table 1, "+Parallel").  The published numbers are design constants
-% here, from that file, written as fractions (0.793, 0.792) like every other number; the
-% plan's bar is 0.01--0.02.  Sanity intervals are 95% Wilson.
-% =====================================================================================
+% Appendix to Sec. 6 (C3).  Owner: parth.  Macros and \CthreeTable: see 06_c3.tex.
 
-\subsection{C3: sanity check, KLASS and speed curves (exploratory)}
+\subsection{C3: fits, budgets and all decoders}
 \label{sec:c3-app}
 
-Before the comparison, the harness decodes \Cres{CThreeTTwelveSanityN} fit-half GSM8K
-problems at Fast-dLLM's settings (5-shot, 256 tokens, blocks of 32; fp16 on an RTX 2080 Ti).
-Top-$k$ at $k=1$ scores \CresCI{CThreeTTwelveSanityTopKAcc} against a published 0.793, and the
-threshold rule at $\tau=0.9$ scores \CresCI{CThreeTTwelveSanityThresholdAcc} against 0.792
-\citep{wu2025fastdllm} (95\% Wilson intervals): both published values lie inside, so the
-harness reproduces the two decoders it can be checked on, though our points are higher.
-At speed 3 (about 8 tokens per step; Figure~\ref{fig:c3-speed}) C3a trails the threshold rule on
-GSM8K (C3a $-$ threshold \CresCI{CThreeTTwelveGsmMatchedDiffThresholdSpeedThree}); costs and the
-speed-1 and speed-3 rows are in the code archive.
-% Fast-dLLM's numbers are on the full test set, ours on 200 fit-half problems, so compare the
-% interval, not the point.
-% TODO(results): if both published values lie inside our Wilson intervals: "Both published
-%   values lie inside our intervals, so the harness reproduces the two decoders it can be
-%   checked on" (add "although our points are above them" if so).  Else: "<Decoder> scores
-%   above/below the published value, which lies outside our interval: <likely cause, e.g.
-%   prompt or stop-string difference, to be checked>; Sec. 6 is read with that in mind."
-%   Replace the last clause of the paragraph with this sentence if space allows.
-% Filled 29 Oct from macros_c3.tex (c3_paper_outputs dry run on artifacts/t12/*sanity.json):
-%   top-k 0.835 [0.777, 0.880] vs 0.793; threshold 0.845 [0.788, 0.889] vs 0.792: both inside.
+\paragraph{Features.}
+Three sets were compared on the half of the train problems that fits $\hat\pi$, by log loss, cross-fitted by problem: the position
+features with state features over the whole answer, the same with the block's own features, and the second set with the change
+since the previous step. The second was the default, and another set replaced it only if the 95\% interval of its gain excluded 0. That was the third
+for LLaDA on both tasks and for Dream on GSM8K; Dream on MBPP kept the second. Table~\ref{tab:c3-fit} shows what the estimate is worth, on problems left out of the fit: both versions
+remove most of raw confidence's calibration error, and only C3b takes better first tokens. C3a's calibration error is the smaller one in every cell, so what C3b
+gains is a better order, not a smaller calibration error.
 
-\paragraph{KLASS.}
-Ours differs from the reference \citep{kim2025klass} in three ways, found after scoring: a KL
-history per 32-token block (two one-token steps at each block start), the reverse KL direction,
-and 32-token blocks, not 64. At its published thresholds it runs at about
-2.6 tokens per step, as published; aiming at 4 and 8, the knob path, fixed in advance, lowers
-$\tau$ to 0.2--0.29, far below the published range. Its curve in Figure~\ref{fig:c3-speed} describes that path, not
-KLASS as intended; Table~\ref{tab:c3-speed} omits it.
-
-\begin{figure}[t]
+\begin{table*}[t]
   \centering
-  \IfFileExists{../artifacts/t12/figures/t12_matched_speed.pdf}%
-    {\includegraphics[width=0.8\columnwidth]{../artifacts/t12/figures/t12_matched_speed}}%
-    {\CthreePending{Figure accuracy against tokens per step}}
-  \caption{Accuracy against aggregate tokens per step, one panel per task (left GSM8K, right
-    MBPP), one curve per decoder at its three speeds, with 95\% Wilson intervals. Up and to the
-    right is better.}
-  \label{fig:c3-speed}
-\end{figure}
+  \CthreeTable{g3_fit}
+  \caption{C3's estimates on train problems left out of the fit, in the states of teacher-forced top-$k$ decoders. Calibration error is ECE (15 bins of equal mass). ``Right'' is the
+    share of right tokens among the first one or four that a ranking takes, by confidence or by C3b.}
+  \label{tab:c3-fit}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \CthreeTable{g3_budgets}
+  \caption{Conformal budgets for C3b. The budget in use is bold; --- marks a level that no budget reaches. ``Fit half'' is the fit half of the test set, which no calibrator was fitted on.
+    $^\dagger$Measured risk above $\alpha$, with an interval that holds $\alpha$.}
+  \label{tab:c3-budgets}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \CthreeTable{g3_baselines_llada}\\[4pt]
+  \CthreeTable{g3_baselines_llada_split1}
+  \caption{C3b minus each baseline at equal speed, LLaDA-8B-Instruct. Top: full test sets, 95\% intervals. Bottom: report half, 90\% intervals.
+    $^\ddagger$The baseline cannot reach the target; compared at its nearest speed.}
+  \label{tab:c3-baselines-llada}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \CthreeTable{g3_baselines_dream}\\[4pt]
+  \CthreeTable{g3_baselines_dream_split1}
+  \caption{As Table~\ref{tab:c3-baselines-llada}, for Dream-7B-Instruct.}
+  \label{tab:c3-baselines-dream}
+\end{table*}
+
+% SLOT(settings): g3_settings_<task>, every setting decoded; longer than a column, one table per task.
+% SLOT(dev): the development run of deviation 32 (all variants, also those that lost), deviation 34's comparison, the five OSDT schedules.
+
+\paragraph{The pilot.}
+Before C3b existed, C3a was compared with the other decoders on LLaDA-8B-Instruct and the report halves. At 2 and 4 tokens per step it was level with the threshold, at 8 it was behind on GSM8K
+(\CresCI{CThreeTTwelveGsmMatchedDiffThresholdSpeedThree}). C3b was designed after it.
+The harness was checked at Fast-dLLM's settings (5-shot, $\Cres{CThreeTTwelveSanityN}$ fit-half GSM8K problems): top-$k$ at $k=1$ scores
+\CresCI{CThreeTTwelveSanityTopKAcc} against a published 0.793, the threshold at 0.9 \CresCI{CThreeTTwelveSanityThresholdAcc}
+against 0.792 \citep{wu2025fastdllm}.
