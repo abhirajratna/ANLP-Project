@@ -641,3 +641,14 @@ def test_the_g3_knob_grid_can_be_read_by_run_t12_and_rises_in_speed():
             axis = [pk._axis(p, c) for c in cfgs if c["policy"] == p and c.get("adj") == adj]
             assert axis == sorted(axis) and len(set(axis)) == len(axis) >= 6
             [pk._coords(p, c) for c in cfgs if c["policy"] == p]
+
+
+def test_the_pilot_needs_no_rule_for_a_missed_4():
+    """Deviation 37: the numbers of its paragraph on Dream MBPP, from the committed speeds of Ada job 160211."""
+    _, by = pk.load_run(ROOT / "artifacts" / "t12" / "g3-dream-floor-mbpp")
+    grid = {pk.config_key(c) for c in json.loads((ROOT / "prereg" / "g3_knobs.json").read_text())["configs"]}
+    speed = {k: pk.aggregate_speed(rs, 256) for k, rs in by.items() if k in grid}
+    assert {k: round(v, 2) for k, v in speed.items()} == {
+        "threshold[tau=0.99]": 1.90, "entropy_bounded[gamma=0.005]": 1.71, "c3b[adj=0.0,beta=0.05]": 1.78,
+        "c3b_cut[tau=0.98]": 1.73, "c3b_cut_strict[tau=0.95]": 1.44}
+    assert all(len(rs) == 10 for rs in by.values()) and round(max(256 / r["n_forward"] for k in speed for r in by[k]), 1) == 3.2

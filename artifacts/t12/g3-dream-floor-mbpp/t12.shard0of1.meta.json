@@ -1,0 +1,137 @@
+{
+  "label": "ada-g3-dream-floor-mbpp",
+  "model": "dream-7b-instruct",
+  "precision": "fp16",
+  "model_revision": "05334cb9faaf763692dcf9d8737c642be2b2a6ae",
+  "model_load_seconds": 49.15351855312474,
+  "task": "mbpp-train",
+  "task_jsonl": "/home2/parth.sharma/c3-runs/corpus/tasks/mbpp-train.jsonl",
+  "task_jsonl_sha256": "9a4411f50ac191c6782f96f990a6db97a389eb5a961f231b081dfdd5c3a99b14",
+  "manifest": "artifacts/split_manifest_mbpp-train.json",
+  "manifest_sha256": "8c2cfec2056bc8b77072cd7c27615a439e0bf2139c548a33bc16e72aeef52f8e",
+  "half": "fit",
+  "limit": 10,
+  "shard": 0,
+  "num_shards": 1,
+  "doc_ids": [
+    0,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+  ],
+  "doc_ids_file": null,
+  "doc_ids_file_sha256": null,
+  "gen_length": 256,
+  "block_length": 32,
+  "decoding": "greedy",
+  "prompt": {
+    "format": "chat",
+    "fewshot": 0
+  },
+  "stop_ids": [
+    151643,
+    151645
+  ],
+  "configs": [
+    {
+      "policy": "threshold",
+      "tau": 0.99
+    },
+    {
+      "policy": "threshold",
+      "tau": 0.999
+    },
+    {
+      "policy": "threshold",
+      "tau": 0.9999
+    },
+    {
+      "policy": "entropy_bounded",
+      "gamma": 0.005
+    },
+    {
+      "policy": "c3b",
+      "adj": 0.0,
+      "beta": 0.05
+    },
+    {
+      "policy": "c3b",
+      "adj": 0.0,
+      "beta": 0.01
+    },
+    {
+      "policy": "c3b_cut",
+      "tau": 0.98
+    },
+    {
+      "policy": "c3b_cut",
+      "tau": 0.998
+    },
+    {
+      "policy": "c3b_cut_strict",
+      "tau": 0.95
+    }
+  ],
+  "configs_path": "prereg/g3_dream_floor_pilot.json",
+  "configs_sha256": "18343e05cae860b35cf2769625e57fa7c227ea8bbbaec0d7123804ea5989c4f5",
+  "calibrator": null,
+  "calibrator_sha256": null,
+  "calibrator_by_kind": {
+    "context_logistic": "artifacts/c3/g3_dream-7b-instruct_fp16_c3a-mbpp-train.json",
+    "position_logistic": "artifacts/c3/g3_dream-7b-instruct_fp16_c3b-mbpp-train.json",
+    "position_logistic_strict": "artifacts/c3/g3_dream-7b-instruct_fp16_c3bstrict-mbpp-train.json"
+  },
+  "calibrator_sha256_by_kind": {
+    "context_logistic": "4edaa00615d986507e3d077347f9ad846ba8913ba4f58cb371fc6304250349f8",
+    "position_logistic": "ff1c1355aeca2688b482ae4ca58adfc4d0cd4b43d9048ac0a85b4f69de37e1a2",
+    "position_logistic_strict": "3666f73f2648033a00ddb0a46ede33ffc48544d9b6f8a4456d450dd9545f9823"
+  },
+  "c3a_clamp": false,
+  "pc_sampler_variant": "position-only",
+  "deterministic": {
+    "seed": 0,
+    "use_deterministic_algorithms": true,
+    "warn_only": true,
+    "cudnn_benchmark": false,
+    "CUBLAS_WORKSPACE_CONFIG": ":4096:8"
+  },
+  "provenance": {
+    "git_commit": "b38868efd4c5a417a7feaf3ab8fb9cc8c4d893c0",
+    "git_dirty": false,
+    "python": "3.12.4",
+    "platform": "Linux-5.15.0-208-generic-x86_64-with-glibc2.35",
+    "host": "gnode061",
+    "slurm_job_id": "160211",
+    "packages": {
+      "numpy": "2.5.4",
+      "scipy": "1.18.1",
+      "pandas": "3.0.6",
+      "pyarrow": "26.0.0",
+      "torch": "2.6.0+cu124",
+      "transformers": "4.46.3",
+      "bitsandbytes": "0.50.2",
+      "accelerate": "1.15.0",
+      "matplotlib": "3.11.2"
+    },
+    "gpu": {
+      "cuda": true,
+      "gpu": "NVIDIA GeForce RTX 2080 Ti",
+      "capability": "7.5",
+      "n_gpus": 2
+    }
+  },
+  "run_id": "00c24cbd20d0",
+  "starts": [
+    {
+      "at": "2027-01-02T04:02:59+0530",
+      "git_commit": "b38868efd4c5a417a7feaf3ab8fb9cc8c4d893c0",
+      "git_dirty": false
+    }
+  ]
+}
