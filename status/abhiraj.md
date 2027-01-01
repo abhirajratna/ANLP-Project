@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2027-01-01T14:56:59Z
+updated: 2027-01-01T15:14:24Z
 branch: abhiraj/c1-block-paper
 ---
-G3 fits in #127; speed pilot 159483 running on Ada (not scored)
+Budget check (transfer) and the speed pilot running on Ada for parth
