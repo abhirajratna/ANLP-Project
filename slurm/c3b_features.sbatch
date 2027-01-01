@@ -11,12 +11,14 @@
 #
 #   bash slurm/submit_g3.sh features
 #   bash slurm/submit_g3.sh fit              # when the features of step 1 are committed
+#   bash slurm/submit_g3.sh transfer         # deviation 28: do the train budgets hold on split 0?
 #   C3_TRACES_ROOT=/share1/abhiraj.ratna/traces bash slurm/submit_g3.sh features   # merged by someone else
 #
 # Pulls $C3_TRACES_ROOT/$C3_RUN (merged: it must hold $C3_RUN.dataset.json) to node-local SSD and runs
 # scripts/c3b_feature_choice.py.  Writes artifacts/c3/g3_feature_choice_<model>_<task>.json.  C3_STEP=fit reads
 # that file and writes the two calibrators of the sweep, artifacts/c3/g3_<model>_fp16_{c3a,c3b}-<task>.json.
-# Never over an existing file.
+# C3_STEP=transfer checks that C3b fit on the test traces $C3_RUN, split 0 only, and writes
+# artifacts/c3/g3_budget_transfer_<model>_<test task>.json.  Never over an existing file.
 set -euo pipefail
 REPO_DIR="${C3_REPO:-/home2/$USER/c3}"
 BLOBS="${C3_BLOBS:-/share1/$USER}"
@@ -28,7 +30,10 @@ C3A="artifacts/c3/g3_${MODEL}_fp16_c3a-$TASK.json" C3B="artifacts/c3/g3_${MODEL}
 case "$STEP" in
 features) OUTS=("$CHOICE") ;;
 fit) OUTS=("$C3A" "$C3B") ;;
-*) echo "[features] FATAL: C3_STEP=$STEP (features or fit)"; exit 1 ;;
+transfer)
+    FIT="artifacts/c3/g3_${MODEL}_fp16_c3b-$TASK-train.json"
+    OUTS=("artifacts/c3/g3_budget_transfer_${MODEL}_$TASK.json") ;;
+*) echo "[features] FATAL: C3_STEP=$STEP (features, fit or transfer)"; exit 1 ;;
 esac
 
 if ! type module >/dev/null 2>&1; then
@@ -45,11 +50,18 @@ cd "$REPO_DIR"
 LEFT=0                                     # a rerun after a failure makes only what is missing
 for f in "${OUTS[@]}"; do [ -e "$f" ] || LEFT=1; done
 [ "$LEFT" = 1 ] || { echo "[features] FATAL: ${OUTS[*]} exists; results are append-only"; exit 1; }
-[ "$STEP" = features ] || [ -s "$CHOICE" ] || { echo "[features] FATAL: $CHOICE is missing: run step 1 first"; exit 1; }
+[ "$STEP" != transfer ] || [ -s "$FIT" ] || { echo "[features] FATAL: $FIT is missing: run fit first"; exit 1; }
+[ "$STEP" != fit ] || [ -s "$CHOICE" ] || { echo "[features] FATAL: $CHOICE is missing: run step 1 first"; exit 1; }
 echo "[features] step=$STEP node=$(hostname) run=$RUN commit=$C3_GIT_COMMIT"
 rsync -a --exclude '*.tmp' -e "ssh $C3_SSH_OPTS" "$USER@$C3_LOGIN_HOST:$ROOT/$RUN/" "$DIR/" \
     || { echo "[features] FATAL: could not pull $ROOT/$RUN"; exit 1; }
 [ -s "$DIR/$RUN.dataset.json" ] || { echo "[features] FATAL: $RUN is not merged"; exit 1; }
+if [ "$STEP" = transfer ]; then
+    "$C3_PY" scripts/c3b_budget_transfer.py --fit "$FIT" --traces "$DIR/$RUN.dataset.json" \
+        --manifest "artifacts/split_manifest_$TASK.json" --out "${OUTS[0]}"
+    echo "[features] done: ${OUTS[0]} -- commit it"
+    exit 0
+fi
 if [ "$STEP" = fit ]; then
     COMMON=(--traces "$DIR/$RUN.dataset.json" --manifest "artifacts/split_manifest_$TASK.json" --active-block-only)
     [ -e "$C3B" ] || "$C3_PY" scripts/fit_c3b_calibrator.py "${COMMON[@]}" --features "$CHOICE" --out "$C3B"

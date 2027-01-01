@@ -498,3 +498,37 @@ def test_another_model_s_grid_does_not_overwrite_llada_s(tmp_path):
         "t12_grid_dream-7b-instruct_gsm8k.json", "t12_grid_gsm8k.json"]
     assert "dream-7b-instruct" in json.loads(
         (out / "t12_grid_dream-7b-instruct_gsm8k.json").read_text())["what"]
+
+
+def test_one_neighbour_cost_is_kept_of_a_run_with_all_three(tmp_path):
+    c3b = [{"policy": "c3b", "adj": a, "beta": b} for a in (0.0, 2.0) for b in (.1, 1.0, 20.0)]
+    run = make_run(tmp_path, "cal", "gsm8k", cal_configs())
+    log = run / "t12.shard0of1.jsonl"
+    rows = [json.loads(x) for x in log.read_text().splitlines()]
+    like = [r for r in rows if r["policy"] == "topk_conf"]
+    for c, s in zip(c3b, (1.5, 5, 12, 1.2, 3, 11)):
+        rows += [{**{k: v for k, v in r.items() if k != "k"}, **c, "config": pk.config_key(c),
+                  "n_forward": 256 / s, "tokens_per_step": s} for r in like]
+    log.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    with pytest.raises(SystemExit, match="different adj"):
+        pk.pick_runs([run])
+    betas = []
+    for adj in (0.0, 2.0):
+        got = [c for c in pk.pick_runs([run], adj)["gsm8k"]["configs"] if c["policy"] == "c3b"]
+        assert len(got) == 3 and {c["adj"] for c in got} == {adj}
+        betas.append(got[1]["beta"])
+    assert betas[0] < betas[1]                        # each from its own speeds
+    with pytest.raises(SystemExit, match="no c3b setting with adj 8"):
+        pk.pick_runs([run], 8.0)
+
+
+def test_the_g3_knob_grid_can_be_read_by_run_t12_and_rises_in_speed():
+    import run_t12
+    cfgs = json.loads((Path(pk.__file__).resolve().parents[1] / "prereg" / "g3_knobs.json").read_text())["configs"]
+    assert len({run_t12.config_key(c) for c in cfgs}) == len(cfgs)
+    assert {c["policy"] for c in cfgs} == set(pk.ADAPTIVE)
+    for p in pk.ADAPTIVE:
+        for adj in {c.get("adj") for c in cfgs if c["policy"] == p}:
+            axis = [pk._axis(p, c) for c in cfgs if c["policy"] == p and c.get("adj") == adj]
+            assert axis == sorted(axis) and len(set(axis)) == len(axis) >= 6
+            [pk._coords(p, c) for c in cfgs if c["policy"] == p]
