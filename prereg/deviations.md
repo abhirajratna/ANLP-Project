@@ -811,3 +811,13 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       sweep. It is then the threshold policy of Fast-dLLM on a calibrated probability that also sees margin, entropy, place and change, and the paper says so. MBPP and Dream take the same
       choice with their own fits.
     - *Known when this was written.* The numbers above, and the speeds of the budget variants and the threshold on the 50 problems. No accuracy of any of them.
+
+36. **Section 6: KLASS gets three faster settings in the knob grid (2 Jan 2027, before any knob run was finished).** Deviation 33 names KLASS as a baseline that cannot reach 8 tokens
+    per step and takes it at its nearest setting. That was October's implementation, whose history started anew in every block and cost two warm-up steps. Since `2d2e871` the history covers the
+    whole answer, as in the reference, and a block costs one warm-up step. The rule can now finish a block in two steps, 16 tokens per step, and only our grid stopped early.
+    - *Change.* `prereg/g3_knobs.json` goes on along KLASS's path: (tau, eps_kl) = (0.1, 1), (0.05, 3) and (0.02, 10), history 2 and fallback 1 as before. At the last one nearly
+      every position counts as stable, so the setting for 8 lies between two of them. It is then matched on speed like the other baselines, and the sentence about the nearest setting
+      applies to it only if a cell still shows a fastest setting below 7.2.
+    - *What the paper says.* These settings are far from KLASS's published ones (tau about 0.6), where it runs at about 2.6 tokens per step. The settings table shows them, and the text does not
+      present the comparison at 8 as KLASS as its authors use it.
+    - *Known when this was written.* Speeds of 45 settings on one Dream GSM8K problem (Ada job 160175, stopped for this change; KLASS's fastest was at 4.65), and October's speeds. No accuracy.

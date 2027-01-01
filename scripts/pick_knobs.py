@@ -24,7 +24,8 @@ Input: one ``run_t12.py`` output directory per task, run with ``prereg/t12_cal.j
   10% of the target.  Otherwise the run is refused (extend the grid by a new PR), except
   KLASS at the top target and OSDT at either end (deviation 33): the nearest setting takes that slot, flagged
   ``unmatched_at_target`` in ``picks`` with the speed it achieved.  Downstream matching
-  reads it as '---' at 8 (history 2 caps KLASS at 32/3 = 10.7 tokens per step).
+  reads it as '---' at 8.  October's KLASS took two warm-up steps per block and could not reach 8; since 2d2e871 it takes
+  one, and prereg/g3_knobs.json goes up to where the rule itself ends, two steps per block (deviation 36).
 * Refuses any run whose meta ``half`` is not ``fit``, which has no manifest to check against,
   whose prompt is not the chat prompt, or that holds a record of a report-half problem.
 
