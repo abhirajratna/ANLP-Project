@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2027-01-01T22:35:48Z
-branch: parth/g3-cut-grid
+updated: 2027-01-01T22:45:12Z
+branch: parth/g3-published
 ---
-G3: 160275 (cutoffs on 500 problems) queued from #146; 160191 (Dream GSM8K knobs) and 160211 (pilot) running; #144 (waits for the pilot), #145, #146 in review
+G3: #147 (deviation 38, published settings) opened; #144-#147 in review; pilot 160211 + Dream GSM8K knobs 160191 running; 160275 (cutoffs on 500) next
