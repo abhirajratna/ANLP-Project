@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2027-01-01T15:55:09Z
+updated: 2027-01-01T16:00:53Z
 branch: parth/c3-paper-macros
 ---
-#128 and #130 merged: G3 tables and figure are on main; next: check the speed pilot's grid and the C3b ranges in prereg/g3_knobs.json
+Budget table for the paper: PR #131, in review; waiting for the speed pilot's PR
