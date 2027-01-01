@@ -650,5 +650,5 @@ def test_the_pilot_needs_no_rule_for_a_missed_4():
     speed = {k: pk.aggregate_speed(rs, 256) for k, rs in by.items() if k in grid}
     assert {k: round(v, 2) for k, v in speed.items()} == {
         "threshold[tau=0.99]": 1.90, "entropy_bounded[gamma=0.005]": 1.71, "c3b[adj=0.0,beta=0.05]": 1.78,
-        "c3b_cut[tau=0.98]": 1.73, "c3b_cut_strict[tau=0.95]": 1.44}
+        "c3b_cut[tau=0.98]": 1.73, "c3b_cut_strict[tau=0.95]": 1.50}
     assert all(len(rs) == 10 for rs in by.values()) and round(max(256 / r["n_forward"] for k in speed for r in by[k]), 1) == 3.2

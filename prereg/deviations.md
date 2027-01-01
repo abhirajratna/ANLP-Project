@@ -835,7 +835,7 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       for OSDT. Without a later run the script refuses. 2 is descriptive and in no test. A decoder that misses 4 or 8 is not served in this way: deviation 33 says what happens to the cell.
     - *No rule for a missed 4.* If a decoder's slowest setting ran above 3.6 tokens per step, it would be picked for 2 and for 4, and the script would refuse the whole cell (only OSDT may hold one setting for
       two targets). MBPP's short answers made this possible on Dream. A pilot on ten of its train problems (`prereg/g3_dream_floor_pilot.json`, Ada job 160211, `artifacts/t12/g3-dream-floor-mbpp`; speeds
-      only) says that it does not happen: the slowest settings of the grid run at 1.90 (threshold), 1.71 (entropy), 1.78 (C3b's budget), 1.73 and 1.44 (its two cutoffs), and at most at 3.2 on a single problem.
+      only) says that it does not happen: the slowest settings of the grid run at 1.90 (threshold), 1.71 (entropy), 1.78 (C3b's budget), 1.73 and 1.50 (its two cutoffs), and at most at 3.2 on a single problem.
       KLASS, OSDT, C3a and the two neighbour costs were not in it. On Dream's GSM8K their slowest settings are slower than the threshold's (1.1 to 2.1 against 2.5, ten problems). Should the
       script refuse a cell for this reason after all, the rule is written then, from speeds and before any answer of the sweep exists.
     - *What the paper says.* Tokens per step count this padding. The paper gives, for every setting, the share of its forward passes that is spent after the end of the answer: passes in which every committed
