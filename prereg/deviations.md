@@ -490,7 +490,8 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     speed-matched ones, and its `claim()` returns the alphas and the scope a row may cite.
 
 29. **C1 inside the decoder's block (new, exploratory; 31 Dec 2026).** Written, and revised after parth's and
-    ojas's reviews, before any block-decoded trace was collected. C1 draws its pools from every masked position
+    ojas's reviews, before any block-decoded trace was analysed (the last revision, 3aa0304, came two minutes after the
+    collection jobs started). C1 draws its pools from every masked position
     of a state. A block decoder (section 6, blocks of 32) ranks only the masked positions of the first unfinished
     block, so the field its winner beats is smaller, and C1's traces do not visit its states.
     - *Data.* LLaDA-8B-Instruct, fp16, GSM8K test with the chat prompt, teacher-forced, decoded in blocks of 32
@@ -526,6 +527,20 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       recorded it as too long or non-finite.
     - *Limits.* One model and one task. A teacher-forced span ends with the reference answer, while a decode has 256
       slots, so the states lack the blocks after the answer.
+    - *Outcome (31 Dec 2026).* The fit half was analysed first (commit bb9dbb5, job 158446) and committed before the
+      report half was run. The code did not change between them. The report half was run once (same commit, job 158462).
+      Report half, k = 4, pools from the block: E1 is -0.027 [-0.034, -0.020] over all states, 0.042 [0.026, 0.058] in
+      full blocks, and below 0 in each of the four other fill groups and in the later blocks. So the rule says "depends on
+      how full the block is". The span E1 is 0.050 [0.043, 0.057] and block minus span -0.077 [-0.083, -0.070]: the smaller
+      field shows less growth. The curse is -0.006 [-0.013, 0.001] and -0.007 [-0.014, 0.001]: it holds 0 with both knot
+      sets. The sentence on own miscalibration is not used, as the pooled E1 is not above 0. The fit half gives the same
+      E1 verdict. k = 2 and 8 also do; at k = 2 the curse is below 0 with both knot sets. Files:
+      `artifacts/c1/block/c1_block_llada_instruct_gsm8k_{fit,report}_v1.json`; Section 4.1 and the appendix table.
+      The full-block value mixes two opposite effects (found by ojas's agent in review of the result): Delta(32) - Delta(1) is
+      0.164 [0.130, 0.197] in the first block and -0.054 [-0.075, -0.033] in later full blocks (fit half 0.200 and -0.041).
+      The rule did not foresee this split, so the paper gives both values beside the rule's sentence.
+      The table script was changed after the report half was read, only to print more of the stored values: the curse for
+      k = 2 and 8, and the two rows of full blocks.
 
 30. **Section 6: C3b's G1 results, corrected after abhiraj's audit (31 Dec 2026, before any G3 run).**
     (29 is abhiraj's, on block-decoded traces.) All numbers are from the fit half.
@@ -657,42 +672,60 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       `budget_greedy`, whose committed sets are nested in beta, and the paper says what the guarantee leaves out. Until that is
       written, `scripts/add_crc_budgets.py` adds plain-rule rows only.
 
-33. **Section 6: what the full test sweep has to show (31 Dec 2026, before any development decode, any fit on the
-    train traces and any C3b decode of a `split == 1` problem).** Deviation 26 says what is run. It did not say which
-    comparison is the result, at which speeds, or how several tests are handled.
+33. **Section 6: what the full test sweep has to show (31 Dec 2026; revised 1 Jan 2027 after abhiraj's and ojas's reviews;
+    before any development decode, any fit on the train traces and any C3b decode of a `split == 1` problem).** Deviation 26 says
+    what is run. It did not say which comparison is the result, at which speeds, or how several tests are handled. For the full
+    sweep this replaces deviation 17's matching rule, resamples and main table; October's numbers keep them.
     - *Known when this was written.* October's sweep of LLaDA on `split == 1` (GSM8K 659 problems, MBPP 121): C3a was level
-      with the threshold at 2 and 4 tokens per step and 6.4 points below it at 8 on GSM8K. So the baseline's accuracy
-      there is not new to us. C3b's is, and so is everything on Dream.
+      with the threshold at 2 and 4 tokens per step and 6.4 points below it at 8 on GSM8K, and level at all three speeds on MBPP,
+      where at 8 the threshold solved only 9% and top-k 3%. C3b's results on the traces of `split == 0` (deviation 30) are known
+      too. C3b's accuracy on `split == 1` is not, nor is anything on Dream.
     - *Question.* Does C3b, in the version deviation 32 chooses, answer more problems correctly than the raw
       threshold at the same speed? The threshold is the baseline because it needs no fitting and no decoder was clearly better in October.
     - *Quantity.* Accuracy of C3b minus accuracy of the threshold, averaged over 4 and 8 tokens per step. 2 is reported but
       left out: there the two gave nearly the same answers in October (standard error of the difference 0.1 points).
       A cell is a model and a task: LLaDA and Dream on GSM8K (1,319) and MBPP (500). HumanEval has 164 problems and no
-      fitting data: it is reported and takes part in no test.
+      fitting data: it is reported whole, with MBPP's fits, and takes part in no test. The five MBPP train problems that repeat
+      a test problem are in no fit (deviation 28).
+    - *Settings.* C3b here means its four speed-matched settings, aimed at 2, 4, 8 and 10 tokens per step from the train split.
+      The threshold has the same four, so that 8 lies between two settings. Rows at a conformal budget never enter a line.
     - *Speed.* Each decoder's accuracy is read at exactly 4 and 8 tokens per step, on the straight line in log2(speed)
-      between its two neighbouring settings on the same problems. C3b and the threshold get a fourth setting, aimed at 10
-      from the train split, so that 8 lies between two settings. If a target is still outside, the line is extended by at
-      most 10% of the target, and only from two settings whose speeds differ by at least 5%; beyond that the cell uses the
-      other target alone, and the paper says so. Speeds are taken over
+      between its two neighbouring settings on the same problems. If a target is outside, the line is extended by at
+      most 10% of the target, and only from two settings whose speeds differ by at least 5%. Speeds are taken over
       the problems that every setting of the cell finished, at least 95% of them; accuracy counts all, a failure as wrong.
-      No setting is added after an answer is scored.
+      Whether a target is reached is decided once per cell, on the full test set, and kept in every resample and on `split == 1`.
+      All speeds are read before any answer is scored. If C3b or the threshold misses 4 or 8 in a cell, it gets a new
+      setting then, from speed alone. No setting is added after an answer is scored.
+    - *Missing parts.* A target that either of the two still misses is dropped for both, and the cell uses the other one; the paper
+      says so. If a cell has neither, has too few finished problems or is missing, the main test is not made: the other
+      cells are printed with intervals and without a claim. The weights never change.
     - *Main test, one.* The mean of the four cells, each with the same weight. Problems are resampled within a task, the
       same draw for both models and all decoders; accuracies, speeds and the interpolation are recomputed in each of 10,000
-      resamples. The paper says that C3b beats the threshold only if the 95% interval lies above 0 **and** the same
-      quantity on `split == 1` alone is above 0. If the interval lies below 0, the paper says that C3b is worse. If it
-      holds 0, the paper says that no difference is detected and gives the interval. It does not say that the two are equal.
-    - *Cells.* Tested only if the main interval excludes 0, with Holm over the four at 0.05. Without that they are printed with
-      intervals and carry no claim. The condition on `split == 1` holds for each claimed cell too.
+      resamples (fixed seed 20261231 in the script). Intervals are percentile intervals (`percentile_ci`), p-values two-sided (`boot_pvalue`).
+      The paper says that C3b beats the threshold only if the 95% interval lies above 0 **and** the 90% interval of the same quantity
+      on `split == 1` alone lies above 0. The first draft asked only for the same sign there, which protects against almost nothing: half of
+      the full set is `split == 0`, on which C3b was designed. In abhiraj's simulation, an advantage of 1 point that exists on
+      `split == 0` only would have been claimed in up to 24% of sweeps; with the interval it is at most 5%, whatever happened on `split == 0`.
+      If the 95% interval lies above 0 and the 90% one does not, the paper gives both and says that the gain is not established on problems
+      never used in the design. If the 95% interval lies below 0, the paper says that C3b is worse. If it holds 0, the
+      paper says that no difference is detected and gives the interval. It does not say that the two are equal.
+    - *Cells.* Tested only if the main claim, "beats" or "worse", is made, with Holm over the four at 0.05. A cell is claimed as a gain if its
+      Holm p is at most 0.05 and its 90% interval on `split == 1` lies above 0, and as a loss on the Holm p alone. Otherwise cells are
+      printed with intervals and carry no claim. The differences at 4 and at 8 stand beside each average, with both
+      accuracies, and the paper says so if their signs differ: where both decoders mostly fail, as on MBPP at 8 in October, a difference means little.
     - *Other baselines.* Top-k, margin, entropy, KLASS, PC-Sampler, OSDT and C3a, at 2, 4 and 8: paired differences with 95%
-      intervals, descriptive. "C3b beats every baseline" in a cell needs every one of these intervals, the threshold's
-      included, above 0 at both 4 and 8. A baseline that cannot reach a target (KLASS, perhaps OSDT) is compared at the
-      nearest speed it reaches, with C3b read at that speed too and the threshold beside it, as deviation 32 says for OSDT;
-      the table marks the row, and the sentence then names the speed.
-    - *What it can detect.* From October's paired differences, 80% power needs a true gain of about 2 to 4 points in a GSM8K
-      cell, 2.5 to 4.5 in an MBPP cell and 1 to 2.5 for the mean of the four. The lower ends take C3b to differ from the
+      intervals, descriptive. A baseline that cannot reach a target (KLASS, perhaps OSDT) is taken at its end setting nearest the target,
+      and C3b and the threshold are read off their own lines at that setting's speed, in every resample. Nothing is decoded for
+      it; this replaces the second half of deviation 32 (c). The table marks such a row.
+      "C3b beats every baseline" is written only for a cell claimed as a gain, if every one of these differences at 4 and at 8 has its 95% interval
+      above 0 and its 90% interval on `split == 1` above 0. If a row is marked, the sentence names the speed.
+    - *What it can detect.* From October's paired differences, the 95% interval alone finds a true gain with 80% power at about 2 to 4 points
+      in a GSM8K cell, 2.5 to 4.5 in an MBPP cell (before Holm, which needs about 1.2 times more) and 1.2 to 2.6 for the mean of the four.
+      The condition on `split == 1` raises these by about a quarter, to 1.5 to 3.2 for the mean. The lower ends take C3b to differ from the
       threshold as often as C3a did, the upper ends as often as a decoder with another ranking (entropy, margin). Dream is
-      assumed to be like LLaDA. A smaller gain will most likely come out as "no difference detected".
-    - *Slices.* Every number is given on the full test set and on `split == 1`. If they disagree in sign, the paper says so.
+      assumed to be like LLaDA. A smaller gain will most likely end without a claim.
+    - *Slices.* Every number is given on the full test set and on `split == 1`, HumanEval's on the full set only.
+    - *Deviation 31.* Its comparisons "at equal speed" take the settings aimed at the same target, and print both speeds.
     - *Once.* The analysis script is written and tested on made-up records before the sweep starts. The sweep is run once;
-      a crashed or missing shard is run again with the same settings. A change to the script after the first answer is
-      scored is listed here.
+      a crashed or missing shard is run again with the same settings, a problem that fails inside a finished shard is not. A change to the
+      script after the first answer is scored is listed here.

@@ -26,6 +26,22 @@ model also trained on more tokens; no checkpoint of it at \CTwoAltFtTokensM{}M w
 $k=\CTwoAltConfCrossKatRhoOne$ for every
 $\rho\ge\CTwoAltConfCrossRhoMin$ under both rules.
 
+% LLaDA-8B-Base on the probe: scripts/macros_probe8b.py (Ada jobs 158431, 158741, 158742).
+\paragraph{An 8B model with examples in context.}
+We also score LLaDA-8B-Base, not fine-tuned on the probe, on \CTwoLladaProbeNInstances{} instances,
+with no examples and with \CTwoLladaProbeShots{} of the same schema and $\rho$ before each instance
+(\CTwoLladaProbeNCopies{} instances meet an identical copy of themselves). Summed per instance, (B) is
+\CTwoLladaProbeBZeroShotMin--\CTwoLladaProbeBZeroShotMax{} nats over the cells without examples and
+\CTwoLladaProbeBShotMin--\CTwoLladaProbeBShotMax{} with them, and mean (A) stays below mean (B) per
+slot in every cell. This measures in-context learning on this probe, not what LLaDA does on text it
+knows. With examples, at $\rho=0$ and $k=1$, (B) is \CTwoLladaProbeBSlotShot{} nats per slot, worse
+than a uniform guess over the allowed values (\CTwoLladaProbeBSlotUniform) and than the posterior
+mean of a Dirichlet(1) prior after counting the same examples (\CTwoLladaProbeBSlotReader): it puts
+probability outside the allowed values or on the wrong ones among them; we did not separate the two.
+(A) at $k=8$, $\rho=1$ with examples under the confidence rule is
+\CTwoLladaProbeASlotKEightRhoOne{} per slot, above both $\rho=0$ references, so the run does not
+rule out the crossover of \S\ref{sec:c2-results} in an 8B model with better marginals.
+
 % 256 tokens: config.max_tokens in both T10 JSONs (the C1 length filter); ids: documents.last_doc_id.
 % Passes: 299.9M / 99.98M tokens (artifacts/probe/main_variant.json) over 200k instances of ~84 tokens (c3/probe).
 \paragraph{Real text.}
@@ -50,6 +66,27 @@ disagreement; the paired gain, \CTwoTTenAltProbeSpearmanGain{} [\CTwoTTenAltProb
 \CTwoTTenAltProbeSpearmanGainHi], includes zero. At $k=8$ its $D_{\text{par}}$ hardly moves with
 $\rho$ (\CTwoTTenAltProbeDparRhoZeroKEight{} at both ends); its correlation mostly reflects $k$.
 The log-softmax behind $D_{\text{par}}$ is computed in float64 over the model's logits.
+
+\paragraph{Instruction-tuned model on task answers.}
+We also run LLaDA-8B-Instruct on fit-half problems of GSM8K (\CTwoTTenInstructGsmNDocs) and MBPP
+(\CTwoTTenInstructMbppNDocs): the chat prompt and the reference answer, with only answer positions
+masked; one MBPP problem over the length limit is left out. Over target rates 0.1--0.9, $D_{\text{par}}$ at $k=8$ is \CTwoTTenInstructGsmDparKEight{}
+[\CTwoTTenInstructGsmDparKEightLo, \CTwoTTenInstructGsmDparKEightHi] nats on GSM8K and
+\CTwoTTenInstructMbppDparKEight{} [\CTwoTTenInstructMbppDparKEightLo,
+\CTwoTTenInstructMbppDparKEightHi] on MBPP, and disagreement \CTwoTTenInstructGsmDisKEight{} and
+\CTwoTTenInstructMbppDisKEight. $D_{\text{par}}$ is again much higher at rate 0.9
+(\CTwoTTenInstructGsmDparKEightRatePtNine{} and \CTwoTTenInstructMbppDparKEightRatePtNine) and with
+the whole answer masked (\CTwoTTenInstructGsmDparKEightRateOne{} and
+\CTwoTTenInstructMbppDparKEightRateOne); more than half of each mean over rates 0.1--0.9 comes
+from rate 0.9. At low rates $D_{\text{par}}$ comes from states at the floor of \CTwoTTenMinMasked{}
+masked positions, where $k=8$ commits all of them: in those states at rate 0.1 it is
+\CTwoTTenInstructGsmDparKEightFloorRatePtOne{} nats on GSM8K and
+\CTwoTTenInstructMbppDparKEightFloorRatePtOne{} on MBPP, while with 17 or more positions masked it
+averages at most \CTwoTTenInstructGsmDparKEightWideMax{} and \CTwoTTenInstructMbppDparKEightWideMax{}
+at any rate up to 0.5. On short answers the floor of 8 masked positions raises the
+realised rate at target 0.1 to \CTwoTTenInstructGsmRealisedRatePtOne{} and
+\CTwoTTenInstructMbppRealisedRatePtOne. Model, text and maskable region all differ from the
+FineWeb runs, so the two sets of numbers do not isolate any one of them.
 
 \input{sections/appendix_c1}   % C1 tables (owner abhiraj; fallback by ojas)
 

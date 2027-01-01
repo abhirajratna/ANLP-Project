@@ -6,6 +6,13 @@ the (B) proxies, with the (A) proxies calibrated on the probe (plan v2 T10).
         --corpus /home2/$USER/c3-runs/corpus/calibration_docs.jsonl \\
         --probe ft110m-v3-visible=ft110m-v3-visible.pt --probe ft110m-v3=ft110m-v3.pt
 
+Tasks (LLaDA-8B-Instruct): ``--task gsm8k|mbpp`` takes the chat prompt plus the
+reference answer of fit-half problems and masks answer positions only
+(``--corpus`` is then ``prepare_tasks.py``'s JSONL, ``--manifest`` the task's split):
+
+    python scripts/run_t10.py --model llada-8b-instruct --precision fp16 --device-map auto \\
+        --task gsm8k --run c2-gsm8k --corpus /home2/$USER/c3-runs/corpus/tasks/gsm8k_test.jsonl
+
 Real text: the first ``--n-docs`` fit-half documents (``--manifest`` value 0) in
 doc_id order that reach 256 tokens, one uniform mask per rate 0.1, ..., 1.0 each.
 At every state the 8 most confident positions are committed in parallel (one
@@ -35,6 +42,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from c3 import N_BOOT
 from c3.disagreement import B_KS, N_DOCS, T10_KS, T10_RATES, ZERO_A
+from c3.data.tasks import task_file
 from c3.provenance import collect as provenance, sha256_file
 from c3.util import hard_exit
 
@@ -75,6 +83,21 @@ ASSUMPTIONS = [
 ]
 
 
+TASK_ASSUMPTIONS = [
+    "Documents: chat-templated question followed by the reference answer, as the teacher-forced "
+    "traces build them (c3.data.tasks.format_documents; answer cut to max_tokens with its "
+    "end-of-turn token); the first n_docs usable fit-half problems in doc_id order, fewer if the "
+    "fit half runs out. Sequences over max_doc_tokens and answers under 8 tokens are skipped and "
+    "listed. Report-half lines are never parsed.",
+    "Only answer positions are masked; the prompt is always observed. Rates are fractions of the "
+    "answer. The floor of 8 masked positions binds often on short answers at low rates, so "
+    "realised rates there exceed the target.",
+    *ASSUMPTIONS[1:-1],
+    "At rate 1.0 the whole answer is masked and the prompt still differs between documents, so "
+    "the states do not coincide; per_k_rates_below_1 is reported as for raw text.",
+]
+
+
 def model_record(model, name: str, precision: str, path: str | None, tokenizer: str) -> dict:
     rec = {"name": name, "precision": precision, "tokenizer": tokenizer,
            "revision": getattr(model, "revision", None), "path": path}
@@ -95,15 +118,21 @@ def free(model) -> None:
 
 
 def run_real_text(a) -> tuple[dict, dict]:
-    from c3.disagreement import load_fit_documents, run_text, summarise_text
+    from c3.disagreement import load_fit_documents, load_task_documents, run_text, summarise_text
     from c3.traces.models import build_model, parse_max_memory
 
     model = build_model(a.model, precision=a.precision, path=a.model_path, device=a.device,
                         device_map=a.device_map, max_memory=parse_max_memory(a.max_memory))
     tok_name = "gpt2" if a.model == "local-110m" else a.model
-    docs, info = load_fit_documents(a.corpus, a.manifest, model.tokenizer, a.n_docs, a.max_tokens)
+    if vars(a).get("task"):
+        docs, info = load_task_documents(a.task, a.corpus, a.manifest, model.tokenizer, a.n_docs,
+                                         a.max_tokens, a.max_doc_tokens,
+                                         min_answer=max(T10_KS))
+    else:
+        docs, info = load_fit_documents(a.corpus, a.manifest, model.tokenizer, a.n_docs,
+                                        a.max_tokens)
     print(f"[t10] {len(docs)} fit-half documents (doc_id {docs[0][0]}..{docs[-1][0]}; "
-          f"{len(info['skipped_short'])} short ones skipped)", flush=True)
+          f"{info.get('n_skipped', len(info['skipped_short']))} skipped)", flush=True)
     counter = {"forward_passes": 0}
     t0 = time.time()
     cols = run_text(model, docs, rates=a.rates, depth=max(max(a.ks), max(a.b_ks)), seed=a.seed,
@@ -113,7 +142,7 @@ def run_real_text(a) -> tuple[dict, dict]:
     summary = summarise_text(cols, ks=a.ks, b_ks=a.b_ks, rates=a.rates, n_boot=a.n_boot,
                              seed=a.boot_seed)
     rec = {"model": model_record(model, a.model, a.precision, a.model_path, tok_name),
-           "documents": {"doc_ids": [int(d) for d, _ in docs], **info},
+           "documents": {"doc_ids": [int(d[0]) for d in docs], **info},
            "forward_passes": counter["forward_passes"], "seconds": seconds, **summary}
     free(model)
     return rec, cols
@@ -176,8 +205,13 @@ def main() -> int:
     ap.add_argument("--max-memory", default=None, help="e.g. 0=9GiB,1=9GiB")
     ap.add_argument("--run", required=True, help="run label, e.g. train110m-v3")
     ap.add_argument("--out-dir", default="artifacts/c2")
-    ap.add_argument("--corpus", default="runs/corpus/calibration_docs.jsonl")
-    ap.add_argument("--manifest", default="artifacts/split_manifest.json")
+    ap.add_argument("--task", default=None, choices=["gsm8k", "mbpp"],
+                    help="chat prompt + reference answer of a task's test split, instead of raw text")
+    ap.add_argument("--max-doc-tokens", type=int, default=1024,
+                    help="with --task: leave out longer sequences, as the C1 task traces do")
+    ap.add_argument("--corpus", default=None,
+                    help="JSONL (default: the FineWeb corpus, or the task's records)")
+    ap.add_argument("--manifest", default=None, help="default: the corpus's or the task's split")
     ap.add_argument("--n-docs", type=int, default=N_DOCS)
     ap.add_argument("--max-tokens", type=int, default=256)
     ap.add_argument("--rates", type=float, nargs="+", default=list(T10_RATES))
@@ -202,13 +236,21 @@ def main() -> int:
         ap.error("--no-text needs at least one --probe")
     if any(k < 2 for k in a.ks):
         ap.error("--ks are >= 2 (k = 1 is 0 by construction)")
+    if a.task:
+        a.corpus = a.corpus or f"runs/corpus/tasks/{task_file(a.task)}"
+        a.manifest = a.manifest or f"artifacts/split_manifest_{a.task}.json"
+    else:
+        a.corpus = a.corpus or "runs/corpus/calibration_docs.jsonl"
+        a.manifest = a.manifest or "artifacts/split_manifest.json"
 
     out = Path(a.out_dir)
     out.mkdir(parents=True, exist_ok=True)
     stem = str(out / f"t10_{a.model}_{a.precision}_{a.run}")
     record = {"task": "T10", "run": a.run,
               "config": {k: v for k, v in vars(a).items() if k != "probe"},
-              "assumptions": ASSUMPTIONS}
+              "assumptions": TASK_ASSUMPTIONS if a.task else ASSUMPTIONS}
+    if not a.task:                       # raw-text records keep their old keys
+        del record["config"]["task"], record["config"]["max_doc_tokens"]
     record["config"]["probe"] = dict(p.split("=", 1) for p in a.probe)
     t0 = time.time()
 
