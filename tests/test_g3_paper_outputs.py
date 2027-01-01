@@ -86,6 +86,7 @@ def test_a_missing_cell_and_a_missing_baseline_are_said(tmp_path):
     assert "no claim (test not" in f["g3_main.tex"] and "better" not in f["g3_main.tex"]
     assert "the run was lost" in f["macros_g3.tex"] and "no run of osdt" in f["g3_main.tex"]
     assert "MainDiff" not in f["macros_g3.tex"]
+    assert re.findall(r"^(.*) & .*not in the main test.* & no claim ", f["g3_main.tex"], re.M) == [O.label("/".join(G.CELLS[0]))]
     for name in ("g3_main.tex", "g3_baselines_llada.tex", "g3_baselines_dream.tex"):
         columns_agree(f[name])
     assert re.search(r"^OSDT( & ---){3} ", f["g3_baselines_dream.tex"], re.M)
