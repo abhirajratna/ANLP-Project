@@ -57,8 +57,25 @@ gains is a better order, not a smaller calibration error.
 
 % SLOT(settings): g3_settings_<task>, every setting decoded; longer than a column, one table per task.  The caption must say: "KLASS: history 2, fallback 1",
 %   which the table leaves out.  Settings at a conformal budget are in Table~\ref{tab:c3-guaranteed}.
-% SLOT(dev): the development run of deviations 32, 34 and 35 (all eight variants, also those that lost), the comparison of labels and of budget against cutoff
-%   on train traces, with its limit (fewer steps with an error is no evidence of better answers), the five OSDT schedules.
+% SLOT(dev): the development run of deviations 32, 34 and 35 (all eight variants, also those that lost), the five OSDT schedules.
+
+\paragraph{Budget or cutoff, and which label.}
+$\hat\pi$ can set the speed in two ways: commit the best positions until the expected errors of the step reach a budget, or commit every position above a cutoff, as the threshold does with raw
+confidence. It can also be fitted to two labels: the token is right (plain), or the token and all tokens of the block committed before it or beside it are right \citep[strict, the label of][]{sakurai2026unmasking}.
+Table~\ref{tab:c3-labels} compares them on train problems without decoding, by the share of steps that commit at least one wrong token when every rule commits equally many. With either label the
+cutoff has \Cres{CThreeGThreeLabelRulePtsMin} to \Cres{CThreeGThreeLabelRulePtsMax} points fewer such steps than the budget. The strict label moves the cutoff by at most \Cres{CThreeGThreeLabelCutPtsMax}
+points and makes the budget \Cres{CThreeGThreeLabelBudgetPtsMin} to \Cres{CThreeGThreeLabelBudgetPtsMax} points worse. So the cutoff makes the difference and the label does not. Nor does $\hat\pi$: a cutoff on raw
+confidence is \Cres{CThreeGThreeLabelRawBetterLladaPtsMin} to \Cres{CThreeGThreeLabelRawBetterLladaPtsMax} points better than one on $\hat\pi$ for LLaDA, and \Cres{CThreeGThreeLabelRawWorseDreamPtsMin} to
+\Cres{CThreeGThreeLabelRawWorseDreamPtsMax} points worse for Dream. None of this is evidence about answers. At an equal number of tokens, a rule that commits many tokens in few steps has fewer
+steps with an error even if it decodes no better. The comparison decided only which versions were decoded on development problems.
+
+\begin{table*}[t]
+  \centering
+  \CthreeTable{g3_labels}
+  \caption{Share of steps that commit at least one wrong token, on train problems in the states of teacher-forced top-$k$ decoders. Every rule commits 4 tokens per step on average in the states of $k=4$
+    and 8 in those of $k=8$; the table has the mean of the two. Fewer such steps do not mean better answers (see text). The estimates are cross-fitted by problem, and the intervals resample problems with the estimates held fixed.}
+  \label{tab:c3-labels}
+\end{table*}
 
 \paragraph{The pilot.}
 Before C3b existed, C3a was compared with the other decoders on LLaDA-8B-Instruct and the report halves. At 2 and 4 tokens per step it was level with the threshold, at 8 it was behind on GSM8K

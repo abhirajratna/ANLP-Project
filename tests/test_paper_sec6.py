@@ -11,6 +11,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import g3_budget_table as B
 import g3_fit_outputs as F
+import g3_label_outputs as L
 import g3_paper_outputs as O
 from test_g3_paper_outputs import result
 
@@ -21,12 +22,13 @@ C3 = ROOT / "artifacts" / "c3"
 
 @pytest.fixture(scope="module")
 def written(tmp_path_factory):
-    """(macro names, files) of the three scripts: made-up results, the committed fits and budgets."""
+    """(macro names, files) of the four scripts: made-up results, the committed fits, budgets and labels."""
     d = tmp_path_factory.mktemp("g3")
     (d / "r.json").write_text(json.dumps(result(budget=True)))
     O.main([str(d / "r.json"), "--out-dir", str(d / "o")])
     F.main([*map(str, sorted(C3.glob("g3_*_c3b-*-train.json"))), "--out-dir", str(d / "o")])
     B.main([*map(str, sorted(C3.glob("g3_budget_transfer_*-instruct_*.json"))), "--out-dir", str(d / "o")])
+    L.main([*map(str, sorted(C3.glob("g3_safe_label_*-train.json"))), "--out-dir", str(d / "o")])
     text = "".join(p.read_text(encoding="utf-8") for p in (d / "o").glob("macros_*.tex"))
     names = re.findall(r"\\newcommand\{\\(CThreeGThree\w+)\}", text)
     assert len(names) == len(set(names)), "a macro has two sources"
@@ -46,7 +48,7 @@ def test_every_table_exists(written):
     text = "".join(p.read_text(encoding="utf-8") for p in SECTIONS)
     asked = {f + ".tex" for f in re.findall(r"^\s*\\CthreeTable\{(\w+)\}", text, re.M)}
     inputs = set(re.findall(r"artifacts/c3/g3/(macros_\w+\.tex)", (ROOT / "paper" / "main.tex").read_text(encoding="utf-8")))
-    assert "g3_main.tex" in asked and len(inputs) == 3 and not (asked | inputs) - written[1]
+    assert "g3_main.tex" in asked and len(inputs) == 4 and not (asked | inputs) - written[1]
 
 
 def test_the_features_named_in_the_appendix_are_the_chosen_ones():
