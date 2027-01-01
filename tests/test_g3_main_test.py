@@ -200,17 +200,26 @@ def sweep(tmp_path, monkeypatch):
     task.write_text("".join(json.dumps({"doc_id": d, "task": "gsm8k", "question": f"q{d}", "prompt": f"q{d}",
                                         "answer": "so #### 7"}) + "\n" for d in range(1319)))
     model = M.ToyDiffusionLM(noise_dispersion=.3)
-    model.tokenizer = ChatTok()
+
+    class Tok(ChatTok):
+        def __call__(self, text, truncation=False, max_length=None, **k):
+            return {"input_ids": super().__call__(text)["input_ids"][:max_length]}
+
+    model.tokenizer = Tok()
     monkeypatch.setattr(M, "build_model", lambda *a, **k: model)
     monkeypatch.setattr(M, "set_deterministic", lambda seed: {})
     select = run_t12.select_records
     monkeypatch.setattr(run_t12, "select_records", lambda r, *a, **k: select(r[:6], *a, **k))
     monkeypatch.setitem(G.SIZE, "gsm8k", 6)
 
+    docs = tmp_path / "unigram.jsonl"          # slurm/t12.sbatch gives it to every run
+    docs.write_text(json.dumps({"doc_id": "a", "text": "q1 q2 q3 " * 40}) + "\n")
+
     def decode(grid, name):
         for shard in ("0", "1"):
             monkeypatch.setattr(sys, "argv", ["run_t12.py", "--task", "gsm8k", "--task-jsonl", str(task), "--half", "all",
                                               "--configs", str(grid), "--gen-length", "32", "--device", "cpu",
+                                              "--unigram-docs", str(docs),
                                               "--shard", shard, "--num-shards", "2", "--out-dir", str(tmp_path / name)])
             assert run_t12.main() == 0
         v = tmp_path / f"{name}.v.jsonl"
@@ -235,6 +244,7 @@ def test_an_extra_setting_is_decoded_alone_and_joins_its_cell(sweep, tmp_path, m
     monkeypatch.setattr(G, "OURS", "entropy_bounded")
     grid, more = tmp_path / "grid.json", tmp_path / "more.json"
     cfgs = [{"policy": "entropy_bounded", "gamma": g} for g in (.5, 20.)] + [{"policy": "threshold", "tau": t} for t in (.9, .02)]
+    cfgs += [{"policy": "pc_sampler", "k": 4, "lam": .25, "alpha": 10.}]
     grid.write_text(json.dumps({"configs": cfgs, "picks": [], "speed_of_config": {G.K.config_key(c): 1 for c in cfgs}}))
     run_dir, v = sweep(grid, "run")
     monkeypatch.setattr(G, "MAIN_SPEEDS", (40.0,))               # out of reach: a block has 32
@@ -243,8 +253,9 @@ def test_an_extra_setting_is_decoded_alone_and_joins_its_cell(sweep, tmp_path, m
     assert [c["policy"] for c in new] == ["entropy_bounded", "threshold"]
     run2, v2 = sweep(more, "run2")
     cell, extra = G.load_cell(run_dir, grid, v), G.load_cell(run2, more, v2)
+    assert [x["identity"]["pc_sampler_variant"] for x in (cell, extra)] == ["full", "position-only"]
     c = G.join(cell, extra)
-    assert c["keys"] == cell["keys"] + extra["keys"] and c["nfe"].shape == (6, 6) and len(c["extra"]) == 2
+    assert c["keys"] == cell["keys"] + extra["keys"] and c["nfe"].shape == (7, 6) and len(c["extra"]) == 2
     assert c["settings"]["threshold"] == cell["settings"]["threshold"] + [G.K.config_key(new[1])]
     with pytest.raises(SystemExit, match="allows one"):
         G.join(c, extra)

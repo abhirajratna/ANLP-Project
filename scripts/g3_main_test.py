@@ -7,7 +7,8 @@
     python scripts/g3_main_test.py --speeds RUN GRID        # before anything is scored: are 4 and 8 reached?
     python scripts/g3_main_test.py --speeds RUN GRID --extra-grid EXTRA.json    # if not: the one more setting
 
-Decode EXTRA.json like the sweep, into a directory of its own, and add ``--extra RUN2 EXTRA.json VERDICTS2``.
+Decode EXTRA.json with the same flags as the sweep (``--calibrator``, ``--osdt-schedule`` and the rest, also if it
+holds only the threshold), into a directory of its own, and add ``--extra RUN2 EXTRA.json VERDICTS2``.
 
 One ``--cell`` per model and task: a ``run_t12.py --half all`` directory, the grid it ran (its speed slots
 name the settings; rows at a conformal budget have none) and the verdicts.  The main test needs all of
@@ -149,8 +150,10 @@ def extra_grid(cell: dict, grid_path) -> dict | None:
 
 
 def join(cell: dict, extra: dict) -> dict:
-    """``cell`` with the settings of its extra run, which must differ from it in the grid only."""
-    same = {k: v for k, v in cell["identity"].items() if k != "configs_sha256"}
+    """``cell`` with the settings of its extra run, which must differ from it in the grid only.
+
+    ``pc_sampler_variant`` follows from the grid: "full" only if PC-Sampler is in it, which an extra run never has."""
+    same = {k: v for k, v in cell["identity"].items() if k not in ("configs_sha256", "pc_sampler_variant")}
     diff = [k for k, v in same.items() if extra["identity"].get(k) != v]
     if extra["extends"] != cell["identity"]["configs_sha256"] or diff or extra["docs"] != cell["docs"]:
         raise SystemExit(f"the extra run is not one of {cell['model']} on {cell['task']} (differs in {diff or 'the grid it extends'})")
