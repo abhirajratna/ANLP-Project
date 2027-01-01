@@ -60,8 +60,8 @@
 % decoder-state findings, numbers in the abstract) and cut (i).  Numbers hand-typed from the
 % v1.1 regen: E1 claimed in all 7 k=4 decoder-state cells (COneConfirmedEOne counts both kinds of
 % state); native/ECE is now a macro (COneNativeRatioMin/Max).
-Masked diffusion language models at each step commit the tokens they are most confident in, but calibration is audited over random masks. On teacher-forced traces from LLaDA-8B, Dream-7B and a 110M model of our own, we
-audit calibration conditional on this selection (C1). In the states visited by a confidence decoder that ranks
+Masked diffusion language models at each step commit the tokens they are most confident in, but calibration is not audited given this selection. On teacher-forced traces from LLaDA-8B, Dream-7B and a 110M model of our own, we
+run that audit (C1). In the states visited by a confidence decoder that ranks
 the whole answer, the gap between a committed token's confidence and its accuracy grows with the number
 of candidates it beat in all seven model and task arms (Holm-corrected, held-out documents),
 and on the tokens it commits while 32--63 positions are still masked, confidence exceeds
