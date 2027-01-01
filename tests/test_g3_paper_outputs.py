@@ -12,10 +12,10 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import g3_main_test as G
 import g3_paper_outputs as O
 import pick_knobs as K
-from test_g3_main_test import EVERY, N, SPEED, law, make_cell
+from test_g3_main_test import _budget, EVERY, N, SPEED, law, make_cell
 
 
-def result(gain=.1, speed=None, drop=(), humaneval=True):
+def result(gain=.1, speed=None, drop=(), humaneval=True, budget=False):
     speed = speed or {**EVERY, **SPEED, "klass": (2.0, 4.1, 4.9)}
     cells = [make_cell(m, t, lambda *a: law(*a, gain=gain), seed=i, speed=speed)
              for i, (m, t) in enumerate(G.CELLS) if (m, t) not in drop]
@@ -24,6 +24,8 @@ def result(gain=.1, speed=None, drop=(), humaneval=True):
         name = {k: k.replace("[", "[knob_x=").replace("]", ",y=2]") for k in c["keys"]}
         c["settings"] = {p: [name[k] for k in v] for p, v in c["settings"].items()}
         c["keys"] = [name[k] for k in c["keys"]]
+        if budget:
+            c["budget"] = _budget(c, 3.0, .8)
     return G.analyse(cells, {t: {d: d % 2 for d in range(n)} for t, n in N.items()}, 200,
                      without={x: "the run was lost" for x in drop})
 
@@ -161,7 +163,6 @@ def test_the_real_grids_fit_the_setting_column_and_keep_klass_fixed_knobs():
 
 
 def test_the_budgets_have_a_table_and_macros_of_their_own(tmp_path):
-    from test_g3_main_test import _budget
     cells = [make_cell(m, t, law, seed=i) for i, (m, t) in enumerate(G.CELLS)]
     for c in cells:
         c["budget"] = _budget(c, 3.0, .8)
