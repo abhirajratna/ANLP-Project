@@ -75,6 +75,16 @@ def test_a_gain_in_all_outputs(tmp_path):
     assert all(f[f"g3_settings_{t}.tex"].count("\\texttt{knob\\_x=0, y=2}") == 9 * 2 for t in O.TASK)
 
 
+def test_the_share_of_passes_after_the_answer_is_shown(tmp_path):
+    """Deviation 37: in every row of the settings tables, and as macros for the three decoders the text names."""
+    f = write(tmp_path, result())
+    for t in O.TASK:
+        rows = [x.split(" & ") for x in f[f"g3_settings_{t}.tex"].splitlines() if "\\texttt" in x]
+        assert rows and all(len(x) == 7 and x[4] == "$0.25$" for x in rows)
+    for k in ("DreamGsmAfterEndThresholdFour", "LladaMbppAfterEndTopKEight", "DreamMbppReportAfterEndCThreeBEight"):
+        assert f"\\newcommand{{\\CThreeGThree{k}}}{{25}}" in f["macros_g3.tex"], k
+
+
 def test_no_gain_claims_nothing(tmp_path):
     f = write(tmp_path, result(gain=0))
     assert "better" not in f["g3_main.tex"] and f["g3_main.tex"].count("not tested") == 4
@@ -145,8 +155,8 @@ def test_the_settings_tables_hide_klass_fixed_knobs_and_nothing_else(tmp_path):
 def test_the_real_grids_fit_the_setting_column_and_keep_klass_fixed_knobs():
     """Every config of the grids, as the tables print it.  The fixed knobs of KLASS are at the values the caption
     names, and no setting is longer than the width measured for the tables allows: with the longest setting of the grids
-    (25 characters of \\texttt: Courier, 5.4 pt each at \\footnotesize) the widest tabular is 378 pt of the 455 pt; the
-    limit of 30 characters keeps 27 pt of that.  A longer setting needs a new measurement (tectonic, the preamble of
+    (25 characters of \\texttt: Courier, 5.4 pt each at \\footnotesize) the widest tabular is 413 pt of the 455 pt; the
+    limit of 30 characters keeps 15 pt of that.  A longer setting needs a new measurement (tectonic, the preamble of
     paper/main.tex, \\the\\wd of a box around the tabular)."""
     configs = K.exact_configs()
     for grid in ("g3_knobs.json", "g3_dev_grid.json"):

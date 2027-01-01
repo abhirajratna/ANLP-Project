@@ -57,6 +57,16 @@ SEED = 20261231
 
 
 # ------------------------------------------------------------------------------------ reading a cell
+def passes_after_end(r: dict) -> float:
+    """How many forward passes of a record commit only tokens after the first end-of-text token."""
+    if r.get("stop_index") is None:
+        return 0.0
+    first: dict[int, int] = {}                # pass -> its leftmost token
+    for i, step in enumerate(r["commit_step"]):
+        first.setdefault(step, i)
+    return float(sum(i > r["stop_index"] for i in first.values()))
+
+
 def load_cell(run, grid_path, verdicts_path=None) -> dict:
     """{model, task, docs, settings: {policy: [key, ...]}, nfe, right}: arrays are settings x problems.
     Without verdicts (speeds only), ``right`` is NaN.  ``budget`` has the rows at a conformal budget apart."""
@@ -106,7 +116,7 @@ def load_cell(run, grid_path, verdicts_path=None) -> dict:
             if v is None and not bad and verdicts_path:
                 raise SystemExit(f"{verdicts_path}: no verdict for {k}")
             rec[k] = (np.nan if bad else float(r["n_forward"]), (bool(v) and not bad) if verdicts_path else np.nan,
-                      np.nan if bad else float(r.get("seconds") or np.nan))
+                      np.nan if bad else float(r.get("seconds") or np.nan), np.nan if bad else passes_after_end(r))
     docs = sorted({d for _, d in rec})
     lost = [(k, d) for k in keys + more for d in docs if (k, d) not in rec]
     if len(docs) != SIZE[task] or lost:
@@ -118,7 +128,7 @@ def load_cell(run, grid_path, verdicts_path=None) -> dict:
                                                  if r["config_key"] and x["alpha"] == r["alpha"]), None)
                                         for s, half in (("full", "all"), ("split1", "report"))}} for r in levels]}
     cell = {"model": model, "task": task, "docs": docs, "keys": keys, "settings": settings, "nfe": get(0),
-            "seconds": get(2), "budget": budget, "version": version[0] if version else None,
+            "seconds": get(2), "after_end": get(3), "budget": budget, "version": version[0] if version else None,
             "identity": _shardless(m), "extends": grid.get("extends"),
             "configs": {K.config_key(c): c for c in grid["configs"] if K.config_key(c) in keys},
             "right": get(1), "gen_length": int(m["gen_length"]), "manifest": m.get("manifest"),
@@ -191,6 +201,7 @@ def join(cell: dict, extra: dict) -> dict:
            "keys": cell["keys"] + extra["keys"], "configs": {**cell["configs"], **extra["configs"]},
            "nfe": np.vstack([cell["nfe"], extra["nfe"]]), "right": np.vstack([cell["right"], extra["right"]]),
            "seconds": np.vstack([cell["seconds"], extra["seconds"]]),
+           "after_end": np.vstack([cell["after_end"], extra["after_end"]]),
            "extra": extra["keys"], "inputs": {**cell["inputs"], "extra": extra["inputs"]}}
     check_finished(out)
     return out
@@ -270,6 +281,13 @@ def ms_per_pass(cell: dict, where: np.ndarray) -> list:
     return [float(1000 * a / b) if np.isfinite(a) else None for a, b in zip(t, n)]
 
 
+def share_after_end(cell: dict, where: np.ndarray) -> list:
+    """The share of its forward passes that every setting spends after the end of the answer, over the problems that all
+    of them finished (deviation 37).  Tokens per step count that padding: a cutoff fills it a block per pass, top-k does not."""
+    use = where & np.isfinite(cell["nfe"]).all(0)
+    return [float(x) for x in cell["after_end"][:, use].sum(1) / cell["nfe"][:, use].sum(1)]
+
+
 def at_budgets(cell: dict, counts: np.ndarray, where: np.ndarray, part: str) -> list[dict]:
     """One row per alpha.  Speeds are over the problems that every setting and every budget finished, so the
     threshold is read on the same problems; its line may not reach that speed."""
@@ -298,8 +316,8 @@ def at_budgets(cell: dict, counts: np.ndarray, where: np.ndarray, part: str) -> 
 def analyse_cell(cell: dict, counts: np.ndarray, where: np.ndarray, at: dict) -> tuple[dict, np.ndarray | None]:
     """(report, draws of C3b - threshold averaged over the main speeds); None if none can be compared."""
     c = curves(cell, counts, where)
-    ms = dict(zip(cell["keys"], ms_per_pass(cell, where)))
-    table = {p: [{"config": k, "tokens_per_step": float(s[0, i]), "ms_per_pass": ms[k], "accuracy": estimate(a[:, i])}
+    ms, end = (dict(zip(cell["keys"], f(cell, where))) for f in (ms_per_pass, share_after_end))
+    table = {p: [{"config": k, "tokens_per_step": float(s[0, i]), "ms_per_pass": ms[k], "after_end": end[k], "accuracy": estimate(a[:, i])}
                  for i, k in enumerate(cell["settings"][p])] for p, (s, a) in c.items()}
     against, main = {p: {} for p in c if p != OURS}, {}
     for (p, t), how in at.items():

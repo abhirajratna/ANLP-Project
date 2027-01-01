@@ -30,7 +30,8 @@ def make_cell(model, task, acc, speed=SPEED, seed=0, n=None):
             nfe.append(256 / x * w)
             right.append((u < acc(p, x, np.array(docs))).astype(float))
     return {"model": model, "task": task, "docs": docs, "settings": settings, "keys": sum(settings.values(), []),
-            "nfe": np.array(nfe), "right": np.array(right), "seconds": .18 * np.array(nfe), "gen_length": 256, "inputs": {}}
+            "nfe": np.array(nfe), "right": np.array(right), "seconds": .18 * np.array(nfe),
+            "after_end": .25 * np.array(nfe), "gen_length": 256, "inputs": {}}
 
 
 def run(acc, n_boot=400, **kw):
@@ -284,12 +285,26 @@ def test_one_version_of_c3b_in_the_sweep(real, monkeypatch):
         G.load_cell(run_dir, grid, verdicts)
 
 
+def test_passes_after_the_end_of_the_answer():
+    """Deviation 37.  A pass counts if all it commits lies after the first end-of-text token."""
+    step = [0, 2, 1, 1, 3, 3, 4, 5]                             # by position; pass 3 commits 4 and 5, pass 2 only 1
+    share = lambda stop: G.passes_after_end({"stop_index": stop, "commit_step": step})
+    assert [share(s) for s in (None, 7, 6, 5, 4, 3, 1, 0)] == [0, 0, 1, 2, 2, 3, 4, 5]
+    cell = {"nfe": np.array([[6., 6., 4.], [3., np.nan, 2.]]), "after_end": np.array([[3., 6., 1.], [0., np.nan, 1.]])}
+    assert G.share_after_end(cell, np.array([True, True, True])) == [.4, .2]      # the second problem failed once
+    assert G.share_after_end(cell, np.array([True, True, False])) == [.5, 0]
+
+
 def test_a_real_run_is_read(real):
     run_dir, grid, verdicts, keys = real
     c = G.load_cell(run_dir, grid, verdicts)
     assert (c["model"], c["task"], c["docs"]) == ("llada-8b-instruct", "gsm8k", list(range(6)))
     assert c["keys"] == keys[:2]              # the third has no speed slot, like a conformal budget
     assert c["nfe"].shape == (2, 6) and (c["nfe"][0] == 8).all() and c["gen_length"] == 32
+    rows = [json.loads(x) for p in sorted(Path(run_dir).glob("*.jsonl")) for x in p.read_text().splitlines()]
+    want = {(r["config"], r["doc_id"]): G.passes_after_end(r) for r in rows}
+    assert c["after_end"].tolist() == [[want[k, d] for d in range(6)] for k in keys[:2]]
+    assert all(r["n_forward"] == len(set(r["commit_step"])) for r in rows)        # so the share is of all its passes
     v = [json.loads(x) for x in Path(verdicts).read_text().splitlines()]
     assert c["right"].sum() == sum(x["correct"] for x in v if x["config"] in keys[:2])
     b = c["budget"]
