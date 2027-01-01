@@ -818,6 +818,6 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     - *Change.* `prereg/g3_knobs.json` goes on along KLASS's path: (tau, eps_kl) = (0.1, 1), (0.05, 3) and (0.02, 10), history 2 and fallback 1 as before. At the last one nearly
       every position counts as stable, so the setting for 8 lies between two of them. It is then matched on speed like the other baselines, and the sentence about the nearest setting
       applies to it only if a cell still shows a fastest setting below 7.2.
-    - *What the paper says.* These settings are far from KLASS's published ones (tau about 0.6), where it runs at about 2.6 tokens per step. The settings table shows them, and the text does not
+    - *What the paper says.* These settings are far from KLASS's published ones (tau about 0.6), where October's ran at about 2.6 tokens per step. The settings table shows them, and the text does not
       present the comparison at 8 as KLASS as its authors use it.
     - *Known when this was written.* Speeds of 45 settings on one Dream GSM8K problem (Ada job 160175, stopped for this change; KLASS's fastest was at 4.65), and October's speeds. No accuracy.
