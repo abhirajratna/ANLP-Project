@@ -739,3 +739,34 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     - *Once.* The analysis script is written and tested on made-up records before the sweep starts. The sweep is run once;
       a crashed or missing shard is run again with the same settings, a problem that fails inside a finished shard is not. A change to the
       script after the first answer is scored is listed here.
+
+34. **Section 6: one more candidate for C3b, trained on a stricter label (2 Jan 2027, before the comparison below was run and before any
+    development decode was scored).** Deviation 32 stays as it is; this adds a candidate to it or adds nothing.
+    - *Why.* Sakurai et al. (arXiv:2610.31576, Oct 2026) train commit policies for LLaDA-8B-Instruct at our settings (256 tokens, blocks of 32)
+      and compare two labels. Plain: the token equals the final one. Strict: the token and every token committed before it on the
+      path are right, so that the whole jump stays on the path ("trajectory contraction"). At 32 forward passes (8 tokens per step) on GSM8K the strict label gives
+      72.1 to 72.5% against 66.0 to 68.9%, at 64 passes no difference; on MBPP 53.6 to 54.1% against 49.4 to 50.4% at 64 passes (their Table 13, interpolated).
+      C3b is trained on the plain kind. Their policy is a small transformer that sees all positions, so the gain may not carry over to C3b's logistic ranker.
+    - *Known when this was written.* That paper's accuracies of other decoders on the full GSM8K and MBPP test sets, its Fast-dLLM threshold included. No accuracy of
+      C3b on a development or test problem. Step 1 of deviation 32 used the same documents and chose the features by the plain label's log loss, which
+      favours C3b as it is (added 2 Jan 2027, like the two additions below, after abhiraj's review and before any result was seen; the rule did not change).
+    - *The label here.* On the train traces we have: 1 if the token is right and so is, at this state, every token of the block that the trace commits
+      before it or in the same step (`safe_label` in `scripts/c3b_safe_label.py`). The path is the reference answer, not the model's own output as in the paper, so
+      a state whose first commit is wrong has no positive.
+    - *Comparison, without decoding.* On the model half of each train split, cross-fitted, with the features step 1 of deviation 32 chose: C3b as it is, and two candidates with the
+      strict label, one that commits every position with pi_hat above a cutoff and one with C3b's budget. Measure: the share of steps that
+      commit at least one wrong token when the rules commit equally many tokens per step, 4 on the states of the k = 4 decoder and 8 on those of k = 8.
+      The raw threshold, top-k and the plain label with a cutoff are printed beside.
+    - *Rule.* Read on LLaDA, GSM8K; the other three cells are reported. First the measure has to show what October's decoding showed at 4 tokens per step,
+      that the threshold is ahead of top-k (95% document-bootstrap interval above 0); if not, it says nothing about decoding and nothing is added. Then the candidate with the larger
+      gain over C3b, averaged over both speeds, is added if its 97.5% interval (two candidates) lies above 0. Otherwise nothing is added, and the paper reports the comparison.
+    - *What a pass means* (added). The strict label is trained on nearly what the measure counts, a step without a wrong commit, so part of a gain is
+      built in. A pass lets the candidate into the development run and is no evidence that it decodes better; the paper says so if it reports the comparison.
+    - *If one is added.* Its cutoff or budget is set to 4 and 8 tokens per step on the first 50 development problems, by speed alone, and it is decoded on the 500 with the
+      rules of deviation 32 (speeds read first, a setting more than 5% off decoded again). It replaces the variant that deviation 32 chooses only if its accuracy, averaged over the two speeds and
+      moved to the exact targets with deviation 32's slope, is at least 1.0 point higher. It has no neighbour cost. MBPP and Dream take the same choice with their own fits. Its
+      conformal levels are then calibrated on the calibration half and checked as in deviation 28 before the sweep.
+    - *Cost of looking more often.* One more candidate makes it likelier that the chosen variant looks good on the 500 by luck: with the standard error of
+      about 2 points of deviation 32, a candidate that is in truth equal is at least 1.0 point ahead about 3 times in 10 (added). Nothing is claimed from
+      them; the main test of deviation 33 is unchanged and is still run once, with the version chosen.
+    - *Reporting.* All candidates and both outcomes are reported, and the label is credited to Sakurai et al.
