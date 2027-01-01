@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2027-01-01T13:38:46Z
-branch: parth/g3-main-test
+updated: 2027-01-01T13:44:21Z
+branch: parth/g3-fit-job
 ---
-#115, #120, #121 merged; abhiraj runs C3b step 1 (features). #116 @ 0fa31591 for re-review. Ada unreachable here (VPN)
+#122 (fit job after step 1) for review; #116 approved by ojas, waits for abhiraj; abhiraj runs C3b step 1. Ada unreachable here (VPN)
