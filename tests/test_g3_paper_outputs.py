@@ -4,6 +4,7 @@ import re
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -174,16 +175,16 @@ def test_the_budgets_have_a_table_and_macros_of_their_own(tmp_path):
     from test_g3_main_test import _budget
     cells = [make_cell(m, t, law, seed=i) for i, (m, t) in enumerate(G.CELLS)]
     for c in cells:
-        c["budget"] = _budget(c, 3.0, .8)
+        c["apart"] = _budget(c, 3.0, .8)
         name = "c3b[adj=2.0,beta=0.26371937056605127]"                # as the calibration writes them
-        c["budget"]["keys"] = [name]
-        c["budget"]["levels"][1]["config"] = name
+        c["apart"]["keys"] = [name]
+        c["apart"]["levels"][1]["config"] = name
     r = G.analyse(cells, {t: {d: d % 2 for d in range(n)} for t, n in N.items()}, 200)
     f = write(tmp_path, r)
     full, half = f["g3_guaranteed.tex"], f["g3_guaranteed_split1.tex"]
     for tex, said in ((full, "no"), (half, "not exact")):
         columns_agree(tex)
-        assert tex.count("$0.05$ & ---") == 4 and tex.count("\\texttt{adj=2, beta=0.264} & $3.00$") == 4
+        assert tex.count("$0.05$ & ---") == 4 and tex.count("\\texttt{adj=2, beta=0.264} & $3.00$ & $0.25$ &") == 4
         assert len(re.findall(rf"& 0 & {said} \\\\", tex)) == 4
         assert "Step risk" in tex and "Guarantee" not in tex        # the accuracies beside it have none
     mac = dict(re.findall(r"\\newcommand\{\\CThreeGThree(\w+)\}\{(.*)\}", f["macros_g3.tex"]))
@@ -192,4 +193,33 @@ def test_the_budgets_have_a_table_and_macros_of_their_own(tmp_path):
     assert mac["DreamMbppReportAtAlphaTenAccCThreeB"] == f"{row['accuracy']['value']:.3f}"
     assert not any("AlphaFive" in k for k in mac)
     (tmp_path / "none").mkdir()
-    assert "g3_guaranteed.tex" not in write(tmp_path / "none", result())
+    assert not {"g3_guaranteed.tex", "g3_published.tex"} & set(write(tmp_path / "none", result()))
+
+
+def test_the_published_settings_have_a_table_and_macros_of_their_own(tmp_path):
+    cells = [make_cell(m, t, law, seed=i) for i, (m, t) in enumerate(G.CELLS)] + [make_cell(m, "humaneval", law, n=164) for m in O.MODEL]
+    keys = ["klass[eps_kl=0.015,fallback=1,history=2,tau=0.6]", "threshold[tau=0.9]"]
+    for c in cells:
+        n = len(c["docs"])
+        right = np.tile([1., 1., 1., 0.], n)[:n]
+        c["apart"] = {"keys": keys, "nfe": np.array([[256 / 3.] * n, [256 / 2.5] * n]), "right": np.array([right, right]),
+                      "after_end": np.array([[32 / 3.] * n, [0.] * n]),
+                      "levels": [], "published": keys}
+    splits = {t: {d: d % 2 for d in range(n)} for t, n in N.items()}
+    r = G.analyse(cells, splits, 200)
+    f = write(tmp_path, r)
+    full, half = f["g3_published.tex"], f["g3_published_split1.tex"]
+    for tex, n in ((full, 6), (half, 4)):                                  # HumanEval has no halves
+        columns_agree(tex)
+        assert tex.count("KLASS & 0.6 & 0.015 & $3.00$ & $0.12$ & ") == n == tex.count("Threshold & 0.9 & --- & $2.50$ & $0.00$ & ")
+        assert len(re.findall(r"Threshold .*\]\} & --- & 0 ", tex)) == n         # not read off its own line
+    assert "g3_guaranteed.tex" not in f
+    mac = dict(re.findall(r"\\newcommand\{\\CThreeGThree(\w+)\}\{(.*)\}", f["macros_g3.tex"]))
+    assert len(mac) == f["macros_g3.tex"].count("\\newcommand")
+    k = r["detail"]["dream-7b-instruct/mbpp"]["split1"]["published"][0]
+    assert mac["DreamMbppReportPublishedKlassSpeed"] == "3.0" and mac["DreamMbppReportPublishedKlassAcc"] == f"{k['accuracy']['value']:.3f}"
+    assert mac["DreamMbppReportPublishedKlassAccThreshold"] == f"{k['threshold']['value']:.3f}"
+    assert mac["LladaHumanEvalPublishedThresholdAccCThreeB"] and "LladaHumanEvalPublishedThresholdAccThreshold" not in mac
+    r["detail"]["dream-7b-instruct/mbpp"]["full"]["published"][0]["config"] = keys[0].replace("history=2", "history=3")
+    with pytest.raises(SystemExit, match="no column for"):
+        write(tmp_path, r)

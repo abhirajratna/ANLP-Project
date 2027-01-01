@@ -13,6 +13,8 @@ Writes macros_g3.tex and bare tabulars:
                                (KLASS's fixed knobs are left out, see below)
     g3_guaranteed.tex          C3b at its conformal budgets: speed, accuracy, the threshold at that speed, and whether
                                the risk of a step is guaranteed there
+    g3_published.tex       KLASS and the threshold at their authors' settings (deviation 38): speed, accuracy, and C3b and
+                           the threshold at that speed
 
 The main table has a second row per cell for the report half (split == 1); the others have a second file,
 ..._split1.tex.  Intervals are 95% on the full test set and 90% on the report half, as the rule reads them.
@@ -24,6 +26,10 @@ The setting column leaves out KLASS's two fixed knobs, ``fallback`` and ``histor
 settings tables has to name them: "KLASS: history 2, fallback 1".  The caption of g3_guaranteed.tex has to say what
 its last column means: the share of wrong commits per step, averaged over states and problems, not the accuracy;
 "conditional": if test problems are like train problems; "not exact": the budget was calibrated on the other half.
+The caption of g3_published.tex has to say that the rows are not tested, and that the decoder is ours, with blocks of 32 and no
+cache.  KLASS's authors use blocks of 64 on LLaDA and none on Dream, where a pass without a stable token commits a position
+drawn at temperature 0.2.  0.9 is the threshold of Fast-dLLM, which has blocks of 32 on LLaDA, on Dream only with its cache,
+and no script for MBPP.
 
 Nothing is computed here: each number and each verdict is the main test's own.  Accuracies and differences
 are fractions with 3 decimals, as in the rest of the paper.  A row at a baseline's end setting, because it cannot
@@ -170,16 +176,34 @@ def budget_rows(r: dict, part: str) -> str:
     is about the risk of a step and not about the accuracies beside it, so the heading says so."""
     ci, level = PART[part]
     short = lambda key: re.sub(r"=([\d.]+)", lambda m: f"={float(m[1]):.3g}", knobs(key))    # budgets have 17 digits
-    rows = [f"$\\alpha$ & Setting & Tokens/step & C3b [{level}\\%] & Thr. at this speed & Failed & Step risk $\\leq\\alpha$ \\\\"]
+    rows = [f"$\\alpha$ & Setting & Tok./step & After end & C3b [{level}\\%] & Thr. at this speed & Failed & Step risk $\\leq\\alpha$ \\\\"]
     for n in order(x for x in r["detail"] if part in r["detail"][x]):
         d = r["detail"][n][part]
-        rows += ["\\midrule", f"\\multicolumn{{7}}{{l}}{{\\textbf{{{label(n)}}} ($N={d['n']}$)}} \\\\"]
+        rows += ["\\midrule", f"\\multicolumn{{8}}{{l}}{{\\textbf{{{label(n)}}} ($N={d['n']}$)}} \\\\"]
         for x in d["at_budget"]:
             row = [f"${x['alpha']:g}$"]
-            row += [f"\\texttt{{{short(x['config'])}}}", f"${x['tokens_per_step']:.2f}$", est(x["accuracy"], ci), est(x["threshold"], ci),
-                    str(x["n_failed"]), HOLDS[x["guarantee"]]] if x["config"] else [DASH] * 6
+            row += [f"\\texttt{{{short(x['config'])}}}", f"${x['tokens_per_step']:.2f}$", f"${x['after_end']:.2f}$", est(x["accuracy"], ci), est(x["threshold"], ci),
+                    str(x["n_failed"]), HOLDS[x["guarantee"]]] if x["config"] else [DASH] * 7
             rows.append(" & ".join(row) + " \\\\")
-    return tabular("llrllrl", rows)
+    return tabular("llrrllrl", rows)
+
+
+def published_table(r: dict, part: str) -> str:
+    """``---``: that line does not reach the speed, or the row is a threshold itself."""
+    ci, level = PART[part]
+    rows = [f"Decoder & $\\tau$ & $\\epsilon$ & Tokens/step & After end & Accuracy [{level}\\%] & C3b at this speed & Thr. at this speed & Failed \\\\"]
+    for n in order(x for x in r["detail"] if r["detail"][x].get(part, {}).get("published")):
+        d = r["detail"][n][part]
+        rows += ["\\midrule", f"\\multicolumn{{9}}{{l}}{{\\textbf{{{label(n)}}} ($N={d['n']}$)}} \\\\"]
+        for x in d["published"]:
+            p, rest = x["config"][:-1].split("[", 1)
+            v = dict(k.split("=", 1) for k in rest.split(","))
+            other = {k: y for k, y in v.items() if k not in ("tau", "eps_kl")}
+            if other != FIXED.get(p, {}):
+                raise SystemExit(f"{n}: the published table has no column for {other} of {x['config']}")
+            rows.append(" & ".join([DECODER[p][1], v["tau"], v.get("eps_kl", DASH), f"${x['tokens_per_step']:.2f}$", f"${x['after_end']:.2f}$",
+                                    est(x["accuracy"], ci), est(x["c3b"], ci), est(x["threshold"], ci), str(x["n_failed"])]) + " \\\\")
+    return tabular("lllrrlllr", rows)
 
 
 def macros(r: dict) -> list[tuple[str, str]]:
@@ -216,6 +240,11 @@ def macros(r: dict) -> list[tuple[str, str]]:
                     out.append((f"{k}At{ALPHA[x['alpha']]}AccCThreeB", f"{x['accuracy']['value']:.3f}"))
                     if x["threshold"]:
                         out.append((f"{k}At{ALPHA[x['alpha']]}AccThreshold", f"{x['threshold']['value']:.3f}"))
+            for x in d["published"]:
+                name = f"{k}Published{DECODER[x['config'].split('[', 1)[0]][0]}"
+                out.append((name + "Speed", f"{x['tokens_per_step']:.1f}"))
+                out += [(name + who, f"{e['value']:.3f}") for who, e in (
+                    ("Acc", x["accuracy"]), ("AccCThreeB", x["c3b"]), ("AccThreshold", x["threshold"])) if e]
             for p in (G.OURS, G.MAIN, "topk_conf"):            # its settings aimed at 4 and 8 tokens per step
                 for s, x in zip(("4", "8"), d["settings"].get(p, [])[1:3]):
                     out.append((f"{k}AfterEnd{DECODER[p][0]}{SPEED[s]}", f"{100 * x['after_end']:.0f}"))
@@ -273,6 +302,8 @@ def main(argv=None) -> int:
         files |= {f"g3_settings_{t}{end}.tex": settings_table(r, t, part) for t in TASK if any(t == x for _, x in have)}
         if any(r["detail"][n][part]["at_budget"] for n in r["detail"] if part in r["detail"][n]):
             files[f"g3_guaranteed{end}.tex"] = budget_rows(r, part)
+        if any(r["detail"][n][part]["published"] for n in r["detail"] if part in r["detail"][n]):
+            files[f"g3_published{end}.tex"] = published_table(r, part)
     out = Path(a.out_dir)
     out.mkdir(parents=True, exist_ok=True)
     for name, text in files.items():

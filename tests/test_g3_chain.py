@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import add_crc_budgets as A
+import add_published as AP
 import c3b_adj_budget as J
 import c3b_budget_transfer as T
 import c3b_cut_budget as C
@@ -200,7 +201,8 @@ def test_from_the_choice_to_the_tables(fits, bench, version):
         C.main(["--c3b", fit, "--strict", out["strict"], *train, "--out", at("levels.json")])
         fit = out["strict"]
     T.main(["--fit", fit, *test, "--budgets", at("levels.json"), "--n-boot", "200", "--out", transfer])
-    A.main(["--grid", grid, "--transfer", transfer, "--out", sweep])
+    A.main(["--grid", grid, "--transfer", transfer, "--out", at("with_budgets.json")])
+    AP.main(["--grid", at("with_budgets.json"), "--task", "gsm8k", "--out", sweep])
 
     decode("gsm8k", "--half", "all", "--configs", sweep, *frozen, "--out-dir", at("run"))
     assert G.main(["--speeds", at("run"), sweep]) == 0       # C3b and the threshold reach 4 and 8
@@ -222,6 +224,9 @@ def test_from_the_choice_to_the_tables(fits, bench, version):
         rows = [x for x in cell[part]["at_budget"] if x["config"]]
         assert [x["alpha"] for x in rows] == [x["alpha"] for x in stands] and all(x["tokens_per_step"] >= 1 for x in rows)
         assert all(x["guarantee"] == s["guarantee"] or part == "full" for x, s in zip(rows, stands))
+        klass, tau = cell[part]["published"]
+        assert klass["config"] == "klass[eps_kl=0.015,fallback=1,history=2,tau=0.6]" and tau["config"] == "threshold[tau=0.9]"
+        assert klass["tokens_per_step"] >= 1 and klass["n_failed"] == 0
     tex = {f.name: f.read_text(encoding="utf-8") for f in Path(at("tex")).glob("*.tex")}
-    assert {"g3_main.tex", "macros_g3.tex", "g3_baselines_llada.tex", "g3_settings_gsm8k.tex", "g3_guaranteed.tex",
+    assert {"g3_main.tex", "macros_g3.tex", "g3_baselines_llada.tex", "g3_settings_gsm8k.tex", "g3_guaranteed.tex", "g3_published.tex",
             "g3_budgets.tex", "macros_g3_budgets.tex"} <= set(tex) and not any("nan" in t for t in tex.values())

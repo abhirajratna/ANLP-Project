@@ -18,7 +18,8 @@
 #   C3_VERSION=c3b_cut bash slurm/submit_g3.sh cutbudget   # conformal cutoffs, if the choice is c3b_cut or c3b_cut_strict
 #                                            # (deviation 35); then C3_VERSION for transfer as well
 #   bash slurm/submit_g3.sh transfer         # do the conformal budgets hold on split 0? (after fit)
-#   bash slurm/submit_g3.sh sweep            # the full test sets, once; every input committed
+#   bash slurm/submit_g3.sh sweep            # the full test sets, once; every input committed, the grids as
+#                                            # prereg/g3_grid_<model>_<test task>.json (last step: add_published.py)
 #   C3_TASKS=gsm8k bash slurm/submit_g3.sh extra <model> <grid>   # deviation 33's one more setting
 #   bash slurm/submit_g3.sh merge <run>
 #   bash slurm/submit_g3.sh features         # which features C3b uses (after merge)
@@ -157,11 +158,12 @@ knobs)
             slurm/t12.sbatch
     done; done
     ;;
-sweep)      # deviations 28 and 33; grids from pick_knobs.py and add_crc_budgets.py
+sweep)      # deviations 28, 33 and 38; grids from pick_knobs.py, add_crc_budgets.py and, one per test task, add_published.py
     all_or_none sweep
     for m in $MODELS; do for t in ${C3_TASKS:-gsm8k mbpp humaneval}; do
-        fit="$t-train"; [ "$t" != humaneval ] || fit=mbpp-train
-        sweep "$m" "$t" "prereg/g3_grid_${m}_$fit.json" "g3-sweep-$m-$t"
+        grid="prereg/g3_grid_${m}_$t.json"; need "$grid"
+        grep -q '"published": {' "$grid" || { echo "[g3] FATAL: $grid lacks the published settings (add_published.py)" >&2; exit 1; }
+        sweep "$m" "$t" "$grid" "g3-sweep-$m-$t"
     done; done
     ;;
 extra)      # only if g3_main_test.py --speeds shows a miss; the grid is its --extra-grid
@@ -175,7 +177,7 @@ merge)
         slurm/merge_validate.sbatch
     ;;
 *)
-    sed -n '2,30p' "$0"
+    sed -n '2,33p' "$0"
     exit 2
     ;;
 esac
