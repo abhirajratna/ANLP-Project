@@ -1,0 +1,14 @@
+{
+ "what": "How slow can a confidence-based decoder be on Dream, MBPP? Dream fills the rest of the 256 tokens with end-of-text after a short answer, one block per step at almost any setting, so 2 or even 4 tokens per step may be out of reach. Ten problems of mbpp-train, the slowest settings of prereg/g3_knobs.json and slower ones. Read for speed only, to decide the range of Dream's knob grid on MBPP before that cell is run. Not a knob run: no setting is picked from it.",
+ "configs": [
+  {"policy": "threshold", "tau": 0.99},
+  {"policy": "threshold", "tau": 0.999},
+  {"policy": "threshold", "tau": 0.9999},
+  {"policy": "entropy_bounded", "gamma": 0.005},
+  {"policy": "c3b", "adj": 0.0, "beta": 0.05},
+  {"policy": "c3b", "adj": 0.0, "beta": 0.01},
+  {"policy": "c3b_cut", "tau": 0.98},
+  {"policy": "c3b_cut", "tau": 0.998},
+  {"policy": "c3b_cut_strict", "tau": 0.95}
+ ]
+}
