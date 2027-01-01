@@ -833,11 +833,17 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       decoding a cell again.
     - *Still above 2.* If a decoder's slowest setting comes from such a later run, so that slower ones were tried, and is still more than 10% above 2, it takes that slot and is marked, as deviation 33 has it
       for OSDT. Without a later run the script refuses. 2 is descriptive and in no test. A decoder that misses 4 or 8 is not served in this way: deviation 33 says what happens to the cell.
+    - *No rule for a missed 4.* If a decoder's slowest setting ran above 3.6 tokens per step, it would be picked for 2 and for 4, and the script would refuse the whole cell (only OSDT may hold one setting for
+      two targets). MBPP's short answers made this possible on Dream. A pilot on ten of its train problems (`prereg/g3_dream_floor_pilot.json`, Ada job 160211, `artifacts/t12/g3-dream-floor-mbpp`; speeds
+      only) says that it does not happen: the slowest settings of the grid run at 1.90 (threshold), 1.71 (entropy), 1.78 (C3b's budget), 1.73 and 1.50 (its two cutoffs), and at most at 3.2 on a single problem.
+      KLASS, OSDT, C3a and the two neighbour costs were not in it. On Dream's GSM8K their slowest settings are slower than the threshold's (1.1 to 2.1 against 2.5, ten problems). Should the
+      script refuse a cell for this reason after all, the rule is written then, from speeds and before any answer of the sweep exists.
     - *What the paper says.* Tokens per step count this padding. The paper gives, for every setting, the share of its forward passes that is spent after the end of the answer: passes in which every committed
       position lies after the first end-of-text token, over all passes; a problem that never stops counts as 0. Top-k, margin and PC-Sampler commit a fixed number everywhere, so a part of any
-      lead that a decoder with a cutoff or a budget has over them on Dream comes from the padding, and the paper says so. The same can happen in the main comparison: the shares of C3b and of the threshold
-      at 4 and at 8 are named in the text, and if they differ, the paper says that a part of the difference in accuracy can come from there.
-    - *Known when this was written.* Speeds on four Dream GSM8K problems (Ada job 160191) and on LLaDA's development problems. No accuracy.
+      lead that a decoder with a cutoff or a budget has over them on Dream comes from the padding, and the paper says so. The same can happen in the main comparison, so the text names the shares of C3b
+      and of the threshold at 4 and at 8. They are read at exactly these speeds, off the same lines as the accuracies, because a setting may miss its target by 10% and the share rises with the speed. If the 95%
+      interval of their difference, from the same resamples, excludes 0, the paper says that a part of the difference in accuracy can come from there. (Reading and criterion added after abhiraj's review.)
+    - *Known when this was written.* Speeds on the first Dream GSM8K problems (Ada job 160191), on the ten MBPP problems of the pilot and on LLaDA's development problems. No accuracy.
 
 38. **Section 6: KLASS and Fast-dLLM's threshold also at their authors' settings (2 Jan 2027, before any knob run was finished).** The sweep compares decoders at equal speed, so we set
     each baseline's knobs to reach 4 and 8 tokens per step. For KLASS they are then far from those its authors use (deviation 36). A reader will also want to see the baselines as published.
