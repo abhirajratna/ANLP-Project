@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2027-01-01T18:55:31Z
+updated: 2027-01-01T19:17:22Z
 branch: abhiraj/c1-block-paper
 ---
-Running: G3 development run, 500 problems (job 159872, ends about 02:00Z, speeds only) and deviation 34's label test (159901-159904, CPU). #135 reviewed, #137 approved; next: read #138 (Sec. 6)
+Deviation 34 done: safe_each added; gain comes from the cutoff, not the label (#135). #138, #139 reviewed. Running: dev run 159872 (ends about 02:00Z, speeds only), then the #139 timing check
