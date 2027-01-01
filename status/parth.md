@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2027-01-01T23:17:09Z
-branch: parth/g3-dream-floor
+updated: 2027-01-01T23:39:56Z
+branch: parth/g3-workers
 ---
-G3: #144 ready for second look (0ed30b3d), then #147, #148; running 160275 (cutoffs on 500), 160191 (Dream GSM8K knobs); queued 160303 (Dream MBPP knobs, from ff084cb1)
+G3: #144 merged (main 773cfcfa); #147, #148 approved, merge when CI is green; testing --workers 2 for the sweep (160314, queued); 160275 (cutoffs on 500), 160191 (Dream GSM8K knobs) running
