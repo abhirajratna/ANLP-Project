@@ -823,3 +823,15 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       The settings table shows all of them, and the text does not present the comparisons at 4 and 8 as KLASS as its authors use it. It also names the block length. (Range corrected after
       abhiraj's review, which found it: the first version had "about 0.6".)
     - *Known when this was written.* Speeds of 45 settings on one Dream GSM8K problem (Ada job 160175, stopped for this change; KLASS's fastest was at 4.65), and October's speeds. No accuracy.
+
+37. **Section 6: a knob run can be extended, and the slowest setting may stand for 2 tokens per step (2 Jan 2027, before any knob run was finished).** Dream fills what is left of the 256 tokens
+    after a short answer with end-of-text, a whole block per step at any cutoff. On the first four GSM8K problems its answers end at tokens 239, 90, 151 and 175, and the slowest threshold
+    setting, tau 0.99, runs at 2.5 tokens per step. `pick_knobs.py` would have refused such a cell after 10 hours.
+    - *Extension.* If a decoder's settings do not enclose a target on the 50 problems (2, 4 and 8; for the threshold and C3b also 10), it gets further settings along its path in a later run on the same
+      problems (`submit_g3.sh knobs <grid>`, `pick_knobs.py --extend`). They are set from speeds alone and committed before that run. The script refuses a later run that differs in anything but its grid.
+      So "the grid is extended by a PR" no longer means decoding a cell again.
+    - *Still above 2.* If the slowest setting of an extended decoder is more than 10% above 2, it takes that slot and is marked, as deviation 33 has it for OSDT. 2 is descriptive and in no test. A decoder
+      that misses 4 or 8 is not served in this way: deviation 33 says what happens to the cell.
+    - *What the paper says.* Tokens per step count this padding. The paper gives, for Dream and for each decoder, the share of the forward passes that is spent after the end of the answer. Top-k
+      spends as many there as anywhere else, so a part of any lead that a decoder with a cutoff or a budget has over top-k on Dream comes from the padding, and the paper says so.
+    - *Known when this was written.* Speeds on four Dream GSM8K problems (Ada job 160191) and on LLaDA's development problems. No accuracy.
