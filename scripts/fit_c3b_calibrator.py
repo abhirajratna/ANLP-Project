@@ -147,6 +147,21 @@ def change_on_traces(df) -> dict:
     return change_features(ell, top1, ell - delta, prev)
 
 
+def steps_until_commit(df) -> np.ndarray:
+    """Per decoder row of one arm: how many steps later its position is committed (0 = in this step).
+
+    A position has a row at every step while it is masked, so it is committed at the last of them."""
+    doc, pos, step = (df[c].to_numpy(np.int64) for c in ("doc_id", "position", "step"))
+    o = np.lexsort((step, pos, doc))
+    last = np.r_[(doc[o][1:] != doc[o][:-1]) | (pos[o][1:] != pos[o][:-1]), True]
+    if (step[o][1:][~last[:-1]] != step[o][:-1][~last[:-1]] + 1).any():
+        raise SystemExit("the traces skip decoder steps, so the step of a commit is not known")
+    ends = np.flatnonzero(last)
+    out = np.empty(len(df), np.int64)
+    out[o] = step[o][ends[np.searchsorted(ends, np.arange(o.size))]] - step[o]
+    return out
+
+
 def block_on_traces(df, active: np.ndarray, block_length: int, gen_length: int) -> dict:
     """``c3.calibrators.BLOCK_FEATURES`` for trace rows, each state's value on all of its rows.
 
@@ -244,7 +259,8 @@ def refuse_overwrite(out) -> None:
 def load_fit_rows(path: str, arms, fit_docs, position_features,
                   structural=(), block_length: int = 32,
                   active_block_only: bool = False, block_features=(),
-                  gen_length: int = GEN_LENGTH) -> FitRows:
+                  gen_length: int = GEN_LENGTH, commit_in: bool = False) -> FitRows:
+    """``commit_in`` adds ``steps_until_commit`` as an extra column; it is a label, not a feature."""
     import pandas as pd
 
     from c3.calibrators import CHANGE_FEATURES
@@ -270,6 +286,8 @@ def load_fit_rows(path: str, arms, fit_docs, position_features,
         raise SystemExit(f"{path} has no {absent} column, which {change} need")
     if change:                               # per arm: k = 2 and k = 4 are different decodes
         parts = [p.assign(**{f"_{k}": v for k, v in change_on_traces(p).items()}) for p in parts]
+    if commit_in:
+        parts = [p.assign(_commit_in=steps_until_commit(p)) for p in parts]
     df = pd.concat(parts, ignore_index=True)
     if not len(df):
         raise SystemExit(f"no fit-half rows for {list(arms)} in {path}")
@@ -289,6 +307,8 @@ def load_fit_rows(path: str, arms, fit_docs, position_features,
         raise SystemExit(f"{len(leaked)} non-fit documents read; refusing")
     extra = {c: df[c].to_numpy(np.float64) for c in position_features}
     extra.update({c: df[f"_{c}"].to_numpy(np.float64) for c in change})
+    if commit_in:
+        extra["commit_in"] = df["_commit_in"].to_numpy(np.float64)
     keep = active_block_mask(df, block_length) if active_block_only else None
     if block_features and keep.any():
         built = block_on_traces(df, keep, block_length, gen_length)
