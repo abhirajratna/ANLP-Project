@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2027-01-02T09:57:17Z
-branch: main
+updated: 2027-01-02T10:19:22Z
+branch: parth/g3-grids
 ---
-#161 waits for abhiraj's second look and the co-PI's answer to 6a45. Draft #138 has the development run now (0ed1873f). Dream GSM8K grid rehearsed; waits for Ada 160742 -> 160892 (~16Z)
+#161 merged (6eacf646). Sweep split proposed to ojas and abhiraj; Dream GSM8K grid waits for the slow_c3b speeds (ojas, or my 160892 at ~15:15Z). Editing draft #138
