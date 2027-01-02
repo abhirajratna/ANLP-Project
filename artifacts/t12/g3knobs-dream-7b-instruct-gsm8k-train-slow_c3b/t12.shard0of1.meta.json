@@ -1,0 +1,151 @@
+{
+  "label": "ada-g3knobs-dream-7b-instruct-gsm8k-train-slow_c3b",
+  "model": "dream-7b-instruct",
+  "precision": "fp16",
+  "model_revision": "05334cb9faaf763692dcf9d8737c642be2b2a6ae",
+  "model_load_seconds": 305.7777372410055,
+  "task": "gsm8k-train",
+  "task_jsonl": "/home2/ojas.k/c3-runs/corpus/tasks/gsm8k-train.jsonl",
+  "task_jsonl_sha256": "19b433be12f05614f701b55e0cd8f6936c2f983c92b2b6e955a832f603af1570",
+  "manifest": "artifacts/split_manifest_gsm8k-train.json",
+  "manifest_sha256": "db22e329ffee4993b6552d7595c73c9860953e441aea16bed354cd58687370c7",
+  "half": "fit",
+  "limit": 50,
+  "shard": 0,
+  "num_shards": 1,
+  "doc_ids": [
+    26,
+    34,
+    35,
+    37,
+    50,
+    65,
+    66,
+    68,
+    78,
+    132,
+    146,
+    160,
+    165,
+    183,
+    196,
+    197,
+    210,
+    217,
+    227,
+    231,
+    238,
+    265,
+    266,
+    285,
+    294,
+    298,
+    304,
+    319,
+    322,
+    328,
+    343,
+    347,
+    353,
+    357,
+    362,
+    363,
+    378,
+    383,
+    389,
+    403,
+    430,
+    434,
+    435,
+    458,
+    479,
+    481,
+    518,
+    551,
+    575,
+    582
+  ],
+  "doc_ids_file": "artifacts/c3/g3_dev_docs_gsm8k-train.json",
+  "doc_ids_file_sha256": "4d3962aefcc11850f57cd98983220033a5db6a5451f79eb0f641ff2957651b72",
+  "gen_length": 256,
+  "block_length": 32,
+  "decoding": "greedy",
+  "prompt": {
+    "format": "chat",
+    "fewshot": 0
+  },
+  "stop_ids": [
+    151643,
+    151645
+  ],
+  "configs": [
+    {
+      "policy": "c3b",
+      "beta": 0.005,
+      "adj": 0.0
+    },
+    {
+      "policy": "c3b",
+      "beta": 0.02,
+      "adj": 0.0
+    }
+  ],
+  "configs_path": "prereg/g3_knobs_slow_c3b.json",
+  "configs_sha256": "957743d52c25f6fb744c44e080b08a41528358081e71bd856832b5589ee40d3d",
+  "calibrator": null,
+  "calibrator_sha256": null,
+  "calibrator_by_kind": {
+    "context_logistic": "artifacts/c3/g3_dream-7b-instruct_fp16_c3a-gsm8k-train.json",
+    "position_logistic": "artifacts/c3/g3_dream-7b-instruct_fp16_c3b-gsm8k-train.json",
+    "position_logistic_strict": "artifacts/c3/g3_dream-7b-instruct_fp16_c3bstrict-gsm8k-train.json"
+  },
+  "calibrator_sha256_by_kind": {
+    "context_logistic": "b12aa868dc89e38213b3268783a800b5870c1cb1b0847f8e837bf44dd359dcea",
+    "position_logistic": "805c8e9d05e71a1b816d57744eb492c4dfe6d063b340e0c3362d4a9df0ee6498",
+    "position_logistic_strict": "ecdf423389843c97dc52eded8e591afe13e3562f52dde33a0f3d6f9e0b9abfa5"
+  },
+  "c3a_clamp": false,
+  "pc_sampler_variant": "position-only",
+  "deterministic": {
+    "seed": 0,
+    "use_deterministic_algorithms": true,
+    "warn_only": true,
+    "cudnn_benchmark": false,
+    "CUBLAS_WORKSPACE_CONFIG": ":4096:8"
+  },
+  "provenance": {
+    "git_commit": "6eacf646db38177b9d0206cc32a834cb860f8107",
+    "git_dirty": false,
+    "python": "3.12.4",
+    "platform": "Linux-5.15.0-208-generic-x86_64-with-glibc2.35",
+    "host": "gnode065",
+    "slurm_job_id": "160991",
+    "packages": {
+      "numpy": "2.5.4",
+      "scipy": "1.18.1",
+      "pandas": "3.0.6",
+      "pyarrow": "26.0.0",
+      "torch": "2.6.0+cu124",
+      "transformers": "4.46.3",
+      "bitsandbytes": "0.50.2",
+      "accelerate": "1.15.0",
+      "matplotlib": "3.11.2"
+    },
+    "gpu": {
+      "cuda": true,
+      "gpu": "NVIDIA GeForce RTX 2080 Ti",
+      "capability": "7.5",
+      "n_gpus": 2
+    }
+  },
+  "osdt_schedule": "artifacts/c3/g3_osdt_dream-7b-instruct_gsm8k-train.json",
+  "osdt_schedule_sha256": "118a208e468a3f05098fc67125f680f38ea45c20e38a41620871d0934f6c5e16",
+  "run_id": "7a303c9d6e4c",
+  "starts": [
+    {
+      "at": "2027-01-02T10:27:59+0000",
+      "git_commit": "6eacf646db38177b9d0206cc32a834cb860f8107",
+      "git_dirty": false
+    }
+  ]
+}
