@@ -1,0 +1,40 @@
+{
+ "what": "OSDT's settings of prereg/g3_knobs.json, for the schedules of the second to fifth problem (deviation 32 (b): the appendix gives the range of speeds that each of the five schedules reaches; the first one's is in the knob runs). submit_g3.sh osdtspeeds, on the same 50 train problems, read for speed only.",
+ "configs": [
+  {
+   "policy": "osdt",
+   "kappa": 0.99,
+   "eps": 0.01
+  },
+  {
+   "policy": "osdt",
+   "kappa": 0.9,
+   "eps": 0.03
+  },
+  {
+   "policy": "osdt",
+   "kappa": 0.75,
+   "eps": 0.1
+  },
+  {
+   "policy": "osdt",
+   "kappa": 0.6,
+   "eps": 0.2
+  },
+  {
+   "policy": "osdt",
+   "kappa": 0.4,
+   "eps": 0.3
+  },
+  {
+   "policy": "osdt",
+   "kappa": 0.2,
+   "eps": 0.4
+  },
+  {
+   "policy": "osdt",
+   "kappa": 0.1,
+   "eps": 0.5
+  }
+ ]
+}
