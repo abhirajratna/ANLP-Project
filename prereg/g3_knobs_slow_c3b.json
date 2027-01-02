@@ -1,0 +1,15 @@
+{
+ "what": "Slower settings for C3b without a neighbour cost (the version chosen on 2 Jan 2027), for a cell of prereg/g3_knobs.json in which its slowest one runs more than 10% above 2 tokens per step (deviation 37): C3_MODELS=<m> C3_TASKS=<t> submit_g3.sh knobs prereg/g3_knobs_slow_c3b.json, then pick_knobs.py --extend with the run of g3_knobs_slow.json, if the cell has one. Same 50 problems, read for speed only. Set from the speeds of Dream on GSM8K (Ada job 160191).",
+ "configs": [
+  {
+   "policy": "c3b",
+   "beta": 0.005,
+   "adj": 0.0
+  },
+  {
+   "policy": "c3b",
+   "beta": 0.02,
+   "adj": 0.0
+  }
+ ]
+}

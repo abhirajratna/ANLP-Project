@@ -869,6 +869,9 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     - *First use (2 Jan 2027).* Dream on GSM8K. On the 16 problems that job 160191 had finished, the slowest threshold setting runs at 2.45 tokens per step and the slowest entropy setting at 2.16.
       When the other 34 problems are drawn from these 16, the threshold stays above 2.2 in 3,999 of 4,000 draws and entropy in 1,224. Both get two slower settings, `prereg/g3_knobs_slow.json`: tau 0.999 and 0.9999,
       gamma 0.001 and 0.0002. They are decoded once job 160191 is done, on the same 50 problems. The other decoders of the sweep are at 2.0 or below; C3b is looked at when its version is chosen. No accuracy was read.
+    - *Second use (2 Jan 2027).* The same cell, for C3b. The first use did what it was for: on all 50 problems the slowest threshold setting now runs at 1.74 and the slowest entropy setting at 1.67 (job 160390,
+      `artifacts/t12/g3knobs-dream-7b-instruct-gsm8k-train-slow`). The chosen version, C3b without a neighbour cost, runs at 2.23 at its slowest (beta 0.05), just outside the 10%. It gets beta 0.02 and 0.005
+      (`prereg/g3_knobs_slow_c3b.json`). From beta 0.05 to 0.15 its speed grows with about the fifth root of beta, so 2 should lie near beta 0.03. No accuracy of Dream was read; the version was chosen on LLaDA.
 
 38. **Section 6: KLASS and Fast-dLLM's threshold also at their authors' settings (2 Jan 2027, before any knob run was finished).** The sweep compares decoders at equal speed, so we set
     each baseline's knobs to reach 4 and 8 tokens per step. For KLASS they are then far from those its authors use (deviation 36). A reader will also want to see the baselines as published.
