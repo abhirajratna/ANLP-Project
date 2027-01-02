@@ -1,6 +1,6 @@
 ---
 member: ojas
-updated: 2027-01-02T10:22:28Z
+updated: 2027-01-02T11:08:50Z
 branch: ojas/c2-probe-8b-appendix
 ---
-ojas: Ada 160991 (Dream GSM8K slow C3b speeds) running; next the Dream GSM8K sweep cell
+ojas: 160991 done (ojas/g3knobs-slow-c3b @ 2d5f71ba); waiting for the grid commit to start the Dream GSM8K sweep cell
