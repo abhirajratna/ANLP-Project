@@ -13,6 +13,7 @@
 #   bash slurm/submit_g3.sh knobs            # speeds of every decoder's settings, 50 train problems (after fit, strictfit, osdt)
 #   C3_MODELS=<m> C3_TASKS=<t> bash slurm/submit_g3.sh knobs prereg/g3_knobs_<name>.json   # more settings for that cell (deviation 37),
 #                                            # for pick_knobs.py --extend
+#   C3_MODELS=<m> C3_TASKS=<t> bash slurm/submit_g3.sh osdtspeeds   # speeds of the other four OSDT schedules (deviation 32 (b)), 4 jobs per cell
 #   C3_ADJ=2 bash slurm/submit_g3.sh adjbudget   # budgets for the chosen neighbour cost, if it is above 0; then
 #                                            # C3_ADJ=2 for transfer as well
 #   C3_VERSION=c3b_cut bash slurm/submit_g3.sh cutbudget   # conformal cutoffs, if the choice is c3b_cut or c3b_cut_strict
@@ -165,6 +166,19 @@ knobs)
             slurm/t12.sbatch
     done; done
     ;;
+osdtspeeds)   # the tag is not g3knobs-: these speeds set no knob
+    all_or_none osdtspeeds
+    GRID=prereg/g3_knobs_osdt.json; need "$GRID"
+    for m in $MODELS; do for t in $TASKS; do t="$t-train"; extra=""
+        [ "$t" != gsm8k-train ] || extra=",C3_EXTRA_ARGS=--doc-ids artifacts/c3/g3_dev_docs_gsm8k-train.json"
+        for n in 2 3 4 5; do
+            OSDT="artifacts/c3/g3_osdt_${m}_${t}_p$n.json"; need "$OSDT"
+            submit "g3osdt-$m-$t-p$n" --job-name="c3-osdt-$m-$t-p$n" \
+                --export="ALL,C3_MODEL=$m,C3_TASK=$t,C3_HALF=fit,C3_LIMIT=50,C3_TAG=g3osdt-$m-$t-p$n,C3_CONFIGS=$GRID,C3_OSDT_SCHEDULE=$OSDT$extra" \
+                slurm/t12.sbatch
+        done
+    done; done
+    ;;
 sweep)      # deviations 28, 33 and 38; grids from pick_knobs.py, add_crc_budgets.py and, one per test task, add_published.py
     all_or_none sweep
     TASKS="${C3_TASKS:-gsm8k mbpp humaneval}"
@@ -192,7 +206,7 @@ merge)
         slurm/merge_validate.sbatch
     ;;
 *)
-    sed -n '2,37p' "$0"
+    sed -n '2,38p' "$0"
     exit 2
     ;;
 esac
