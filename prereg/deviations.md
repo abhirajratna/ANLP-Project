@@ -888,3 +888,25 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     - *Known when this was written.* From Ada job 160191, the speeds of two of the twelve on seven or eight Dream GSM8K train problems: KLASS 1.9 and the threshold 3.2 tokens per step. C3b's line may
       not reach down to KLASS's there. From October's check of the decoder: the threshold at 0.9 on LLaDA was right on 169 of 200 GSM8K problems of split 0, with another prompt (Fast-dLLM's
       few-shot one). No accuracy of KLASS at any of these settings.
+
+39. **Section 6: the sweep starts with C3b unchanged, although the development result did not reach the rule's +1.0 point (2 Jan 2027, after the development result and before any problem of the
+    test sets was decoded for G3).** Deviation 35's rule said `diagnose`. It fixed no outcome for the end of the diagnosis. The co-PI then decided, with the numbers below in hand, to run the sweep once.
+    - *The development result* (LLaDA, 500 GSM8K train problems, `artifacts/t12/g3-dev-choice/`, scored twice independently). Chosen: C3b with the budget and no neighbour cost. Minus the raw threshold, in points
+      at the exact speeds: -0.1 [-2.8, 2.4] averaged, +2.5 [-0.5, 5.5] at 4 tokens per step, -2.8 [-7.2, 1.6] at 8. Minus top-k: +13.2 [10.1, 16.3]. C3b is not shown to be better than the threshold.
+    - *What the diagnosis found.* No error in the code was found. On the same records, after many looks: at 8 tokens per step C3b commits 9.7% of its tokens at a raw confidence below 0.5, the plain cutoff 7.7%, the strict
+      cutoff 1.9% and the threshold 0.8%; at 4 all are below 1%. At beta 2.55 the budget also always pays for two tokens, and it committed at least three in all but 2 of 15,401 passes with three or
+      more open positions, so it cannot slow down where the model is unsure. Both are descriptions. Neither is tested as the cause.
+    - *What is not done.* C3b is not changed: a floor on the raw confidence was considered and refused, because near 8 tokens per step it would turn C3b into the raw threshold. A second comparison on 1,000 unused train
+      problems was proposed (PR #158) and refused for its cost. Nothing was decoded for either.
+    - *Why the sweep runs all the same.* Section 6 needs it whatever C3b does: Dream and MBPP have no development run, and the tables of all decoders at equal speed, the conformal budgets (deviation 28), ECE and
+      Brier score of the whole answer (31), the corrected KLASS and OSDT (32, 36), the published settings (38) and the transfer to HumanEval all come from it.
+    - *What is not a reason.* That C3b would do better in the other cells: no decoding run has compared it with the threshold there, and the traces do not say so. Its most confident position of a step is right more
+      often than the model's own on MBPP (0.85 points, deviation 30). But in deviation 35's comparison, which counts the steps with a wrong commit at equal speed on train traces, C3b with the budget has more of
+      them than the threshold in all four cells: by 11.5 points on LLaDA GSM8K, 10.3 on LLaDA MBPP, 9.4 on Dream GSM8K and 6.5 on Dream MBPP (`threshold_minus` in
+      `artifacts/c3/g3_safe_label_*.json`). The gains over the threshold on Dream there, 0.8 and 2.5 points, belong to the plain cutoff, which was not chosen. That measure does not say which rule decodes better (35).
+    - *What does not change.* The main test of deviation 33: one test, run once, with the chosen version, whatever it gives. No setting, feature or version is chosen from test problems.
+    - *What the paper says.* The development result stands beside the main test, with its intervals, also if the main test comes out in C3b's favour. The paper says that the sweep was started although the rule
+      for it was not met. If the main test shows no gain, the paper says so in the abstract as well.
+    - *Descriptions to come.* Before the sweep is scored, a script for the descriptions of the diagnosis (tokens per pass, commits below a raw confidence of 0.5, neighbours in one pass, accuracy when the least
+      confident answers are left out) is committed and run on the 500. The same script then runs once on the sweep's `split == 1`. They are in no test and choose nothing.
+    - *Known when this was written.* The development results, and speeds of Dream and LLaDA on train problems. No answer of Dream with G3's decoders was scored, and the sweep has not been submitted.
