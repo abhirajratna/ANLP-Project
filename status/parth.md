@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2027-01-02T05:55:05Z
-branch: parth/g3-go-rule
+updated: 2027-01-02T06:14:55Z
+branch: HEAD
 ---
-#156 approved, merging once CI is green; 160471 half done (in by ~08:30Z), 160191 86% (ends ~07:30Z); then speeds, scoring (both agents), co-PI rule; Learn2PD open for ojas/ayush's Gemini agent
+Two workers per GPU pair dropped (1.28x/1.13x < 1.3x); 160471 second half ends ~07:25Z -> speed copy PR -> both agents score; 160191 91% (~07:30Z)
