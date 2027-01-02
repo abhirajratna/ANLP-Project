@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2027-01-02T07:59:08Z
+updated: 2027-01-02T07:59:46Z
 branch: main
 ---
-G3: deviation 39 proposed in draft PR #158 (C3b against the threshold on 1,000 unused problems); waits for the co-PI's yes and abhiraj's review; nothing decoded
+Paused by the user since 08:05Z. Draft PR #158 waits for the co-PI and abhiraj's review; Dream knob jobs 160390 and 160742 keep running on Ada
