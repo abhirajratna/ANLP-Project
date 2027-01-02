@@ -1,0 +1,28 @@
+{
+ "what": "Deviation 39: the chosen C3b and the raw threshold at 4 and 8 tokens per step, with the settings that the 500 development problems were decoded with (g3_dev_grid.json, g3_dev_grid_redo.json)",
+ "task": "gsm8k-train",
+ "targets": [
+  4.0,
+  8.0
+ ],
+ "configs": [
+  {
+   "policy": "c3b",
+   "beta": 0.566,
+   "adj": 0.0
+  },
+  {
+   "policy": "c3b",
+   "beta": 2.55,
+   "adj": 0.0
+  },
+  {
+   "policy": "threshold",
+   "tau": 0.849
+  },
+  {
+   "policy": "threshold",
+   "tau": 0.509
+  }
+ ]
+}

@@ -5,6 +5,7 @@ variants, then choose C3b's version.
     python scripts/c3b_dev.py grid SPEED_RUN --calibrator C3B.json --features STEP1.json --out dev_grid.json
     python scripts/c3b_dev.py grid SPEED_RUN --full DEV_RUN [DEV_RUN2 ...] --calibrator ... --out redo_grid.json
     python scripts/c3b_dev.py choose DEV_RUN [DEV_RUN2 ...] --task-jsonl gsm8k-train.jsonl --out choice.json
+    python scripts/c3b_dev.py confirm RUN --task-jsonl gsm8k-train.jsonl --out confirm.json
 
 ``SPEED_RUN``: ``run_t12.py`` on ``prereg/g3_dev_speed.json`` and the first 50 development problems; or on
 ``prereg/g3_dev_speed_cut.json``, which gives the grid of the cutoffs (add ``--strict STRICT.json``).
@@ -28,6 +29,10 @@ better still.  Raw values are reported beside, with the version they would give.
 and speeds are taken over the problems that every setting finished, at least 95% of them.  The other
 rows take no part.  The chosen version minus the raw threshold and minus top-k, at the exact speeds, are printed last,
 with what the co-PI's rule makes of the first: ``sweep``, ``diagnose`` or ``stop`` (``sweep_rule``, deviation 35).
+
+``confirm`` (deviation 39): the chosen version and the raw threshold, settings unchanged, on 1,000 problems that
+neither the fits nor the choice have used.  Same differences, same rule, but there is no second ``diagnose``:
+what is not ``sweep`` is ``stop``.
 """
 from __future__ import annotations
 
@@ -48,12 +53,16 @@ SPEED_N = 50                 # problems of the speed run
 WITHIN = 0.05                # of the target speed
 FINISHED = 0.95              # of the problems, by every setting, for a speed to count
 DOC_IDS = ROOT / "artifacts" / "c3" / "g3_dev_docs_gsm8k-train.json"
+CONFIRM_IDS = ROOT / "artifacts" / "c3" / "g3_confirm_docs_gsm8k-train.json"           # deviation 39
+CONFIRM_GRID = ROOT / "prereg" / "g3_confirm_grid.json"
+CONFIRM_WITHIN = 0.10        # its settings are not set anew, so a speed may be further off; corrected along the slope
 SLACK = 0.010                # accuracy an adj may lose to the highest and still be taken; what a cutoff must gain
 STRICT = "position_logistic_strict"                 # run_t12.py's kind for the strict label's calibrator
 ADJ = (0.0, 2.0, 8.0)
 BUDGET = [("c3b", a) for a in ADJ]
 VARIANTS = BUDGET + [("threshold", 0.0), ("topk_conf", 0.0), ("topk_conf", 8.0)]       # of deviation 32
 CUTS = [("c3b_cut", 0.0), ("c3b_cut_strict", 0.0)]                                     # of 34 and 35
+CONFIRM = [("c3b", 0.0), ("threshold", 0.0)]                                           # of 39
 TAU = ("tau", K.logit, K.expit)                                                        # lower is faster
 KNOB = {"c3b": ("beta", math.log, math.exp), "threshold": TAU, "c3b_cut": TAU, "c3b_cut_strict": TAU}
 # The calibrators are compared kind by kind: the cutoffs' runs have one more.
@@ -76,11 +85,13 @@ def differs(a: dict, b: dict) -> list:
     return [f for f in SAME if a.get(f) != b.get(f)] + [f"the {k} calibrator" for k in x if k in y and x[k] != y[k]]
 
 
-def read(dirs) -> tuple[dict, dict]:
+def read(dirs, doc_ids=None) -> tuple[dict, dict]:
     """(meta, {config key: {doc_id: record}}) of runs on the development problems that differ in their
-    grid, and in having a calibrator or not, only.  ``meta["commits"]`` lists the code versions."""
+    grid, and in having a calibrator or not, only.  ``meta["commits"]`` lists the code versions.
+    ``doc_ids``: another list of problems than the development ones."""
     from c3.provenance import sha256_file
 
+    doc_ids = doc_ids or DOC_IDS
     meta, recs, commits, kinds = None, {}, set(), {}
     for d in dirs:
         m, by = K.load_run(d)
@@ -89,8 +100,8 @@ def read(dirs) -> tuple[dict, dict]:
             raise SystemExit(f"{d} differs from {dirs[0]} in {diff}")
         meta = meta or m
         kinds.update(m.get("calibrator_sha256_by_kind") or {})
-        if m.get("doc_ids_file_sha256") != sha256_file(DOC_IDS):
-            raise SystemExit(f"{d}: not a run on the development problems (run_t12.py --doc-ids {DOC_IDS.name})")
+        if m.get("doc_ids_file_sha256") != sha256_file(doc_ids):
+            raise SystemExit(f"{d}: not a run on the problems of {doc_ids.name} (run_t12.py --doc-ids)")
         commits |= {r.get("git_commit") for rs in by.values() for r in rs}
         for key, rs in by.items():
             if key in recs:
@@ -132,22 +143,23 @@ def finished(recs: dict, docs) -> set:
     return done
 
 
-def matched(full: dict, docs, gen_length: int, variants=tuple(VARIANTS)) -> tuple[dict, dict]:
-    """({(variant, target): config key} within 5%, {config key: speed}); the nearest where two are."""
+def matched(full: dict, docs, gen_length: int, variants=tuple(VARIANTS), within: float = WITHIN) -> tuple[dict, dict]:
+    """({(variant, target): config key} ``within`` 5%, {config key: speed}); the nearest where two are."""
     done = finished(full, docs)
     v = {key: speed(r, done, gen_length) for key, r in full.items()}
     got = {}
     for var in variants:
         for t in TARGETS:
             near = [(abs(s / t - 1), key) for key, s in v.items() if variant(config_of(full[key])) == var]
-            if near and min(near)[0] <= WITHIN:
+            if near and min(near)[0] <= within:
                 got[var, t] = min(near)[1]
     return got, v
 
 
-def every_problem(dirs, limit: int | None = None) -> list[int]:
-    """The development problems (the first ``limit``); refused unless each setting of the runs' grids has
+def every_problem(dirs, limit: int | None = None, doc_ids=None) -> list[int]:
+    """The development problems, or those of ``doc_ids`` (the first ``limit``); refused unless each setting of the runs' grids has
     a record, failed or not, for each."""
+    doc_ids = doc_ids or DOC_IDS
     want = None
     have: dict[str, set] = {}
     for d in dirs:
@@ -169,9 +181,9 @@ def every_problem(dirs, limit: int | None = None) -> list[int]:
                 except json.JSONDecodeError:
                     continue
                 have.setdefault(r["config"], set()).add(int(r["doc_id"]))
-    listed = sorted(int(i) for i in json.loads(DOC_IDS.read_text())["doc_ids"])[:limit]
+    listed = sorted(int(i) for i in json.loads(doc_ids.read_text())["doc_ids"])[:limit]
     if want != set(listed):
-        raise SystemExit(f"{len(want)} problems in the runs, {len(listed)} in {DOC_IDS.name}: a shard is missing")
+        raise SystemExit(f"{len(want)} problems in the runs, {len(listed)} in {doc_ids.name}: a shard is missing")
     short = {k: len(want - v) for k, v in have.items() if want - v}
     if short:
         raise SystemExit(f"unfinished settings (problems left): {short}")
@@ -242,12 +254,12 @@ def check_features(meta: dict, calibrator, step1, kind: str = "position_logistic
                          f"{sorted(want ^ got)} differ")
 
 
-def to_target(acc: dict, speeds: dict) -> tuple[dict, object]:
+def to_target(acc: dict, speeds: dict, along=tuple(BUDGET)) -> tuple[dict, object]:
     """({slot: accuracy at the exact target}, slope); values may be arrays of draws.
-    The slope is the change per doubling of speed, the mean of deviation 32's three variants' own."""
+    The slope is the change per doubling of speed, the mean of the own slopes of ``along``: deviation 32's three."""
     x = {s: math.log2(speeds[s]) for s in acc}
     lo, hi = TARGETS
-    b = sum((acc[v, hi] - acc[v, lo]) / (x[v, hi] - x[v, lo]) for v in BUDGET) / len(BUDGET)
+    b = sum((acc[v, hi] - acc[v, lo]) / (x[v, hi] - x[v, lo]) for v in along) / len(along)
     return {s: acc[s] + b * (math.log2(s[1]) - x[s]) for s in acc}, b
 
 
@@ -278,11 +290,28 @@ def sweep_rule(ahead: dict) -> str:
     return "sweep" if ahead["mean"]["value"] >= SLACK - 1e-9 and not behind else "diagnose"
 
 
-def choose(dirs, task_jsonl, n_boot: int = 10_000) -> dict:
+def scorer(meta: dict, full: dict, docs, task_jsonl):
+    """right(config key) -> 0/1 per problem; one without a usable record is wrong."""
     import numpy as np
 
     from c3.data.scoring import score
     from c3.data.tasks import load_task
+    from c3.provenance import sha256_file
+    if meta.get("task_jsonl_sha256") != sha256_file(task_jsonl):
+        raise SystemExit(f"{task_jsonl} is not the file the runs decoded")
+    refs = {int(r["doc_id"]): r for r in load_task(meta["task"], task_jsonl)}
+
+    def right(key):
+        r = full[key]
+        return np.array([d in r and score(meta["task"], refs[d], r[d]["completion"])["correct"]
+                         for d in docs], float)
+    return right
+
+
+def choose(dirs, task_jsonl, n_boot: int = 10_000) -> dict:
+    import numpy as np
+
+    from c3.provenance import sha256_file
     from c3.stats import doc_boot_counts, percentile_ci
 
     meta, full = read(dirs)
@@ -293,15 +322,7 @@ def choose(dirs, task_jsonl, n_boot: int = 10_000) -> dict:
     if lost:
         raise SystemExit(f"not within {WITHIN:.0%} of the target speed: {lost}. Nothing was scored; "
                          f"make a new grid with --full. Speeds: { {k: round(s, 2) for k, s in speeds.items()} }")
-    from c3.provenance import sha256_file
-    if meta.get("task_jsonl_sha256") != sha256_file(task_jsonl):
-        raise SystemExit(f"{task_jsonl} is not the file the runs decoded")
-    refs = {int(r["doc_id"]): r for r in load_task(meta["task"], task_jsonl)}
-
-    def right(key):                           # a problem without a usable record is wrong
-        r = full[key]
-        return np.array([d in r and score(meta["task"], refs[d], r[d]["completion"])["correct"]
-                         for d in docs], float)
+    right = scorer(meta, full, docs, task_jsonl)
     ok = {slot: right(key) for slot, key in got.items()}
     counts = doc_boot_counts(len(docs), n_boot, label="c3b-dev")
 
@@ -363,6 +384,59 @@ def choose(dirs, task_jsonl, n_boot: int = 10_000) -> dict:
                        for d in dirs for p in sorted(Path(d).glob("t12.shard*.jsonl"))]}
 
 
+def confirm(dirs, task_jsonl, n_boot: int = 10_000) -> dict:
+    """Deviation 39: the chosen version minus the raw threshold on problems that no fit and no choice has used.
+    Nothing is scored unless all four settings have every problem and a speed within 10% of the target."""
+    from c3.provenance import sha256_file
+    from c3.stats import doc_boot_counts, percentile_ci
+
+    meta, full = read(dirs, CONFIRM_IDS)
+    want = {K.config_key(c) for c in json.loads(CONFIRM_GRID.read_text())["configs"]}
+    if set(full) != want:
+        raise SystemExit(f"other settings than {CONFIRM_GRID.name}: {sorted(set(full) ^ want)}")
+    docs = every_problem(dirs, doc_ids=CONFIRM_IDS)
+    got, speeds = matched(full, docs, int(meta["gen_length"]), CONFIRM, CONFIRM_WITHIN)
+    lost = [f"{v[0]} at {t:g}" for v in CONFIRM for t in TARGETS if (v, t) not in got]
+    if lost:
+        raise SystemExit(f"not within {CONFIRM_WITHIN:.0%} of the target speed: {lost}. Nothing was scored. "
+                         f"Speeds: { {k: round(s, 2) for k, s in speeds.items()} }")
+    right = scorer(meta, full, docs, task_jsonl)
+    ok = {slot: right(key) for slot, key in got.items()}
+    at = {slot: speeds[key] for slot, key in got.items()}
+    counts = doc_boot_counts(len(docs), n_boot, label="c3b-confirm")
+    point, slope = to_target({s: ok[s].mean() for s in at}, at, CONFIRM)
+    draws, slopes = to_target({s: counts @ ok[s] / len(docs) for s in at}, at, CONFIRM)
+    new, ref = CONFIRM
+
+    def minus(ts):
+        x = [sum(d[new, t] - d[ref, t] for t in ts) / len(ts) for d in (point, draws)]
+        return {"value": float(x[0]), "ci": list(percentile_ci(x[1]))}
+    diff = {"mean": minus(TARGETS), **{f"{t:g}": minus((t,)) for t in TARGETS}}
+    verdict = sweep_rule(diff)
+    return {"what": "Deviation 39: C3b's chosen version and the raw threshold on problems that no fit and no choice has used",
+            "chosen_minus_threshold": {**diff, "note": "at the exact speeds"},
+            "rule": verdict, "sweep": "sweep" if verdict == "sweep" else "stop",
+            "accuracy_per_doubling": {"value": float(slope), "ci": list(percentile_ci(slopes))},
+            "rows": [{"policy": v[0], "adj": v[1], "target": t, "config": got[v, t], "tokens_per_step": at[v, t],
+                      "accuracy": {"value": float(ok[v, t].mean()), "ci": list(percentile_ci(counts @ ok[v, t] / len(docs)))},
+                      "at_target": float(point[v, t]), "n_failed": sum(d not in full[got[v, t]] for d in docs)}
+                     for v in CONFIRM for t in TARGETS],
+            "only_one_right": {f"{t:g}": {"c3b": int((ok[new, t] > ok[ref, t]).sum()),
+                                          "threshold": int((ok[new, t] < ok[ref, t]).sum())} for t in TARGETS},
+            "task": meta["task"], "model": meta["model"], "n_docs": len(docs),
+            "n_finished_by_every_setting": len(finished(full, docs)), "commits": meta["commits"],
+            "calibrator_sha256_by_kind": meta.get("calibrator_sha256_by_kind"),
+            "doc_ids_file_sha256": meta["doc_ids_file_sha256"], "n_boot": n_boot,
+            "inputs": [{"path": str(p), "sha256": sha256_file(p)}
+                       for d in dirs for p in sorted(Path(d).glob("t12.shard*.jsonl"))]}
+
+
+def show(name: str, diff: dict) -> None:
+    for t, d in diff.items():
+        if t != "note":
+            print(f"[dev] {name}, {t}: {100 * d['value']:+.1f} points [{100 * d['ci'][0]:.1f}, {100 * d['ci'][1]:.1f}]")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -372,10 +446,11 @@ def main(argv=None) -> int:
     g.add_argument("--calibrator", required=True)
     g.add_argument("--strict", help="the calibrator of fit_c3b_strict.py, for the cutoffs' speed run")
     g.add_argument("--features", required=True, help="the output of c3b_feature_choice.py")
-    c = sub.add_parser("choose")
-    c.add_argument("runs", nargs="+")
-    c.add_argument("--task-jsonl", required=True)
-    for p in (g, c):
+    runs = [sub.add_parser("choose"), sub.add_parser("confirm")]
+    for p in runs:
+        p.add_argument("runs", nargs="+")
+        p.add_argument("--task-jsonl", required=True)
+    for p in (g, *runs):
         p.add_argument("--out", required=True)
     a = ap.parse_args(argv)
     if Path(a.out).exists():
@@ -394,6 +469,14 @@ def main(argv=None) -> int:
             print("[dev] every variant is within 5% at both speeds; run choose")
             return 0
         print("[dev] to decode:", *(K.config_key(x) for x in rec["configs"]), sep="\n  ")
+    elif a.cmd == "confirm":
+        from c3.provenance import collect as provenance
+        rec = {**confirm(a.runs, a.task_jsonl), "provenance": provenance()}
+        for r in rec["rows"]:
+            print(f"[dev] {r['config']}: {r['tokens_per_step']:.2f} tokens per step, {r['accuracy']['value']:.3f}, "
+                  f"at the exact speed {r['at_target']:.3f}")
+        show("C3b minus raw threshold", rec["chosen_minus_threshold"])
+        print(f"[dev] the rule says {rec['rule']}; deviation 39: {rec['sweep']}")
     else:
         from c3.provenance import collect as provenance
         rec = {**choose(a.runs, a.task_jsonl), "provenance": provenance()}
@@ -403,10 +486,7 @@ def main(argv=None) -> int:
         print("[dev] chosen: {policy} adj={adj:g}".format(**rec["chosen"]),
               "(raw accuracies: {policy} adj={adj:g})".format(**rec["chosen_raw"]))
         for key, name in (("chosen_minus_topk", "top-k"), ("chosen_minus_threshold", "raw threshold")):
-            for t, d in rec[key].items():
-                if t != "note":
-                    print(f"[dev] chosen minus {name}, {t}: {100 * d['value']:+.1f} points "
-                          f"[{100 * d['ci'][0]:.1f}, {100 * d['ci'][1]:.1f}]")
+            show(f"chosen minus {name}", rec[key])
         print(f"[dev] the co-PI's rule (deviation 35): {rec['sweep']}")
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8", newline="\n")

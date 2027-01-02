@@ -316,7 +316,7 @@ def test_an_unfinished_speed_run_and_another_problem_list_are_refused(bench):
     log.write_text("".join(log.read_text().splitlines(keepends=True)[:-3]))
     with pytest.raises(SystemExit, match="unfinished settings"):
         D.make_grid(small)
-    with pytest.raises(SystemExit, match="not a run on the development problems"):
+    with pytest.raises(SystemExit, match="not a run on the problems of ids.json"):
         D.make_grid(bench("fit", SMALL, _speed, docs=list(range(20)), limit=20, doc_ids_file_sha256="fit docs"))
 
 
@@ -330,3 +330,64 @@ def test_the_committed_development_grids_come_from_the_committed_speeds(tmp_path
             "--features", str(root / "artifacts/c3/g3_feature_choice_llada-8b-instruct_gsm8k-train.json"),
             "--out", str(tmp_path / "grid.json")])
     assert json.loads((tmp_path / "grid.json").read_text()) == json.loads((root / "prereg" / grid).read_text())
+
+
+# ---- deviation 39: the chosen version and the threshold on unused problems ----------------
+
+@pytest.fixture
+def fresh(bench, tmp_path, monkeypatch):
+    """The bench with its problem list as the unused problems, and the committed grid."""
+    monkeypatch.setattr(D, "CONFIRM_IDS", D.DOC_IDS)
+    monkeypatch.setattr(D, "DOC_IDS", tmp_path / "none.json")           # must not be read
+    grid = json.loads(D.CONFIRM_GRID.read_text())["configs"]
+    at = {K.config_key(c): t for c, t in zip(grid, (4, 8, 4, 8))}
+    return lambda name="c", off=1.0, configs=grid, **kw: bench(name, configs, lambda c, d: off * at[K.config_key(c)], **kw)
+
+
+def test_the_unused_problems_are_the_drawn_ones_and_were_never_used():
+    import numpy as np
+    new, fit, dev = (json.loads((ROOT / "artifacts" / "c3" / f"g3_{k}_docs_gsm8k-train.json").read_text())
+                     for k in ("confirm", "fit", "dev"))
+    used = set(fit["doc_ids"]) | set(dev["doc_ids"])
+    left = [i for i in range(7473) if i not in used]
+    assert len(left) == new["of"] and not used & set(new["doc_ids"]) and len(set(new["doc_ids"])) == new["n"] == 1000
+    assert new["doc_ids"] == sorted(np.random.default_rng(new["seed"]).choice(left, size=1000, replace=False).tolist())
+
+
+def test_its_settings_are_those_of_the_development_runs():
+    old = [c for g in ("", "_redo") for c in json.loads((ROOT / "prereg" / f"g3_dev_grid{g}.json").read_text())["configs"]]
+    new = json.loads(D.CONFIRM_GRID.read_text())["configs"]
+    assert [D.variant(c) for c in new] == [v for v in D.CONFIRM for _ in D.TARGETS] and all(c in old for c in new)
+
+
+@pytest.mark.parametrize("good,rule,sweep", [("c3b", "sweep", "sweep"), ("threshold", "stop", "stop"), ("", "diagnose", "stop")])
+def test_there_is_no_second_diagnose(fresh, good, rule, sweep):
+    run = fresh(right=lambda c, d: d % 2 == 0 or (c["policy"] == good and d % 3 == 0))
+    res = D.confirm([run], fresh_task(run), 200)
+    assert (res["rule"], res["sweep"], res["n_docs"]) == (rule, sweep, N)
+    gain = sum(d % 2 == 1 and d % 3 == 0 for d in range(N)) / N * {"c3b": 1, "threshold": -1, "": 0}[good]
+    assert res["chosen_minus_threshold"]["mean"]["value"] == pytest.approx(gain)
+
+
+def fresh_task(run):
+    return run.parent / "task.jsonl"
+
+
+def test_a_speed_up_to_10_percent_off_is_corrected_and_more_is_refused(fresh):
+    def right(c, d):                              # both fall from all to half right between the two settings
+        return c.get("beta") != 2.55 and c.get("tau") != .509 or d % 2 == 0
+    res = D.confirm([(run := fresh("a", 1.08, right=right))], fresh_task(run), 50)
+    assert res["accuracy_per_doubling"]["value"] == pytest.approx(-.5)
+    assert all(r["at_target"] == pytest.approx(r["accuracy"]["value"] + .5 * 0.11103, abs=1e-4) for r in res["rows"])
+    with pytest.raises(SystemExit, match="c3b at 4.*Nothing was scored"):
+        D.confirm([(run := fresh("b", 1.12, right=right))], fresh_task(run), 50)
+
+
+def test_other_settings_problems_or_a_missing_problem_are_refused(fresh):
+    grid = json.loads(D.CONFIRM_GRID.read_text())["configs"]
+    with pytest.raises(SystemExit, match="other settings than g3_confirm_grid.json"):
+        D.confirm([(run := fresh("a", configs=grid[:3]))], fresh_task(run), 50)
+    with pytest.raises(SystemExit, match="a shard is missing"):
+        D.confirm([(run := fresh("b", docs=list(range(N - 1))))], fresh_task(run), 50)
+    with pytest.raises(SystemExit, match="not a run on the problems of"):
+        D.confirm([(run := fresh("c", doc_ids_file_sha256="dev"))], fresh_task(run), 50)

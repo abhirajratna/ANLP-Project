@@ -888,3 +888,21 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     - *Known when this was written.* From Ada job 160191, the speeds of two of the twelve on seven or eight Dream GSM8K train problems: KLASS 1.9 and the threshold 3.2 tokens per step. C3b's line may
       not reach down to KLASS's there. From October's check of the decoder: the threshold at 0.9 on LLaDA was right on 169 of 200 GSM8K problems of split 0, with another prompt (Fast-dLLM's
       few-shot one). No accuracy of KLASS at any of these settings.
+
+39. **Section 6: C3b and the raw threshold once more, on 1,000 unused train problems (proposed 2 Jan 2027, after the development result and before any of these problems was decoded).**
+    The development runs came out as `diagnose` under deviation 35: C3b with the budget and no neighbour cost was chosen, and its difference to the raw threshold is -0.1 points [-2.8, 2.4]
+    (+2.5 at 4 tokens per step, -2.8 at 8). On 500 problems a gain of 2 points cannot be told from none. This step buys precision. It changes nothing in C3b.
+    *Not in force before the co-PI has agreed to it; nothing is decoded until then.*
+    - *Problems.* 1,000 GSM8K train problems, drawn at random from the 5,473 that neither the fits (1,500) nor the choice of the version (500) have used: `artifacts/c3/g3_confirm_docs_gsm8k-train.json`.
+    - *Settings.* The four that were decoded on the 500 (`prereg/g3_confirm_grid.json`): beta 0.566 and 2.55 for C3b, tau 0.849 and 0.509 for the threshold; LLaDA, the same calibrator, prompt and precision.
+    - *Measure.* `c3b_dev.py confirm`: accuracy moved to exactly 4 and 8 tokens per step along one slope, the mean of the two decoders' own slopes, recomputed in every resample of the problems. A failed
+      problem counts as wrong. Settings are not set anew, so a speed may be up to 10% off its target. At 5%, the limit of deviation 35, one of the four settings would miss it by chance
+      in up to half of the cases (estimated from the 500 problems' numbers of passes), and we would decode again for nothing. Beyond 10%, or with an unfinished setting, nothing is scored.
+    - *Rule.* Deviation 35's, read once and on these 1,000 problems alone, not pooled with the 500: the sweep starts if the mean difference is at least +1.0 point and neither speed has its 95% interval wholly
+      below 0. Anything else is *stop*. There is no second `diagnose` and no third round.
+    - *How often the rule starts the sweep.* The standard error of the mean difference is about 0.9 points (1.3 on the 500, over the square root of 2). So: in 2% of cases if the true gain is -1 point, 14% at 0,
+      50% at +1, 86% at +2 and 98% at +3. No version is chosen on these problems, so the difference does not lean in C3b's favour, unlike the one of deviation 35.
+    - *What the paper says.* Both development results are reported, whatever they are. That the sweep starts is again no evidence for C3b: its claim rests on the main test of deviation 33 alone. If it does not start,
+      the paper reports C3b as not shown to be better than the raw threshold on development problems, with both intervals, and claims no gain.
+    - *Known when this was written.* Everything about the 500 problems, including a look for the cause. There, at 8 tokens per step, C3b commits 9.7% of its tokens at a raw confidence below 0.5 and the threshold 0.8%.
+      That is a lead from many looks and not a finding; no version is built from it here. Nothing about the 1,000 problems but their numbers in the list.
