@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2027-01-02T11:35:40Z
+updated: 2027-01-02T11:54:21Z
 branch: parth/g3-progress
 ---
-Sweep: Dream GSM8K handed to ojas at b503ec83. #164 (progress of a running cell, no answers) open for review. Next: abhiraj's LLaDA GSM8K grid (~14:30Z), Dream MBPP + HumanEval grids (~16Z)
+Sweep cell 1 of 6 runs (Dream GSM8K, ojas 161108 @ b503ec83). #164 fixed after ojas's test, waits for their second run. Next: LLaDA GSM8K grid review (~14:30Z), Dream MBPP speeds done ~16:10Z -> my two cells
