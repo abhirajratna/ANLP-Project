@@ -43,7 +43,7 @@ posterior unbiased \citep{dawid1994selection,efron2011tweedie}. Calibration of d
 over whole answers \citep{yadav2026bidirectional,jiang2026bayeser,li2026paradox} and per committed token
 \citep{asaria2026diffusiongemma,xu2026decocal}; none conditions on how many candidates a committed token beat.
 Conformal methods bound the error rate among selected items \citep{jin2023selection} or the risk of a rule
-\citep{angelopoulos2024conformal}; C3a's cutoff has no such guarantee.
+\citep{angelopoulos2024conformal}; we use the latter to set C3b's budget.
 % The PC-Sampler covariate (T8) is in Sec. 4.4 and the C1 appendix (Controls).
 
 \paragraph{Dependency between tokens.}
@@ -55,7 +55,10 @@ entangled; C2 computes both in nats where $p^*$ is known.
 
 \section{Conclusion}
 
-Confidence-based decoders use one number both to choose which tokens to commit and as the chance that they are right; checked at the decoder's own selection, the first use biases the second. Dependency error dominates parallel commits only for strongly coupled tokens, and recalibrating the commit threshold gives the cutoff an error rate, not extra accuracy.
+Confidence-based decoders use one number both to choose which tokens to commit and as the chance that they are right; checked at the decoder's own selection, the first use biases the second. Dependency error dominates parallel commits only for strongly coupled tokens. Recalibration gives a commit rule an error rate; at equal speed, committing by it changed accuracy by \CresCI{CThreeGThreeMainDiff} against a raw confidence threshold.
+% SLOT(conclusion): the part after the semicolon, by \CThreeGThreeMainVerdict.
+% beats: "committing by it also answers more problems correctly than a raw confidence threshold."   only full: add "on the full test sets, though not clearly on the problems never used in its design."
+% no diff.: "we detect no gain in accuracy over a raw confidence threshold."                        worse: "it answers fewer problems correctly than a raw confidence threshold."
 
 
 

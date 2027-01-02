@@ -1,4 +1,4 @@
-"""The ranges the abstract and Sec. 6 quote (scripts/c3_text_macros.py)."""
+"""The ranges over October's results (scripts/c3_text_macros.py)."""
 import json
 import re
 import sys
@@ -20,11 +20,10 @@ def test_the_committed_file_is_what_the_results_give(tmp_path):
     assert (tmp_path / "m.tex").read_text() == (ROOT / "artifacts/c3/macros_c3_text.tex").read_text()
 
 
-def test_the_ranges_in_the_abstract_exist():
-    """Sec. 6 no longer quotes October's ranges; the abstract does until the full sweep replaces them."""
+def test_the_abstract_quotes_the_full_sweep_and_not_october():
     have = T.read_macros(ROOT / "artifacts/c3/macros_c3_text.tex")
-    used = set(re.findall(r"\\Cres\{(CThreeT\w+)\}", (ROOT / "paper/main.tex").read_text(encoding="utf-8")))
-    assert len(have) == 11 and used <= set(have)
+    text = (ROOT / "paper/main.tex").read_text(encoding="utf-8")
+    assert len(have) == 11 and not re.search(r"\\Cres(CI)?\{CThreeT[ET]", text) and "{CThreeGThreeMainDiff}" in text
 
 
 @pytest.mark.parametrize("name,value,claim", [

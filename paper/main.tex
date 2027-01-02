@@ -58,28 +58,21 @@
 \maketitle
 
 \begin{abstract}
-% owner: ayush.  ojas, 28 Oct: rewritten per ayush (20261028T141631Z-ayush-0ba0: lead with the
-% decoder-state findings, numbers in the abstract) and cut (i).  Numbers hand-typed from the
-% v1.1 regen: E1 claimed in all 7 k=4 decoder-state cells (COneConfirmedEOne counts both kinds of
-% state); native/ECE is now a macro (COneNativeRatioMin/Max).
-Masked diffusion language models at each step commit the tokens they are most confident in, but calibration is not audited given this selection. On teacher-forced traces from LLaDA-8B, Dream-7B and a 110M model of our own, we
-run that audit (C1). In the states visited by a confidence decoder that ranks
-the whole answer, the gap between a committed token's confidence and its accuracy grows with the number
-of candidates it beat in all seven model and task arms (Holm-corrected, held-out documents),
-and on the tokens it commits while 32--63 positions are still masked, confidence exceeds
-accuracy by \Cres{COneNativeRatioMin} to \Cres{COneNativeRatioMax} times the random-mask calibration error (descriptive).
-We estimate that in the base models this growth is mostly ordinary miscalibration, with a winner's curse of a few thousandths at most, though more could go undetected; in the instruct models, with chat prompts on both tasks, it is mostly in the first steps, while over 90\% of the answer is masked, and a winner's curse is part of it; neither holds for LLaDA-8B-Instruct on web text (exploratory). When a decoder ranks only a block of 32, the gap's growth depends on how full the block is and whether it is the first (one model, exploratory).
-C2 computes the dependency and estimation errors of committing several tokens at once
-by using a JSON probe with a known joint distribution, showing that dependency dominates
-only for strongly coupled tokens committed several at a time, and on real text a proxy for it, the divergence between parallel and sequential distributions, peaks at high mask rates.
-C3 commits every position whose confidence after recalibration is at least $1-\alpha$, with no extra forward pass.
-Finally, in an exploratory matched-speed comparison on GSM8K it beats decoders that commit a fixed number of tokens per step by \Cres{CThreeTTwelveGsmFixedGainMinPts} to \Cres{CThreeTTwelveGsmFixedGainMaxPts} points, but not a raw confidence threshold: recalibration gives the cutoff a meaning, not extra accuracy.
-% abhiraj, 31 Oct (review): the C1 parenthetical is about k=4 decoder states: E2 add. 0.007..0.039,
-%   all above 0 (tables/c1/c1_sensitivity.tex); MBPP third term at m=32 0.087, 0.088 > E2 0.036,
-%   0.076 (tables/c1/c1_shared.tex).
-% From scripts/c3_text_macros.py, over CThreeTTwelveGsmMatchedDiff{Margin,TopK,PcSampler}SpeedTwo
-%   (0.053, 0.059, 0.082: 5 to 8 percentage points, intervals above 0) and ...ThresholdSpeedTwo
-%   (interval holds 0).  Fixed-count decoders: top-k, margin, PC-Sampler.
+Decoders for masked diffusion language models commit, at each step, the tokens the model is most confident in, but its calibration is not audited given that selection.
+We run this audit (C1) on teacher-forced traces of LLaDA-8B, Dream-7B and a 110M model of our own. When a confidence decoder ranks the whole answer, the gap between a committed
+token's confidence and its accuracy grows with the number of candidates it beat, in all seven model and task arms (Holm-corrected, held-out documents). We estimate that in the
+base models this is mostly ordinary miscalibration; in the instruct models, with chat prompts, it is mostly in the first steps, and a winner's curse is part of it (exploratory).
+Tokens committed together also depend on each other. On a JSON probe with a known joint distribution (C2), the error from ignoring this is larger than the model's own only for
+strongly coupled tokens, several at a time. C3 estimates the probability that each token is right and ranks and limits commits by it, with no extra forward pass.
+% SLOT(abstract), deviation 33: the last sentence, by \CThreeGThreeMainVerdict.
+% beats:       "At equal speed, averaged over GSM8K and MBPP and two models, it answers \CresCI{CThreeGThreeMainDiff} more problems correctly than a
+%               raw confidence threshold, and the gain holds on the half of the problems that we did not use in its design."
+% only full:   "At equal speed, averaged over GSM8K and MBPP and two models, it is ahead of a raw confidence threshold by \CresCI{CThreeGThreeMainDiff},
+%               but the gain is not established on the half of the problems that we did not use in its design."
+% no diff.:    "At equal speed on GSM8K and MBPP we detect no difference from a raw confidence threshold (\CresCI{CThreeGThreeMainDiff}): what
+%               the estimate gains in teacher-forced states does not become more right answers."
+% worse:       "At equal speed on GSM8K and MBPP it answers fewer problems correctly than a raw confidence threshold (\CresCI{CThreeGThreeMainDiff})."
+At equal speed on the full test sets of GSM8K and MBPP, its accuracy minus that of a raw confidence threshold is \CresCI{CThreeGThreeMainDiff}, averaged over two models.
 \end{abstract}
 
 \input{sections/01_intro}
