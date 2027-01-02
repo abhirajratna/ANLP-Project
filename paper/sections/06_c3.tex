@@ -50,24 +50,6 @@ the first $n$ positions, where
 If $\hat\pi$ is calibrated, the sum is the expected number of wrong tokens in the step. The budget $\beta$ thus limits the errors
 of a whole step, where a cutoff limits those of each token. It is the one speed
 knob. One token is always committed, so that decoding ends, even if it costs more than $\beta$.
-% SLOT(cut), deviations 34 and 35.  If a cutoff is chosen, the text from "With $\hat\pi_{(1)}" to here becomes:
-%   "C3b commits every position whose estimate reaches a cutoff $\tau$, or the best one if none does:
-%   \begin{equation}
-%     S=\{i\in M_b:\hat\pi_i\ge\tau\}\quad\text{or, if this is empty,}\quad \{\arg\max_{i\in M_b}\hat\pi_i\}.
-%     \label{eq:budget}
-%   \end{equation}
-%   This is the rule of Fast-dLLM \citep{wu2025fastdllm} with $\hat\pi$ in place of the confidence; $\tau$ is the one speed knob. A budget on the
-%   expected errors of a step, $\sum(1-\hat\pi_i)\le\beta$, was less accurate at equal speed on train problems (Appendix~\ref{sec:c3-app})."
-%   Then also: (1) the C3a paragraph: C3a differs from C3b only in lacking $u_i$.  (2) "A budget with a guarantee" becomes "A cutoff with a guarantee":
-%   the rest sets $\tau$; "It cannot fall as $\tau$ falls"; Eq. \ref{eq:crc} is $\hat\tau=\min\{\tau\in B:\dots\le\alpha\}$ with $\bar L_n(\tau)$; every "budget" there,
-%   in the limitations and in the caption of Table~\ref{tab:c3-budgets} is a cutoff.  (3) Nowhere is a gain credited to the budget, or to the strict label
-%   unless it is chosen: on train traces the cutoff does as well with the plain one (artifacts/c3/g3_safe_label_*.json).
-% SLOT(adj), deviation 32.  If a neighbour cost is chosen, add:
-%   "A position costs $1+\lambda$ times as much once a direct neighbour is committed in the same step, with $\lambda=...$, because
-%   C2 finds the largest dependency between neighbours (\S\ref{sec:c2}); $\lambda$ was chosen on LLaDA and GSM8K train problems and not tuned for the other cells."
-% SLOT(label), deviations 34 and 35.  If the stricter label is chosen, replace "the probability that the top token is right" by
-%   "the probability that the top token and every token committed before it or beside it are right \citep[the label of][]{sakurai2026unmasking}".
-%   Otherwise one sentence in the appendix says that it was tried.
 
 C3a is the simpler version. It estimates $\hat\pi(\ell_i,\phi_b)$ without $u_i$, keeps the order of $\ell$ and commits every position whose estimate is
 above a cutoff, so it corrects how many tokens are committed but not which.
@@ -116,6 +98,8 @@ and over the two models on GSM8K and MBPP. The threshold is the reference becaus
 a pilot on LLaDA, which was on the report halves and compared C3a (Appendix~\ref{sec:c3-app}). We claim a gain only if the 95\% interval lies above 0 on the full test sets and the 90\% interval does
 on the report half alone, since C3b was designed on problems of the fit half; we claim a loss if the 95\% interval lies below 0. Single cells are tested, with Holm's correction, only
 after one of these claims, and a gain in a cell also needs its own 90\% interval on the report half to lie above 0. All other comparisons are descriptive.
+In development, on \Cres{CThreeGThreeDevN} GSM8K train problems with LLaDA, C3b had been level with the threshold (difference \CresCI{CThreeGThreeDevMinusThreshold}). This missed our own condition
+for starting the full experiment, a lead of 0.010. We ran it all the same, with C3b unchanged (Appendix~\ref{sec:c3-app}).
 
 \paragraph{Result.}
 % SLOT(result), deviation 33.  The verdict is \CThreeGThreeMainVerdict; the notes at the top of macros_g3.tex say what else must be said.

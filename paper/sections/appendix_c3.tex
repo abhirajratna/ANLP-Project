@@ -116,7 +116,7 @@ end-of-text token; a problem whose answer never ends counts as 0. A part of any 
   \label{tab:c3-settings-mbpp-report}
 \end{table*}
 
-% SLOT(dev): the development run of deviations 32, 34 and 35 (all eight variants, also those that lost), the five OSDT schedules.
+% SLOT(osdt): the five OSDT schedules (deviation 32).
 
 \paragraph{Budget or cutoff, and which label.}
 $\hat\pi$ can set the speed in two ways: commit the best positions until the expected errors of the step reach a budget, or commit every position above a cutoff, as the threshold does with raw
@@ -134,6 +134,31 @@ steps with an error even if it decodes no better. The comparison decided only wh
   \caption{Share of steps that commit at least one wrong token, on train problems in the states of teacher-forced top-$k$ decoders. Every rule commits 4 tokens per step on average in the states of $k=4$
     and 8 in those of $k=8$; the table has the mean of the two. Fewer such steps do not mean better answers (see text). The estimates are cross-fitted by problem, and the intervals resample problems with the estimates held fixed.}
   \label{tab:c3-labels}
+\end{table*}
+
+\paragraph{The development run.}
+Five versions of C3b were decoded by LLaDA on \Cres{CThreeGThreeDevN} GSM8K train problems outside the fit, beside the threshold and top-$k$ (Table~\ref{tab:c3-dev}). Three spend the budget of
+Eq.~\ref{eq:budget}; in two of them a position next to one already taken in the same step costs $1+\lambda$ times as much, with a neighbour cost $\lambda$ of 2 or 8, because C2 finds the largest dependency between neighbours (\S\ref{sec:c2}). The other
+two commit every position whose $\hat\pi$ reaches a cutoff. A rule fixed in advance chose one version for both models and all tasks by its accuracy, averaged over 4 and 8 tokens per step: the budget without a
+neighbour cost. It was level with the threshold: the difference is \CresCI{CThreeGThreeDevMinusThreshold} on average, \CresCI{CThreeGThreeDevMinusThresholdFour} at 4 and
+\CresCI{CThreeGThreeDevMinusThresholdEight} at 8. Top-$k$ was \CresCI{CThreeGThreeDevMinusTopK} behind it. These problems chose the version, so the differences lean in its favour.
+
+We had also fixed that the experiment on the test sets would start only if C3b led the threshold by 0.010 or more. It did not, and no error was found in the code. We started the experiment all the same, once and with C3b unchanged,
+because the comparison of all decoders at equal speed, the second model, MBPP, HumanEval and the conformal budgets come from it. Table~\ref{tab:c3-main} thus tests a rule that had shown no gain in development.
+
+Two descriptions, made after this result and not tested as its cause: at 8 tokens per step C3b commits \Cres{CThreeGThreeDevCThreeBLowPctEight}\% of its tokens at a raw confidence below 0.5, the
+threshold \Cres{CThreeGThreeDevThresholdLowPctEight}\%. And its budget there always pays for two tokens, so it can hardly slow down: where three or more positions were open, the threshold
+committed only one or two in \Cres{CThreeGThreeDevThresholdFewPctEight}\% of the steps, C3b in \Cres{CThreeGThreeDevCThreeBFewPctEight}\%. Taking a whole answer's confidence as the geometric mean of the
+probabilities that the decoder acts on, C3b's differs from the threshold's by \CresCI{CThreeGThreeDevOwnEceFour} in ECE and \CresCI{CThreeGThreeDevOwnBrierFour} in Brier score at 4 tokens per step, but
+by \CresCI{CThreeGThreeDevOwnEceEight} and \CresCI{CThreeGThreeDevOwnBrierEight} at 8. If only the 80\% most confident answers by raw confidence are given, C3b's accuracy is not clearly higher at either speed
+(\CresCI{CThreeGThreeDevKeepEightyFour} and \CresCI{CThreeGThreeDevKeepEightyEight}). No interval in this paragraph is corrected for the number of comparisons.
+
+\begin{table*}[t]
+  \centering
+  \CthreeTable{g3_dev}
+  \caption{The development run: LLaDA-8B-Instruct, \Cres{CThreeGThreeDevN} GSM8K train problems. The chosen version is bold. Speeds are in tokens per step and were set to 4 and 8 within 5\%. The last column
+    moves C3b's versions to exactly these speeds, along one slope; the choice was made on it. For the labels see Table~\ref{tab:c3-labels}.}
+  \label{tab:c3-dev}
 \end{table*}
 
 \paragraph{The pilot.}
