@@ -167,6 +167,7 @@ def test_the_choice_and_a_failed_problem_counts_as_wrong(bench):
     assert acc["c3b", 8.0]["by_speed"]["4"]["n_failed"] == 4 and acc["c3b", 8.0]["by_speed"]["8"]["n_failed"] == 0
     assert acc["c3b", 8.0]["minus_c3b_adj0"]["value"] == pytest.approx(.475)
     assert res["n_finished_by_every_setting"] == 76
+    assert res["sweep"] == D.sweep_rule(res["chosen_minus_threshold"]) and set(res["chosen_minus_topk"]) == {"mean", "4", "8", "note"}
     ahead = res["chosen_minus_threshold"]                   # the version chosen, a failed problem wrong here too
     assert [ahead[t]["value"] for t in ("4", "8", "mean")] == pytest.approx([.45, .5, .475], abs=.005)
     assert all(ahead[t]["ci"][0] < ahead[t]["value"] < ahead[t]["ci"][1] for t in ("4", "8", "mean"))
@@ -187,6 +188,25 @@ def test_the_check_against_the_threshold_is_at_the_exact_speeds(bench):
     assert rows["threshold"]["tokens_per_step"] == pytest.approx(4.16, abs=.02)
     assert rows["threshold"]["minus_c3b_adj0"]["value"] == pytest.approx(-.0125)        # raw: one problem of 80
     assert abs(res["chosen_minus_threshold"]["4"]["value"]) < .005
+
+
+def _diff(mean, four=None, eight=None):
+    """(value, half-width) in points for the mean and, like it unless given, each speed."""
+    def d(x):
+        return {"value": x[0] / 100, "ci": [(x[0] - x[1]) / 100, (x[0] + x[1]) / 100]}
+    return {"mean": d(mean), "4": d(four or mean), "8": d(eight or mean), "note": "not a number"}
+
+
+@pytest.mark.parametrize("diff, want", [
+    (_diff((1.0, 4)), "sweep"), (_diff((.999, 4)), "diagnose"), (_diff((3, 1)), "sweep"),   # the margin itself is enough
+    (_diff((.9, .5)), "diagnose"),                                     # an interval above 0 does not replace the margin
+    (_diff((0, 4)), "diagnose"), (_diff((-4, 4)), "diagnose"),         # an upper end of exactly 0 is not below it
+    (_diff((-4.1, 4)), "stop"),
+    (_diff((1.5, 2), four=(-3, 2.9)), "diagnose"), (_diff((1.5, 2), eight=(-3, 2.9)), "diagnose"),
+    (_diff((1.5, 2), four=(-3, 3.1)), "sweep"),                        # one speed behind, but not clearly
+    (_diff((-4.1, 4), eight=(3, 1)), "stop")])
+def test_the_rule_for_starting_the_sweep(diff, want):
+    assert D.sweep_rule(diff) == want
 
 
 @pytest.mark.parametrize("acc,want", [((.60, .609, .605), 0.0), ((.60, .605, .611), 2.0), ((.60, .60, .62), 8.0),

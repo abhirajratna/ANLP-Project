@@ -26,8 +26,8 @@ three.  A cutoff (``c3b_cut``, or ``c3b_cut_strict`` with the strict label) repl
 accuracy is at least 1.0 point higher; if both are, the plain label is taken unless the strict one is at least 1.0 point
 better still.  Raw values are reported beside, with the version they would give.  A failed problem counts as wrong,
 and speeds are taken over the problems that every setting finished, at least 95% of them.  The other
-rows take no part.  The chosen version minus the raw threshold, at the exact speeds, is printed last: the co-PI decides
-with it whether the sweep starts.
+rows take no part.  The chosen version minus the raw threshold and minus top-k, at the exact speeds, are printed last,
+with what the co-PI's rule makes of the first: ``sweep``, ``diagnose`` or ``stop`` (``sweep_rule``, deviation 35).
 """
 from __future__ import annotations
 
@@ -268,6 +268,16 @@ def pick_version(accuracy: dict) -> tuple[str, float]:
     return ahead[0] if ahead else base
 
 
+def sweep_rule(ahead: dict) -> str:
+    """The co-PI's rule of 2 Jan 2027 on the chosen version minus the raw threshold: ``sweep`` if the mean is at least
+    ``SLACK`` and no single speed's interval lies below 0; ``stop`` if the mean's interval does; else ``diagnose``, at
+    most three days on train problems.  It says how GPU time is spent and is no evidence of a gain."""
+    if ahead["mean"]["ci"][1] < 0:
+        return "stop"
+    behind = any(ahead[f"{t:g}"]["ci"][1] < 0 for t in TARGETS)
+    return "sweep" if ahead["mean"]["value"] >= SLACK - 1e-9 and not behind else "diagnose"
+
+
 def choose(dirs, task_jsonl, n_boot: int = 10_000) -> dict:
     import numpy as np
 
@@ -327,16 +337,19 @@ def choose(dirs, task_jsonl, n_boot: int = 10_000) -> dict:
 
     def version(v):
         return {"policy": v[0], "adj": v[1]}
-    best, raw_threshold = pick_version(fair), ("threshold", 0.0)
+    best = pick_version(fair)
+
+    def ahead(ref, note):
+        return {"mean": minus(best, ref, TARGETS), **{f"{t:g}": minus(best, ref, (t,)) for t in TARGETS}, "note": note}
+    lean = "at the exact speeds, on the problems that chose the version, so it leans up; "
+    over_threshold = ahead(("threshold", 0.0), lean + "sweep is what the co-PI's rule makes of it")
     return {"what": "C3b's version, step 2 of deviation 32 with deviations 34 and 35",
             "chosen": version(best), "chosen_raw": version(pick_version(raw)),
             "chosen_by_deviation_32": pick_adj({a: fair[v, a] for v, a in BUDGET}),
             "rule": f"accuracy at the exact target speeds, averaged over the two: smallest adj within {SLACK:g} of the highest; "
                     f"a cutoff if it is {SLACK:g} above that; of two such cutoffs the plain label, unless the strict one is {SLACK:g} better",
-            "chosen_minus_threshold": {"mean": minus(best, raw_threshold, TARGETS),
-                                       **{f"{t:g}": minus(best, raw_threshold, (t,)) for t in TARGETS},
-                                       "note": "at the exact speeds, on the problems that chose the version, so it leans up; "
-                                               "the co-PI decides with it whether the sweep starts"},
+            "chosen_minus_threshold": over_threshold, "sweep": sweep_rule(over_threshold),
+            "chosen_minus_topk": ahead(("topk_conf", 0.0), lean + "reported beside, not part of the rule"),
             "accuracy_per_doubling": {"value": float(slope), "ci": list(percentile_ci(slopes))},
             "note": "a choice between versions, not a test", "task": meta["task"], "model": meta["model"],
             "n_docs": len(docs), "n_finished_by_every_setting": len(finished(full, docs)), "commits": meta["commits"],
@@ -389,10 +402,12 @@ def main(argv=None) -> int:
             print(f"[dev] {r['policy']} adj={r['adj']:g}: {r['accuracy']['value']:.3f}{fair}")
         print("[dev] chosen: {policy} adj={adj:g}".format(**rec["chosen"]),
               "(raw accuracies: {policy} adj={adj:g})".format(**rec["chosen_raw"]))
-        for t, d in rec["chosen_minus_threshold"].items():
-            if t != "note":
-                print(f"[dev] chosen minus raw threshold, {t}: {100 * d['value']:+.1f} points "
-                      f"[{100 * d['ci'][0]:.1f}, {100 * d['ci'][1]:.1f}]")
+        for key, name in (("chosen_minus_topk", "top-k"), ("chosen_minus_threshold", "raw threshold")):
+            for t, d in rec[key].items():
+                if t != "note":
+                    print(f"[dev] chosen minus {name}, {t}: {100 * d['value']:+.1f} points "
+                          f"[{100 * d['ci'][0]:.1f}, {100 * d['ci'][1]:.1f}]")
+        print(f"[dev] the co-PI's rule (deviation 35): {rec['sweep']}")
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8", newline="\n")
     print(f"[dev] wrote {a.out}")
