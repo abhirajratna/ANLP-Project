@@ -1,0 +1,21 @@
+{
+ "what": "Slower settings for the threshold and entropy-bounded decoding, for a cell of prereg/g3_knobs.json in which their slowest one runs above 2 tokens per step (deviation 37): C3_MODELS=<m> C3_TASKS=<t> submit_g3.sh knobs prereg/g3_knobs_slow.json, then pick_knobs.py --extend. Same 50 problems, read for speed only. Set from the speeds of Dream on 16 GSM8K problems (Ada job 160191).",
+ "configs": [
+  {
+   "policy": "threshold",
+   "tau": 0.9999
+  },
+  {
+   "policy": "threshold",
+   "tau": 0.999
+  },
+  {
+   "policy": "entropy_bounded",
+   "gamma": 0.0002
+  },
+  {
+   "policy": "entropy_bounded",
+   "gamma": 0.001
+  }
+ ]
+}

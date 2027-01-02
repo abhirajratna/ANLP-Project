@@ -643,6 +643,19 @@ def test_the_g3_knob_grid_can_be_read_by_run_t12_and_rises_in_speed():
             [pk._coords(p, c) for c in cfgs if c["policy"] == p]
 
 
+def test_the_slower_settings_go_on_where_the_knob_grid_ends():
+    """Deviation 37, first use: each is slower than every setting of its decoder, so a later run can serve 2 tokens per step."""
+    import run_t12
+    first, more = (json.loads((ROOT / "prereg" / f).read_text())["configs"] for f in ("g3_knobs.json", "g3_knobs_slow.json"))
+    assert {c["policy"] for c in more} == {"threshold", "entropy_bounded"}
+    for p in ("threshold", "entropy_bounded"):
+        mine, theirs = ([pk._axis(p, c) for c in cfgs if c["policy"] == p] for cfgs in (more, first))
+        assert len(mine) == 2 and mine == sorted(mine) and max(mine) < min(theirs)
+        [pk._coords(p, c) for c in more if c["policy"] == p]
+    for c in more:
+        run_t12.build_policy(c, {}, None, False, None)
+
+
 def test_the_pilot_needs_no_rule_for_a_missed_4():
     """Deviation 37: the numbers of its paragraph on Dream MBPP, from the committed speeds of Ada job 160211."""
     _, by = pk.load_run(ROOT / "artifacts" / "t12" / "g3-dream-floor-mbpp")
