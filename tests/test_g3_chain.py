@@ -26,9 +26,10 @@ import fit_c3b_strict as S
 import g3_budget_table as BT
 import g3_main_test as G
 import g3_paper_outputs as P
+import g3_score
 import pick_knobs as K
 import run_t12
-import score_t12
+from c3.provenance import sha256_file
 
 BLOCK, GEN, N, MODEL = 16, 32, 12, "llada-8b-instruct"
 
@@ -193,7 +194,7 @@ def test_from_the_choice_to_the_tables(fits, bench, version):
            "--out-dir", at("knobs"))
     K.main([at("knobs"), "--out-dir", at("grids"), *(["--adj", "2"] if version == "c3b" else ["--version", version])])
 
-    grid, transfer, sweep = at("grids/t12_grid_gsm8k-train.json"), at("transfer.json"), at("sweep.json")
+    grid, transfer, sweep = at("grids/t12_grid_gsm8k-train.json"), at("transfer.json"), at(f"grids/g3_grid_{MODEL}_gsm8k.json")
     fit, budgets = out["c3b"], []
     if version == "c3b":                                     # the neighbour cost the choice may bring (deviation 32)
         J.main(["--fit", fit, *train, "--adj", "2", "--out", at("levels.json")])
@@ -204,11 +205,12 @@ def test_from_the_choice_to_the_tables(fits, bench, version):
     A.main(["--grid", grid, "--transfer", transfer, "--out", at("with_budgets.json")])
     AP.main(["--grid", at("with_budgets.json"), "--task", "gsm8k", "--out", sweep])
 
-    decode("gsm8k", "--half", "all", "--configs", sweep, *frozen, "--out-dir", at("run"))
-    assert G.main(["--speeds", at("run"), sweep]) == 0       # C3b and the threshold reach 4 and 8
-    score_t12.main([at("run"), "--task-jsonl", at("gsm8k.jsonl"), "--out", at("score.json"), "--per-record", at("v.jsonl")])
-    lost = [x for m, t in G.CELLS if (m, t) != (MODEL, "gsm8k") for x in ("--without", m, t, "not in this rehearsal")]
-    G.main(["--cell", at("run"), sweep, at("v.jsonl"), *lost, "--out", at("result.json")])
+    decode("gsm8k", "--half", "all", "--configs", sweep, *frozen, "--out-dir", at(f"runs/g3-sweep-{MODEL}-gsm8k"))
+    Path(at("gsm8k.jsonl")).rename(at("gsm8k_test.jsonl"))
+    Path(at("manifest.json")).write_text(json.dumps({"tasks": [{"task": "gsm8k", "sha256": sha256_file(at("gsm8k_test.jsonl"))}]}))
+    lost = [x for m in G.MODELS for t in G.SIZE if (m, t) != (MODEL, "gsm8k") for x in ("--without", m, t, "not in this rehearsal")]
+    assert g3_score.main(["--runs", at("runs"), "--tasks", at("."), "--task-manifest", at("manifest.json"), "--grids", at("grids"),
+                          *lost, "--out", at("result.json")]) == 0
     P.main([at("result.json"), "--out-dir", at("tex")])
     BT.main([transfer, "--out-dir", at("tex")])
 
