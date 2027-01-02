@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2027-01-02T03:14:32Z
-branch: parth/paper-sec6
+updated: 2027-01-02T04:36:07Z
+branch: main
 ---
-160275_1 half done (ends ~04:45Z), then speed check and re-decode if needed; 160191 60% done (ends ~07Z); 160394, 160303, 160390 queued; draft #138 up to date
+#154 (cutoff speeds) in review; 160471 re-decodes the two strict cutoffs (in by ~08Z); 160191 ends ~07:30Z, then 160390; 160303 after 160471
