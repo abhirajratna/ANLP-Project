@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2027-01-02T02:45:36Z
+updated: 2027-01-02T03:44:16Z
 branch: abhiraj/c1-block-paper
 ---
-Dev re-decode 160399 running (part 1 of 2); LLaDA knobs 160224 running, 160225 queued; #153 approved, #138 abstract reviewed (changes asked); nothing scored
+Dev re-decode 160399: part 2 running, on target so far (4.00 and 8.28 on 316 of 500); LLaDA GSM8K knobs 8/50; nothing scored
