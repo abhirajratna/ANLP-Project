@@ -29,6 +29,7 @@ import g3_paper_outputs as P
 import g3_score
 import pick_knobs as K
 import run_t12
+from c3.provenance import sha256_file
 
 BLOCK, GEN, N, MODEL = 16, 32, 12, "llada-8b-instruct"
 
@@ -206,8 +207,10 @@ def test_from_the_choice_to_the_tables(fits, bench, version):
 
     decode("gsm8k", "--half", "all", "--configs", sweep, *frozen, "--out-dir", at(f"runs/g3-sweep-{MODEL}-gsm8k"))
     Path(at("gsm8k.jsonl")).rename(at("gsm8k_test.jsonl"))
+    Path(at("manifest.json")).write_text(json.dumps({"tasks": [{"task": "gsm8k", "sha256": sha256_file(at("gsm8k_test.jsonl"))}]}))
     lost = [x for m in G.MODELS for t in G.SIZE if (m, t) != (MODEL, "gsm8k") for x in ("--without", m, t, "not in this rehearsal")]
-    assert g3_score.main(["--runs", at("runs"), "--tasks", at("."), "--grids", at("grids"), *lost, "--out", at("result.json")]) == 0
+    assert g3_score.main(["--runs", at("runs"), "--tasks", at("."), "--task-manifest", at("manifest.json"), "--grids", at("grids"),
+                          *lost, "--out", at("result.json")]) == 0
     P.main([at("result.json"), "--out-dir", at("tex")])
     BT.main([transfer, "--out-dir", at("tex")])
 

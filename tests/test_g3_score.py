@@ -11,6 +11,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import g3_main_test as G
 import g3_score as S
+from c3.provenance import sha256_file
 from test_g3_main_test import EVERY, N, SPEED, law, make_cell
 
 ALL = [f"g3-sweep-{m}-{t}" for m in G.MODELS for t in G.SIZE]
@@ -21,6 +22,11 @@ def bench(tmp_path, monkeypatch):
     """(run, log, speeds): made-up cells without verdicts in place of the runs, and a log of what was called, in order."""
     log, speeds = [], {}
     splits = {t: {d: d % 2 for d in range(n)} for t, n in N.items()}
+    (tmp_path / "tasks").mkdir()
+    for t in G.SIZE:
+        (tmp_path / "tasks" / f"{t}_test.jsonl").write_text(t)
+    sha = {t: sha256_file(tmp_path / "tasks" / f"{t}_test.jsonl") for t in G.SIZE}
+    (tmp_path / "manifest.json").write_text(json.dumps({"tasks": [{"task": t, "sha256": x} for t, x in sha.items()]}))
 
     def load_cell(run, grid, verdicts_path=None):
         name = Path(run).name
@@ -28,7 +34,7 @@ def bench(tmp_path, monkeypatch):
         log.append(f"read {name}")
         c = make_cell(m, t, law, speed=speeds.get(name, {**EVERY, **SPEED}), n=164 if t == "humaneval" else None)
         c["right"] = np.full_like(c["right"], np.nan)
-        return {**c, "kind": kind, "apart": {"keys": [], "right": np.empty((0, len(c["docs"]))), "nfe": np.empty((0, len(c["docs"]))),
+        return {**c, "kind": kind, "inputs": {"task_jsonl_sha256": speeds.get("decoded from", sha)[t]}, "apart": {"keys": [], "right": np.empty((0, len(c["docs"]))), "nfe": np.empty((0, len(c["docs"]))),
                                              "after_end": np.empty((0, len(c["docs"]))), "levels": [], "published": []}}
 
     def join(cell, extra):
@@ -52,7 +58,8 @@ def bench(tmp_path, monkeypatch):
     monkeypatch.setattr(S, "load_split", lambda p, t: splits[t])
 
     def run(*more):
-        return S.main(["--runs", str(tmp_path), "--tasks", "tasks", "--out", str(tmp_path / "r.json"), *more])
+        return S.main(["--runs", str(tmp_path), "--tasks", str(tmp_path / "tasks"),
+                       "--task-manifest", str(tmp_path / "manifest.json"), "--out", str(tmp_path / "r.json"), *more])
     return run, log, speeds
 
 
@@ -89,10 +96,45 @@ def test_a_missed_target_stops_the_scoring_until_its_extra_run_is_there(bench, t
     assert speeds["args"][i + 1:i + 4] == [str(more), str(Path("prereg/more.json")), f"{more}.verdicts.jsonl"]
 
 
-def test_humaneval_gets_no_extra_setting(bench):
+def test_humaneval_gets_no_extra_setting(bench, tmp_path):
     run, log, speeds = bench
     speeds["g3-sweep-llada-8b-instruct-humaneval"] = {**EVERY, **SPEED, "threshold": (1.5, 2.5, 4.0, 6.0)}
     assert run() == 0 and log[-1] == "main test"
+    (tmp_path / "g3-extra-llada-8b-instruct-humaneval").mkdir()
+    log.clear()
+    with pytest.raises(SystemExit, match="humaneval is in no test, so deviation 33"):
+        run()
+    assert not [x for x in log if not x.startswith("read")]
+
+
+def test_an_extra_run_without_a_missed_speed_is_refused(bench, tmp_path):
+    run, log, speeds = bench
+    (tmp_path / "g3-extra-dream-7b-instruct-mbpp").mkdir()
+    with pytest.raises(SystemExit, match="g3-extra-dream-7b-instruct-mbpp: C3b and the threshold reach 4 and 8 without it"):
+        run()
+    assert not [x for x in log if not x.startswith("read")]
+
+
+def test_the_task_files_are_checked_before_any_score(bench, tmp_path):
+    run, log, speeds = bench
+    (tmp_path / "tasks" / "humaneval_test.jsonl").unlink()
+    (tmp_path / "tasks" / "mbpp_test.jsonl").write_text("another")
+    with pytest.raises(SystemExit) as e:
+        run()
+    assert "humaneval_test.jsonl is missing" in str(e.value) and "mbpp_test.jsonl is not the file of" in str(e.value)
+    assert "gsm8k" not in str(e.value) and log == [f"read {x}" for x in ALL]
+    # a cell that cannot be had needs no file
+    (tmp_path / "tasks" / "mbpp_test.jsonl").write_text("mbpp")
+    lost = [x for m in G.MODELS for x in ("--without", m, "humaneval", "lost")]
+    assert run(*lost) == 0 and len([x for x in log if x.startswith("score")]) == 4
+
+
+def test_a_run_decoded_from_another_task_file_is_refused(bench):
+    run, log, speeds = bench
+    speeds["decoded from"] = {"gsm8k": "0" * 64, **{t: "1" * 64 for t in ("mbpp", "humaneval")}}
+    with pytest.raises(SystemExit, match="dream-7b-instruct on humaneval was decoded from another task file"):
+        run()
+    assert not [x for x in log if x.startswith("score")]
 
 
 def test_what_the_main_test_refuses_is_refused_before_the_scores(bench):
