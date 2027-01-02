@@ -50,7 +50,8 @@ def read_speeds(runs: Path, grids: Path, lost) -> tuple[list[dict], list[dict], 
             metas = sorted(more.glob("t12.shard*.meta.json"))
             if not metas:
                 raise SystemExit(f"{more}: no t12.shard*.meta.json")
-            extra = (more, Path(json.loads(metas[0].read_text(encoding="utf-8"))["configs_path"]))
+            its = Path(json.loads(metas[0].read_text(encoding="utf-8"))["configs_path"])
+            extra = (more, its if its.exists() else grids / its.name)      # decoded in another account: load_cell checks the hash
             cell = G.join(cell, G.load_cell(*extra))
             G.show_speeds(cell)
         elif missed:

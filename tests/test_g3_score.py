@@ -89,11 +89,15 @@ def test_a_missed_target_stops_the_scoring_until_its_extra_run_is_there(bench, t
     more.mkdir()
     with pytest.raises(SystemExit, match="no t12.shard"):
         run()
-    (more / "t12.shard0of4.meta.json").write_text(json.dumps({"configs_path": "prereg/more.json"}))
+    (more / "t12.shard0of4.meta.json").write_text(json.dumps({"configs_path": "/home2/another/c3/prereg/more.json"}))
     log.clear()
     assert run() == 0 and len([x for x in log if x.startswith("score")]) == 7
     i = speeds["args"].index("--extra")
     assert speeds["args"][i + 1:i + 4] == [str(more), str(Path("prereg/more.json")), f"{more}.verdicts.jsonl"]
+    there = tmp_path / "there.json"
+    there.write_text("{}")
+    (more / "t12.shard0of4.meta.json").write_text(json.dumps({"configs_path": str(there)}))
+    assert run() == 0 and speeds["args"][speeds["args"].index("--extra") + 2] == str(there)
 
 
 def test_humaneval_gets_no_extra_setting(bench, tmp_path):
