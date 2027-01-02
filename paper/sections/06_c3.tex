@@ -30,9 +30,9 @@
 \end{table*}
 
 C1 found that tokens of equal confidence are not equally often right: it depends on the state (\S\ref{sec:c1-main}). A decoder
-that commits every token above a confidence cutoff therefore accepts a different error rate in each state, and it
-takes the tokens in the order of their confidence even where something else about a position says which is safer. C3 corrects both
-and asks whether the decoder then answers more problems correctly at the same speed.
+that commits every token above a confidence cutoff therefore accepts a different error rate in each state. It also takes the tokens in
+the order of their confidence, and this is not the best order: a calibrator that sees more of each position puts a right token first
+more often (Table~\ref{tab:c3-fit}). C3 corrects both and asks whether the decoder then answers more problems correctly at the same speed.
 
 \paragraph{The rule.}
 Let $M_b$ be the masked positions of the block being filled. For each $i\in M_b$, C3b estimates the probability that
@@ -44,12 +44,14 @@ previous step. All of them come from the forward pass that the decoder makes any
 can rank them differently from $\ell$. With $\hat\pi_{(1)}\ge\hat\pi_{(2)}\ge\dots$ the sorted estimates, C3b commits
 the first $n$ positions, where
 \begin{equation}
-  n=\max\Bigl\{1,\ \max\bigl\{r:\textstyle\sum_{j\le r}\bigl(1-\hat\pi_{(j)}\bigr)\le\beta\bigr\}\Bigr\}.
+  n=\max\Bigl\{1,\ \max\bigl\{r:\textstyle\sum_{j\le r}\bigl(1-\hat\pi_{(j)}\bigr)\le\beta\bigr\}\Bigr\},
   \label{eq:budget}
 \end{equation}
-If $\hat\pi$ is calibrated, the sum is the expected number of wrong tokens in the step. The budget $\beta$ thus limits the errors
+where the maximum of the empty set is 0. If $\hat\pi$ is calibrated on the tokens that are committed, the sum is the expected number of wrong tokens in a step, and by linearity
+this holds also when they depend on each other. The budget $\beta$ thus limits the errors
 of a whole step, where a cutoff limits those of each token. It is the one speed
-knob. One token is always committed, so that decoding ends, even if it costs more than $\beta$.
+knob. One token is always committed, so that decoding ends, even if it costs more than $\beta$. C3 corrects the probability of each token, term (B) of Eq.~\ref{eq:decomp}
+under the selection that C1 measures. It does not model the dependency between tokens, term (A).
 
 C3a is the simpler version. It estimates $\hat\pi(\ell_i,\phi_b)$ without $u_i$, keeps the order of $\ell$ and commits every position whose estimate is
 above a cutoff, so it corrects how many tokens are committed but not which.
@@ -94,11 +96,11 @@ KLASS reaches 4 and 8 only at lower thresholds than its authors use, and our blo
 Decoders are compared at exactly equal speed, by reading each one's accuracy between its two nearest settings on the scale of log speed.
 
 One comparison is the test, fixed before C3b had decoded any problem of the report half: the accuracy of C3b minus that of the raw threshold, averaged over 4 and 8 tokens per step
-and over the two models on GSM8K and MBPP. The threshold is the reference because it needs no fitting and no decoder was clearly better in
-a pilot on LLaDA, which was on the report halves and compared C3a (Appendix~\ref{sec:c3-app}). We claim a gain only if the 95\% interval lies above 0 on the full test sets and the 90\% interval does
+and over the two models on GSM8K and MBPP. The threshold is the reference because it needs no fitting and, in an earlier
+pilot (LLaDA, report halves, with C3a; Appendix~\ref{sec:c3-app}), no decoder was clearly better than it. We claim a gain only if the 95\% interval lies above 0 on the full test sets and the 90\% interval does
 on the report half alone, since C3b was designed on problems of the fit half; we claim a loss if the 95\% interval lies below 0. Single cells are tested, with Holm's correction, only
 after one of these claims, and a gain in a cell also needs its own 90\% interval on the report half to lie above 0. All other comparisons are descriptive.
-In development, on \Cres{CThreeGThreeDevN} GSM8K train problems with LLaDA, C3b had been level with the threshold (difference \CresCI{CThreeGThreeDevMinusThreshold}). This missed our own condition
+In development, on \Cres{CThreeGThreeDevN} GSM8K train problems with LLaDA, C3b had shown no gain over the threshold (difference \CresCI{CThreeGThreeDevMinusThreshold}). This missed our own condition
 for starting the full experiment, a lead of 0.010. We ran it all the same, with C3b unchanged (Appendix~\ref{sec:c3-app}).
 
 \paragraph{Result.}

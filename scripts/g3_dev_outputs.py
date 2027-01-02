@@ -75,14 +75,23 @@ def macros(r: dict) -> list[tuple[str, str]]:
     for t in SPEEDS:
         a, b = ours[t]["config"], ref[t]["config"]
         cal = next(p for p in r["seqcal"]["pairs"] if (p["a"], p["b"]) == (a, b))
-        ci(f"Auroc{SPEED[t]}", cal["raw_geo"]["auroc"])
-        ci(f"OwnEce{SPEED[t]}", cal["own_geo"]["ece"])
-        ci(f"OwnBrier{SPEED[t]}", cal["own_geo"]["brier"])
-        ci(f"KeepEighty{SPEED[t]}", next(p for p in r["diag"]["pairs"] if (p["a"], p["b"]) == (a, b))["a_minus_b"]["raw_accuracy_at_0.8"])
+        ci(f"Auroc{SPEED[t]}", cal["raw_geo"]["auroc"])                # deviation 31: raw against raw between decoders,
+        added = r["seqcal"]["own_minus_raw"][a]["geo"]                 # own minus raw within C3b for what the calibrator adds
+        ci(f"CalEce{SPEED[t]}", added["ece"])
+        ci(f"CalBrier{SPEED[t]}", added["brier"])
+        pair = next(p for p in r["diag"]["pairs"] if (p["a"], p["b"]) == (a, b))["a_minus_b"]
+        ci(f"KeepEighty{SPEED[t]}", pair["raw_accuracy_at_0.8"])
+        for name, k in (("Alone", "unanchored"), ("Together", "pairs_in_one_pass")):    # points fewer than the threshold
+            out.append((f"{name}Fewer{SPEED[t]}", f"{-100 * pair[k]['value']:.1f}"))
         for name, k in (("CThreeB", a), ("Threshold", b)):
             g = r["diag"]["configs"][k]
             out.append((f"{name}LowPct{SPEED[t]}", f"{100 * g['low']['share_with_forced']['value']:.1f}"))
             out.append((f"{name}FewPct{SPEED[t]}", f"{100 * g['passes']['one_or_two']['value']:.1f}"))
+    out.append(("ThresholdKnobEight", ref["8"]["config"].split("tau=")[1].rstrip("]")))
+    for name, key in (("TopK", ("topk_conf", 0.0)), ("TopKCost", ("topk_conf", 8.0)), ("CThreeB", ("c3b", 0.0)), ("CThreeBCost", ("c3b", 8.0))):
+        x = row(c, *key)["by_speed"]["8"]
+        out.append((f"{name}AccEight", num(x["accuracy"]["value"]).strip("$")))
+        out.append((f"{name}RepeatPctEight", f"{100 * r['diag']['configs'][x['config']]['neighbours']['same_token_among_them']:.1f}"))
     return out
 
 

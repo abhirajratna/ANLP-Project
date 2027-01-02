@@ -38,15 +38,27 @@ def test_the_table_has_every_variant_and_the_macros_those_of_deviation_39():
 
 
 def test_the_text_may_say_what_it_says():
-    """Chosen: the budget without a neighbour cost.  Level with the threshold and short of the 0.010; ahead of top-k.  The whole
-    answer's ECE and Brier score are better at 4 only, and leaving out a fifth of the answers gives no clear gain at either speed."""
+    """Chosen: the budget without a neighbour cost.  No gain over the threshold, short of the 0.010; ahead of top-k.  Of the whole
+    answer, the raw AUROC is higher at 8 only, the calibrator lowers ECE and Brier score at 4 only, and leaving out a fifth of the
+    answers gives no clear gain at either speed."""
     r = O.read(FOLDER)
     c, m = r["choice"], {k: float(v) for k, v in O.macros(r)}
     assert c["chosen"] == {"policy": "c3b", "adj": 0.0} and c["sweep"] == "diagnose" and m["MinusThreshold"] < .010
     for k in ("", "Four", "Eight"):
         assert m[f"MinusThreshold{k}Lo"] < 0 < m[f"MinusThreshold{k}Hi"] and m[f"MinusTopK{k}Lo"] > 0
-    for k in ("OwnEce", "OwnBrier"):
+    for k in ("CalEce", "CalBrier"):
         assert m[f"{k}FourHi"] < 0 and m[f"{k}EightLo"] < 0 < m[f"{k}EightHi"]
+    assert m["AurocFourLo"] < 0 < m["AurocFourHi"] and m["AurocEightLo"] > 0
+    d = r["diag"]["configs"]
+    few = d[O.chosen(r)["by_speed"]["8"]["config"]]["passes"]
+    assert round(few["one_or_two"]["value"] * few["n"]) <= 2                                     # "in almost none"
+    forced = d[f"threshold[tau={m['ThresholdKnobEight']:g}]"]["low"]
+    assert m["ThresholdKnobEight"] > r["diag"]["low"] and forced["share"]["value"] == 0          # all of them alone in their step
+    for p in r["diag"]["pairs"][:2]:                                                             # C3b minus the threshold, at 4 and 8
+        assert p["b"].startswith("threshold") and all(p["a_minus_b"][k]["ci"][1] < 0 for k in ("unanchored", "pairs_in_one_pass"))
+    acc = {(x["policy"], x["adj"], t): s["accuracy"]["value"] for x in c["rows"] for t, s in x["by_speed"].items()}
+    assert acc["topk_conf", 8.0, "8"] > acc["topk_conf", 0.0, "8"] and acc["topk_conf", 8.0, "4"] <= acc["topk_conf", 0.0, "4"]
+    assert all(acc["c3b", 8.0, t] < acc["c3b", 0.0, t] for t in ("4", "8"))
     for t in ("Four", "Eight"):
         assert m[f"KeepEighty{t}Lo"] < 0 < m[f"KeepEighty{t}Hi"]
     assert all(abs(s["tokens_per_step"] / float(t) - 1) <= .05 for x in c["rows"] for t, s in x["by_speed"].items())

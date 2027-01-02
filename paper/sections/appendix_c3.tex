@@ -140,18 +140,30 @@ steps with an error even if it decodes no better. The comparison decided only wh
 Five versions of C3b were decoded by LLaDA on \Cres{CThreeGThreeDevN} GSM8K train problems outside the fit, beside the threshold and top-$k$ (Table~\ref{tab:c3-dev}). Three spend the budget of
 Eq.~\ref{eq:budget}; in two of them a position next to one already taken in the same step costs $1+\lambda$ times as much, with a neighbour cost $\lambda$ of 2 or 8, because C2 finds the largest dependency between neighbours (\S\ref{sec:c2}). The other
 two commit every position whose $\hat\pi$ reaches a cutoff. A rule fixed in advance chose one version for both models and all tasks by its accuracy, averaged over 4 and 8 tokens per step: the budget without a
-neighbour cost. It was level with the threshold: the difference is \CresCI{CThreeGThreeDevMinusThreshold} on average, \CresCI{CThreeGThreeDevMinusThresholdFour} at 4 and
+neighbour cost. It showed no gain over the threshold: the difference is \CresCI{CThreeGThreeDevMinusThreshold} on average, \CresCI{CThreeGThreeDevMinusThresholdFour} at 4 and
 \CresCI{CThreeGThreeDevMinusThresholdEight} at 8. Top-$k$ was \CresCI{CThreeGThreeDevMinusTopK} behind it. These problems chose the version, so the differences lean in its favour.
 
-We had also fixed that the experiment on the test sets would start only if C3b led the threshold by 0.010 or more. It did not, and no error was found in the code. We started the experiment all the same, once and with C3b unchanged,
+We had also fixed that the experiment on the test sets would start only if C3b led the threshold by 0.010 or more. It did not, and no error was found in the code. We considered repeating the comparison on 1,000 unused train problems, expected it to miss the
+condition too, and did not run it. We started the experiment all the same, once and with C3b unchanged,
 because the comparison of all decoders at equal speed, the second model, MBPP, HumanEval and the conformal budgets come from it. Table~\ref{tab:c3-main} thus tests a rule that had shown no gain in development.
 
-Two descriptions, made after this result and not tested as its cause: at 8 tokens per step C3b commits \Cres{CThreeGThreeDevCThreeBLowPctEight}\% of its tokens at a raw confidence below 0.5, the
-threshold \Cres{CThreeGThreeDevThresholdLowPctEight}\%. And its budget there always pays for two tokens, so it can hardly slow down: where three or more positions were open, the threshold
-committed only one or two in \Cres{CThreeGThreeDevThresholdFewPctEight}\% of the steps, C3b in \Cres{CThreeGThreeDevCThreeBFewPctEight}\%. Taking a whole answer's confidence as the geometric mean of the
-probabilities that the decoder acts on, C3b's differs from the threshold's by \CresCI{CThreeGThreeDevOwnEceFour} in ECE and \CresCI{CThreeGThreeDevOwnBrierFour} in Brier score at 4 tokens per step, but
-by \CresCI{CThreeGThreeDevOwnEceEight} and \CresCI{CThreeGThreeDevOwnBrierEight} at 8. If only the 80\% most confident answers by raw confidence are given, C3b's accuracy is not clearly higher at either speed
-(\CresCI{CThreeGThreeDevKeepEightyFour} and \CresCI{CThreeGThreeDevKeepEightyEight}). No interval in this paragraph is corrected for the number of comparisons.
+The following descriptions were made after this result. They are not tested as its cause, and no interval is corrected for their number.
+
+\emph{What is committed.} At 8 tokens per step C3b commits \Cres{CThreeGThreeDevCThreeBLowPctEight}\% of its tokens at a raw confidence below 0.5. For the threshold it is
+\Cres{CThreeGThreeDevThresholdLowPctEight}\%, all in steps where no token reached its cutoff of \Cres{CThreeGThreeDevThresholdKnobEight} and it had to commit one. C3b's budget there always pays for two tokens, so it can hardly slow down:
+where three or more positions were open, the threshold committed only one or two in \Cres{CThreeGThreeDevThresholdFewPctEight}\% of the steps, C3b in almost none.
+
+\emph{Neighbours.} Even without a neighbour cost, C3b commits neighbouring tokens in the same step less often than the threshold, by \Cres{CThreeGThreeDevTogetherFewerFour} points of all neighbouring pairs at 4 tokens per step and
+\Cres{CThreeGThreeDevTogetherFewerEight} at 8, and fewer of its tokens have no neighbour from an earlier step (\Cres{CThreeGThreeDevAloneFewerFour} and \Cres{CThreeGThreeDevAloneFewerEight} points). The cost helps where such pairs go wrong most visibly:
+top-$k$ at 8 repeats the same token in \Cres{CThreeGThreeDevTopKRepeatPctEight}\% of the neighbouring pairs it commits in one step, with the cost in \Cres{CThreeGThreeDevTopKCostRepeatPctEight}\%, and its accuracy is
+\Cres{CThreeGThreeDevTopKCostAccEight} instead of \Cres{CThreeGThreeDevTopKAccEight}. C3b repeats a token in only \Cres{CThreeGThreeDevCThreeBRepeatPctEight}\% of these pairs without the cost, and with it its accuracy is
+\Cres{CThreeGThreeDevCThreeBCostAccEight} instead of \Cres{CThreeGThreeDevCThreeBAccEight}. At 4 tokens per step neither rule is more accurate with the cost (Table~\ref{tab:c3-dev}).
+
+\emph{Confidence of a whole answer.} We take the geometric mean of its tokens' probabilities. With the model's own probabilities, the AUROC for right against wrong answers is higher for C3b than for the threshold by
+\CresCI{CThreeGThreeDevAurocFour} at 4 tokens per step, where we detect no difference, and by \CresCI{CThreeGThreeDevAurocEight} at 8. Using $\hat\pi$ instead of these probabilities changes C3b's ECE by
+\CresCI{CThreeGThreeDevCalEceFour} and its Brier score by \CresCI{CThreeGThreeDevCalBrierFour} at 4, and by \CresCI{CThreeGThreeDevCalEceEight} and \CresCI{CThreeGThreeDevCalBrierEight} at 8, where we detect no change.
+If only the 80\% most confident answers by the model's own probabilities are given, C3b's accuracy is not clearly higher than the threshold's at either speed
+(\CresCI{CThreeGThreeDevKeepEightyFour} and \CresCI{CThreeGThreeDevKeepEightyEight}).
 
 \begin{table*}[t]
   \centering
@@ -162,7 +174,7 @@ by \CresCI{CThreeGThreeDevOwnEceEight} and \CresCI{CThreeGThreeDevOwnBrierEight}
 \end{table*}
 
 \paragraph{The pilot.}
-Before C3b existed, C3a was compared with the other decoders on LLaDA-8B-Instruct and the report halves. At 2 and 4 tokens per step it was level with the threshold, at 8 it was behind on GSM8K
+Before C3b existed, C3a was compared with the other decoders on LLaDA-8B-Instruct and the report halves. At 2 and 4 tokens per step we detected no difference from the threshold, at 8 it was behind on GSM8K
 (\CresCI{CThreeTTwelveGsmMatchedDiffThresholdSpeedThree}). C3b was designed after it.
 The harness was checked at Fast-dLLM's settings (5-shot, $\Cres{CThreeTTwelveSanityN}$ fit-half GSM8K problems): top-$k$ at $k=1$ scores
 \CresCI{CThreeTTwelveSanityTopKAcc} against a published 0.793, the threshold at 0.9 \CresCI{CThreeTTwelveSanityThresholdAcc}

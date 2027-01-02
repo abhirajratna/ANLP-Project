@@ -63,8 +63,8 @@ Decoders for masked diffusion language models commit, at each step, the tokens t
 We run this audit (C1) on teacher-forced traces of LLaDA-8B, Dream-7B and a 110M model of our own. When a confidence decoder ranks the whole answer, the gap between a committed
 token's confidence and its accuracy grows with the number of candidates it beat, in all seven model and task arms (Holm-corrected, held-out documents). In exploratory estimates
 this is mostly ordinary miscalibration in the base and 110M models; in the instruct models, with chat prompts, it is mostly in the first steps, and a winner's curse is part of it.
-Tokens committed together also depend on each other. On a JSON probe with a known joint distribution (C2), the error from ignoring this is larger than the model's own only for
-strongly coupled tokens, several at a time; on real text a proxy for it peaks at high mask rates. C3 estimates the probability that each token is right and ranks and limits commits by it, with no extra forward pass.
+Tokens committed together also depend on each other. On a JSON probe with a known joint distribution (C2), the error from ignoring this exceeds a 110M model's error on single tokens only
+for strongly coupled tokens committed several at a time; on real text a proxy for it is largest at high mask rates. C3 estimates the probability that each token is right and ranks and limits commits by it, with no extra forward pass.
 % SLOT(abstract), deviation 33: the last sentence, by \CThreeGThreeMainVerdict.
 % beats:       "At equal speed, averaged over GSM8K and MBPP and two models, its accuracy is higher than that of a raw confidence threshold by
 %               \CresCI{CThreeGThreeMainDiff}, and the gain holds on the half of the problems on which it was not developed."
