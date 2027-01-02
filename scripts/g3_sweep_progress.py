@@ -49,7 +49,7 @@ def look(run: Path, grids: Path = GRIDS) -> tuple[list[str], list[str]]:
     if not metas:
         return [f"{run.name}: no part has started"], []
     bad, first = [], next(iter(metas.values()))
-    want = {"model": m[1], "task": m[2], "half": "all", "limit": None, "precision": "fp16", "pc_sampler_variant": "full",
+    want = {"model": m[1], "task": m[2], "half": "all", "limit": 0, "doc_ids_file": None, "precision": "fp16", "pc_sampler_variant": "full",
             "configs_sha256": hashlib.sha256(grid_file.read_bytes()).hexdigest(),
             "calibrator_sha256_by_kind": grid["calibration"]["calibrator_sha256_by_kind"],
             "osdt_schedule_sha256": grid["calibration"]["osdt_schedule_sha256"]}

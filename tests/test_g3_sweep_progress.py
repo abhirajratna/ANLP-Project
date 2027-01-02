@@ -26,7 +26,7 @@ def run(tmp_path):
     keys = [c if isinstance(c, str) else f"{c['policy']}[{','.join(f'{k}={c[k]}' for k in sorted(c) if k != 'policy')}]" for c in grid["configs"]]
     for shard, n in ((0, 40), (1, 2)):
         ids = list(range(shard, 1319, 8))
-        meta.update(task="gsm8k", half="all", limit=None, shard=shard, num_shards=8, doc_ids=ids, pc_sampler_variant="full",
+        meta.update(task="gsm8k", half="all", limit=0, doc_ids_file=None, shard=shard, num_shards=8, doc_ids=ids, pc_sampler_variant="full",
                     configs_sha256=hashlib.sha256(GRID.read_bytes()).hexdigest(), starts=[{"git_commit": "a" * 40, "git_dirty": False}])
         (folder / f"t12.shard{shard}of8.meta.json").write_text(json.dumps(meta))
         (folder / f"t12.shard{shard}of8.jsonl").write_text("".join(json.dumps(
@@ -52,7 +52,7 @@ def test_a_healthy_cell(run, capsys):
 
 
 @pytest.mark.parametrize("new,says", [
-    ({"half": "report"}, "half is 'report'"), ({"pc_sampler_variant": "position-only"}, "pc_sampler_variant"), ({"configs_sha256": "0"}, "configs_sha256"),
+    ({"half": "report"}, "half is 'report'"), ({"limit": 50}, "limit is 50"), ({"doc_ids_file": "x.json"}, "doc_ids_file is"), ({"pc_sampler_variant": "position-only"}, "pc_sampler_variant"), ({"configs_sha256": "0"}, "configs_sha256"),
     ({"osdt_schedule_sha256": "0"}, "osdt_schedule_sha256"), ({"block_length": 64}, "block_length differs"), ({"num_shards": 4}, "num_shards differs"),
     ({"starts": [{"git_commit": "b" * 40, "git_dirty": False}]}, "more than one commit"), ({"starts": [{"git_commit": "a" * 40, "git_dirty": True}]}, "uncommitted")])
 def test_a_part_with_other_settings_is_reported(run, capsys, new, says):
