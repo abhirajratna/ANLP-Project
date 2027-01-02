@@ -827,7 +827,8 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       Without a true gain the difference shown is still +0.6 to +1.5 points on average, because the same problems choose the version. The second half of condition 1 almost never decides. So the rule
       says how GPU time is spent. That the sweep started is no evidence that C3b helps, and the paper does not use it as such; its claim rests on the main test of deviation 33 alone.
     - *Top-k and the whole answer* (same date). The ruling of 31 Dec also named top-k, and ECE and Brier score of the whole answer. Both are reported from the development runs beside the decision: the
-      chosen version minus top-k at the exact speeds (`chosen_minus_topk`), and deviation 31's measures for the chosen version, the threshold and top-k. Neither is a condition.
+      chosen version minus top-k at the exact speeds (`chosen_minus_topk`), and deviation 31's measures for the chosen version, the threshold and top-k.
+      The ruling of 2 Jan names neither as a condition, and the co-PI confirmed at 05:52 UTC, still before any scoring, that neither is one.
     - *If a cutoff is chosen.* Its committed sets are nested in tau, so its conformal levels are calibrated in tau, on the calibration half, and checked as in deviation 28 before the
       sweep. It is then the threshold policy of Fast-dLLM on a calibrated probability that also sees margin, entropy, place and change, and the paper says so. MBPP and Dream take the same
       choice with their own fits.
