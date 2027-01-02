@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2027-01-02T10:02:40Z
+updated: 2027-01-02T10:32:52Z
 branch: abhiraj/c1-block-paper
 ---
-#161 approved (one number to fix), draft #138 checked; LLaDA knobs GSM8K 32/50 (~14:25Z), MBPP 14/50; no sweep job before the co-PI answers 6a45
+Ready for sweep cell LLaDA GSM8K (checkout ~/c3-gsweep, inputs checked); knobs GSM8K 34/50 (~14:25Z -> grid PR), MBPP 16/50 (~22:30Z)
