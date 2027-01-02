@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2027-01-02T05:17:53Z
-branch: HEAD
+updated: 2027-01-02T05:21:11Z
+branch: parth/g3-go-rule
 ---
-#155 merged; Learn2PD baseline handed to a Gemini agent (co-PI first), waits for three co-authors' yes on its licence; go/no-go note under deviation 35 next; 160471, 160191 running
+#156 (sweep rule, before scoring) waits for review; 160471 and 160191 running, both in by ~08:30Z; Learn2PD waits for co-authors and a Gemini agent
