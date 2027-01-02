@@ -13,6 +13,8 @@
 %   temperature, a T8 control); israel2025apd, bansal2025joint (dependency);
 %   schuster2022calm, jazbec2024fast, angelopoulos2024conformal (risk control: stopping and
 %   acceptance, not commitment; deferred, so it belongs in limitations/future work).
+% Added 1 Jan 2027 (parth): the closest 2026 papers, from the parts that matter here (DecoCal, RACC, Confidence Paradox, the unmasking-policy
+%   study) or the abstract (CadLLM, dUltra); records from the ACL Anthology, arXiv, JMLR and Crossref.
 % Not cited: the survey (#1; our sources give no author list), MDPO and TRIMS (#26-27).
 % =====================================================================================
 
@@ -24,20 +26,24 @@ LLaDA and Dream \citep{nie2025llada,ye2025dream} scale masked diffusion \citep{s
 to 7--8B parameters and commit the most confident positions, as MaskGIT did
 \citep{chang2022maskgit}; we audit that rule and propose no model. Other decoders replace top-1
 probability \citep{kim2025worst} with entropy, margin or stability
-\citep{benhamu2025entropy,kim2025klass}, fix the cutoff \citep{wu2025fastdllm}, set it per block and step from a profiled run's confidences \citep{shen2025osdt} or
-learn the policy \citep{jazbec2026learning}; they evaluate speed and accuracy, not the
-calibration of the tokens they commit. C3a thresholds a probability of being right, fitted on labelled states.
+\citep{benhamu2025entropy,kim2025klass}, fix the cutoff \citep{wu2025fastdllm}, or adapt it to a profiled
+run \citep{shen2025osdt} or to the mean confidence so far \citep{shen2025cadllm}. DecoCal and RACC call
+confidence calibrated once it is corrected by its own history, without labels
+\citep{xu2026decocal,zeng2026racc}; C3a fits a probability of being right on labelled states. We do not compare with
+learned policies \citep{jazbec2026learning,chen2026dparallel,chen2025dultra,sakurai2026unmasking}; the last two report a
+better trade-off than Fast-dLLM's threshold.
 
 \paragraph{Calibration and the winner's curse.}
-Calibration is usually measured over all predictions \citep{guo2017calibration}. PC-Sampler
+Calibration is usually measured over all predictions \citep{guo2017calibration} or per predicted class
+\citep{gupta2022toplabel}. PC-Sampler
 \citep{huang2025pcsampler} recalibrates the commit statistic for position and token frequency; we add its positional
 weight as a covariate. Keeping the largest of noisy estimates biases it upward
-\citep{andrews2024winners}, more so as the pool grows \citep{dalal2026beam}, but leaves a correct
-posterior unbiased \citep{dawid1994selection,efron2011tweedie}. Diffusion LMs are overconfident
-against autoregressive models on most tasks \citep{yadav2026bidirectional}, an entropy-based
-commit order lowers their sequence-level calibration error \citep{jiang2026bayeser}, and commit
-confidence tracks correctness on math but not on factual recall
-\citep{asaria2026diffusiongemma}; none conditions on how many candidates a committed token beat.
+\citep{smith2006optimizer,andrews2024winners}, more so as the pool grows \citep{dalal2026beam}, but leaves a correct
+posterior unbiased \citep{dawid1994selection,efron2011tweedie}. Calibration of diffusion LMs has been measured
+over whole answers \citep{yadav2026bidirectional,jiang2026bayeser,li2026paradox} and per committed token
+\citep{asaria2026diffusiongemma,xu2026decocal}; none conditions on how many candidates a committed token beat.
+Conformal methods bound the error rate among selected items \citep{jin2023selection} or the risk of a rule
+\citep{angelopoulos2024conformal}; C3a's cutoff has no such guarantee.
 % The PC-Sampler covariate (T8) is in Sec. 4.4 and the C1 appendix (Controls).
 
 \paragraph{Dependency between tokens.}
