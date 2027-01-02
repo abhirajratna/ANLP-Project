@@ -113,19 +113,19 @@ Decoders are compared at exactly equal speed, by reading each one's accuracy bet
 
 One comparison is the test, fixed before C3b had decoded any problem of the report half: the accuracy of C3b minus that of the raw threshold, averaged over 4 and 8 tokens per step
 and over the two models on GSM8K and MBPP. The threshold is the reference because it needs no fitting and no decoder was clearly better in
-a pilot on LLaDA (Appendix~\ref{sec:c3-app}). We claim a gain only if the 95\% interval lies above 0 on the full test sets and the 90\% interval does
+a pilot on LLaDA, which was on the report halves and compared C3a (Appendix~\ref{sec:c3-app}). We claim a gain only if the 95\% interval lies above 0 on the full test sets and the 90\% interval does
 on the report half alone, since C3b was designed on problems of the fit half; we claim a loss if the 95\% interval lies below 0. Single cells are tested, with Holm's correction, only
 after one of these claims, and a gain in a cell also needs its own 90\% interval on the report half to lie above 0. All other comparisons are descriptive.
 
 \paragraph{Result.}
 % SLOT(result), deviation 33.  The verdict is \CThreeGThreeMainVerdict; the notes at the top of macros_g3.tex say what else must be said.
-% beats:       "C3b answers \CresCI{CThreeGThreeMainDiff} more problems correctly than the threshold at equal speed, and
+% beats:       "C3b's accuracy is higher than the threshold's at equal speed, by \CresCI{CThreeGThreeMainDiff}, and by
 %               \CresCI{CThreeGThreeMainReportDiff} (90\%) on the report half (Table~\ref{tab:c3-main})."  Then the cells that Holm allows.
 % only full:   "C3b is ahead by \CresCI{CThreeGThreeMainDiff} on the full test sets but by \CresCI{CThreeGThreeMainReportDiff} (90\%) on the
-%               report half, so the gain is not established on problems never used in the design."
+%               report half, so the gain is not established on the problems on which C3b was not developed."
 % no diff.:    "We detect no difference between C3b and the threshold: \CresCI{CThreeGThreeMainDiff}.  C3b's better ranking in
 %               teacher-forced states does not become more right answers."  Never "the two are equal".
-% worse:       "C3b is worse than the threshold at equal speed, by \CresCI{CThreeGThreeMainDiff}."
+% worse:       "C3b is worse than the threshold at equal speed (difference \CresCI{CThreeGThreeMainDiff})."
 Averaged over the four cells, C3b minus the threshold is \CresCI{CThreeGThreeMainDiff} on the full test sets and
 \CresCI{CThreeGThreeMainReportDiff} (90\%) on the report half (Table~\ref{tab:c3-main}).
 % SLOT(baselines): one sentence on Table~\ref{tab:c3-baselines-llada} and \ref{tab:c3-baselines-dream}.  "Every baseline" only where the notes allow it.

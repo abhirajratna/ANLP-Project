@@ -59,13 +59,13 @@ Three contributions follow.
   high mask rates.
 \item \textbf{C3, a calibrated commitment policy} (\S\ref{sec:c3}). C3b estimates the probability that a token is right from its
   confidence, its position and the state of its block, and commits the best positions within a budget of expected errors, with no extra forward pass.
-  Conformal calibration can set the budget, with a guarantee in teacher-forced states. One test, fixed before the
-  report half was decoded, compares C3b with Fast-dLLM's threshold at equal speed on the full test sets of GSM8K and MBPP
+  Conformal calibration can set the budget, with a guarantee in teacher-forced states. One test, fixed before C3b had
+  decoded any problem of the report half, compares C3b with Fast-dLLM's threshold at equal speed on the full test sets of GSM8K and MBPP
   and two models: \CresCI{CThreeGThreeMainDiff}.
 % SLOT(intro): after "two models", by \CThreeGThreeMainVerdict.
-% beats:       ", and C3b answers more problems correctly (\CresCI{CThreeGThreeMainDiff}), also on the report half alone."
-% only full:   ".  C3b is ahead (\CresCI{CThreeGThreeMainDiff}), but not clearly on the report half alone."
+% beats:       ", and C3b's accuracy is higher (by \CresCI{CThreeGThreeMainDiff}), also on the report half alone."
+% only full:   ".  C3b is ahead (by \CresCI{CThreeGThreeMainDiff}), but not clearly on the report half alone."
 % no diff.:    ", and detects no difference (\CresCI{CThreeGThreeMainDiff})."
-% worse:       ", and C3b answers fewer problems correctly (\CresCI{CThreeGThreeMainDiff})."
+% worse:       ", and C3b's accuracy is lower (difference \CresCI{CThreeGThreeMainDiff})."
 % SLOT(cut) in 06_c3.tex chosen: "commits every position whose estimate reaches a cutoff", "can set the cutoff".
 \end{itemize}

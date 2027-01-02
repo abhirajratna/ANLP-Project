@@ -55,10 +55,10 @@ entangled; C2 computes both in nats where $p^*$ is known.
 
 \section{Conclusion}
 
-Confidence-based decoders use one number both to choose which tokens to commit and as the chance that they are right; checked at the decoder's own selection, the first use biases the second. Dependency error dominates parallel commits only for strongly coupled tokens. Recalibration gives a commit rule an error rate; at equal speed, committing by it changed accuracy by \CresCI{CThreeGThreeMainDiff} against a raw confidence threshold.
+Confidence-based decoders use one number both to choose which tokens to commit and as the chance that they are right; checked at the decoder's own selection, the first use biases the second. Dependency error dominates parallel commits only for strongly coupled tokens. Recalibration can give a commit rule an error rate in teacher-forced states; at equal speed, committing by it changed accuracy by \CresCI{CThreeGThreeMainDiff} against a raw confidence threshold.
 % SLOT(conclusion): the part after the semicolon, by \CThreeGThreeMainVerdict.
-% beats: "committing by it also answers more problems correctly than a raw confidence threshold."   only full: add "on the full test sets, though not clearly on the problems never used in its design."
-% no diff.: "we detect no gain in accuracy over a raw confidence threshold."                        worse: "it answers fewer problems correctly than a raw confidence threshold."
+% beats: "committing by it is also more accurate than a raw confidence threshold."   only full: add "on the full test sets, though not clearly on the problems on which C3b was not developed."
+% no diff.: "we detect no gain in accuracy over a raw confidence threshold."                        worse: "it is less accurate than a raw confidence threshold."
 
 
 
