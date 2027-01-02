@@ -722,6 +722,8 @@ def paper_macro_uses():
         for ci, name in USED.findall(text):
             if f == "main.tex" and not name.startswith("CThree"):
                 continue                     # the abstract also quotes C1 (scripts/c1_paper_outputs.py)
+            if name.startswith("CThreeGThree"):
+                continue                     # the full sweep: tests/test_paper_sec6.py
             names |= {name} | ({name + "Lo", name + "Hi"} if ci else set())
         names |= set(BARE.findall(text))
     return names
@@ -750,7 +752,7 @@ TEXT_MACROS = "c3/macros_c3_text.tex"
 
 def test_the_paper_uses_macros_the_script_defines(built):
     used = paper_macro_uses()
-    assert len(used) >= 20
+    assert len(used) >= 10
     ranges = set(parse_macros((ROOT / "artifacts" / TEXT_MACROS).read_text(encoding="utf-8")))
     assert ranges and not ranges & set(built["macros"]), "a macro has two sources"
     missing = sorted(used - set(built["macros"]) - ranges)
@@ -761,7 +763,7 @@ def test_the_paper_inputs_files_the_script_writes(built):
     files = paper_file_uses()
     assert {"c3/macros_c3.tex", "t12/t12_matched_speed.tex", "t12/figures/t12_matched_speed.pdf",
             "t12/t12_sanity_cost.tex", TEXT_MACROS} <= files
-    for f in files - {TEXT_MACROS}:
+    for f in (f for f in files - {TEXT_MACROS} if not f.startswith("c3/g3/")):     # those: tests/test_paper_sec6.py
         assert (built["out"] / f).exists(), f"the paper reads artifacts/{f}; the script did not write it"
 
 

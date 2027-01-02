@@ -15,7 +15,7 @@ import numpy as np
 import pytest
 
 from c3.calibrators import PositionLogistic
-from c3.decode.policies import CALIBRATED, POLICIES, C3a, C3b, StepContext
+from c3.decode.policies import CALIBRATED, POLICIES, C3a, C3b, C3bCut, C3bCutStrict, StepContext, Threshold
 
 
 class _Fixed:
@@ -301,3 +301,38 @@ def test_c3b_decodes_a_toy_canvas():
     assert log and all(r["n_commit"] >= 1 for r in log)
     # Every step either fits the budget or is the forced single commit.
     assert all(r["spent"] <= 0.5 or r["n_commit"] == 1 for r in log)
+
+
+# --------------------------------------------------------------- the cutoff (deviation 35)
+
+
+@pytest.mark.parametrize("cls", [C3bCut, C3bCutStrict])
+def test_the_cutoff_commits_every_position_at_or_above_tau(cls):
+    p = [.3, .9, .5, .95, .5]
+    policy = cls(tau=.5, calibrator=_Fixed(p), log=[])
+    order, n = policy.select(_stats(5), _ctx(5))
+    assert order[:n].tolist() == [3, 1, 2, 4] and policy.last_pi.tolist() == p
+    assert policy.log[0]["tau"] == .5 and "budget" not in policy.log[0]
+    assert policy.log[0]["spent"] == pytest.approx(.05 + .1 + .5 + .5)
+    order, n = cls(tau=.99, calibrator=_Fixed(p)).select(_stats(5), _ctx(5))
+    assert order[:n].tolist() == [3]                # never none, or the decode would stall
+    assert POLICIES[policy.name] is cls and policy.name in CALIBRATED
+
+
+def test_with_pi_equal_to_conf_the_cutoff_is_the_threshold_policy():
+    rng = np.random.default_rng(0)
+    for _ in range(50):
+        conf = rng.random(12).round(1)
+        stats = {"conf": conf, "ell": np.log((conf + .01) / (1.01 - conf))}
+        a, n = C3bCut(tau=.6, calibrator=_Fixed(conf)).select(stats, _ctx(12))
+        b, m = Threshold(tau=.6).select(stats, _ctx(12))
+        assert n == m and a[:n].tolist() == b[:m].tolist()
+
+
+def test_the_cutoff_takes_no_budget_and_no_neighbour_cost():
+    for kw in ({"beta": .5}, {"adj": 2.0}):
+        with pytest.raises(TypeError):
+            C3bCut(tau=.5, **kw)
+    for tau in (0, 1, 1.5):
+        with pytest.raises(ValueError, match="tau"):
+            C3bCut(tau=tau)

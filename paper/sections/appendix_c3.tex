@@ -1,54 +1,195 @@
-% =====================================================================================
-% Appendix to Sec. 6 (C3).  Owner: parth.  FALLBACK skeleton by ojas (branch ojas/paper-c3).
-% Same macro file and helpers as 06_c3.tex (\Cres, \CresCI, \CthreePending, \Cfit).
-% Labels defined: sec:c3-app, fig:c3-speed.
-% The T12 sanity/cost table and the speed-1/3 rows are NOT in the paper: they go to the code
-% archive's results README (parth).  NO RESULTS EXIST YET.
-% Sanity design: prereg/t12_sanity.json (PR #7): Fast-dLLM's LLaDA-8B-Instruct GSM8K settings,
-% lm-eval 5-shot, 200 fit-half problems, top-k k=1 (published 79.3) and threshold 0.9
-% (published 79.2; Fast-dLLM Table 1, "+Parallel").  The published numbers are design constants
-% here, from that file, written as fractions (0.793, 0.792) like every other number; the
-% plan's bar is 0.01--0.02.  Sanity intervals are 95% Wilson.
-% =====================================================================================
+% Appendix to Sec. 6 (C3).  Owner: parth.  Macros and \CthreeTable: see 06_c3.tex.
 
-\subsection{C3: sanity check, KLASS and speed curves (exploratory)}
+\subsection{C3: fits, budgets and all decoders}
 \label{sec:c3-app}
 
-Before the comparison, the harness decodes \Cres{CThreeTTwelveSanityN} fit-half GSM8K
-problems at Fast-dLLM's settings (5-shot, 256 tokens, blocks of 32; fp16 on an RTX 2080 Ti).
-Top-$k$ at $k=1$ scores \CresCI{CThreeTTwelveSanityTopKAcc} against a published 0.793, and the
-threshold rule at $\tau=0.9$ scores \CresCI{CThreeTTwelveSanityThresholdAcc} against 0.792
-\citep{wu2025fastdllm} (95\% Wilson intervals): both published values lie inside, so the
-harness reproduces the two decoders it can be checked on, though our points are higher.
-At speed 3 (about 8 tokens per step; Figure~\ref{fig:c3-speed}) C3a trails the threshold rule on
-GSM8K (C3a $-$ threshold \CresCI{CThreeTTwelveGsmMatchedDiffThresholdSpeedThree}); costs and the
-speed-1 and speed-3 rows are in the code archive.
-% Fast-dLLM's numbers are on the full test set, ours on 200 fit-half problems, so compare the
-% interval, not the point.
-% TODO(results): if both published values lie inside our Wilson intervals: "Both published
-%   values lie inside our intervals, so the harness reproduces the two decoders it can be
-%   checked on" (add "although our points are above them" if so).  Else: "<Decoder> scores
-%   above/below the published value, which lies outside our interval: <likely cause, e.g.
-%   prompt or stop-string difference, to be checked>; Sec. 6 is read with that in mind."
-%   Replace the last clause of the paragraph with this sentence if space allows.
-% Filled 29 Oct from macros_c3.tex (c3_paper_outputs dry run on artifacts/t12/*sanity.json):
-%   top-k 0.835 [0.777, 0.880] vs 0.793; threshold 0.845 [0.788, 0.889] vs 0.792: both inside.
+\paragraph{Features.}
+Three sets were compared on the half of the train problems that fits $\hat\pi$, by log loss, cross-fitted by problem: the position
+features with state features over the whole answer, the same with the block's own features, and the second set with the change
+since the previous step. The second was the default, and another set replaced it only if the 95\% interval of its gain excluded 0. That was the third
+for LLaDA on both tasks and for Dream on GSM8K; Dream on MBPP kept the second. Table~\ref{tab:c3-fit} shows what the estimate is worth, on problems left out of the fit: both versions
+remove most of raw confidence's calibration error, and only C3b takes better first tokens. C3a's calibration error is the smaller one in every cell, so what C3b
+gains is a better order, not a smaller calibration error.
 
-\paragraph{KLASS.}
-Ours differs from the reference \citep{kim2025klass} in three ways, found after scoring: a KL
-history per 32-token block (two one-token steps at each block start), the reverse KL direction,
-and 32-token blocks, not 64. At its published thresholds it runs at about
-2.6 tokens per step, as published; aiming at 4 and 8, the knob path, fixed in advance, lowers
-$\tau$ to 0.2--0.29, far below the published range. Its curve in Figure~\ref{fig:c3-speed} describes that path, not
-KLASS as intended; Table~\ref{tab:c3-speed} omits it.
-
-\begin{figure}[t]
+\begin{table*}[t]
   \centering
-  \IfFileExists{../artifacts/t12/figures/t12_matched_speed.pdf}%
-    {\includegraphics[width=0.8\columnwidth]{../artifacts/t12/figures/t12_matched_speed}}%
-    {\CthreePending{Figure accuracy against tokens per step}}
-  \caption{Accuracy against aggregate tokens per step, one panel per task (left GSM8K, right
-    MBPP), one curve per decoder at its three speeds, with 95\% Wilson intervals. Up and to the
-    right is better.}
-  \label{fig:c3-speed}
-\end{figure}
+  \CthreeTable{g3_fit}
+  \caption{C3's estimates on train problems left out of the fit, in the states of teacher-forced top-$k$ decoders. Calibration error is ECE (15 bins of equal mass). ``Right'' is the
+    share of right tokens among the first one or four that a ranking takes, by confidence or by C3b.}
+  \label{tab:c3-fit}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \CthreeTable{g3_budgets}
+  \caption{Conformal budgets for C3b. The budget in use is bold; --- marks a level that no budget reaches. ``Fit half'' is the fit half of the test set, which no calibrator was fitted on.
+    $^\dagger$Measured risk above $\alpha$, with an interval that holds $\alpha$.}
+  \label{tab:c3-budgets}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \CthreeTable{g3_guaranteed}\\[4pt]
+  \CthreeTable{g3_guaranteed_split1}
+  \caption{C3b decoded at the budgets of Table~\ref{tab:c3-budgets}, and the threshold's accuracy at the speed that results. Top: full test sets. Bottom: report half. The last
+    column is about risk only: the share of a step's masked positions that are committed wrongly, averaged over the states of teacher-forced decoders and over problems, is at most
+    $\alpha$. ``Conditional'': if test problems are like train problems. ``Not exact'': the budget was calibrated on the fit half of the test set. The accuracies have no guarantee. ---: no
+    budget reaches the level, or the threshold cannot be read at that speed. ``After end'' is explained at Table~\ref{tab:c3-padding}.}
+  \label{tab:c3-guaranteed}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \CthreeTable{g3_baselines_llada}\\[4pt]
+  \CthreeTable{g3_baselines_llada_split1}
+  \caption{C3b minus each baseline at equal speed, LLaDA-8B-Instruct. Top: full test sets, 95\% intervals. Bottom: report half, 90\% intervals.
+    $^\ddagger$The baseline cannot reach the target; compared at its nearest speed.}
+  \label{tab:c3-baselines-llada}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \CthreeTable{g3_baselines_dream}\\[4pt]
+  \CthreeTable{g3_baselines_dream_split1}
+  \caption{As Table~\ref{tab:c3-baselines-llada}, for Dream-7B-Instruct.}
+  \label{tab:c3-baselines-dream}
+\end{table*}
+
+\begin{table*}[t]
+  \centering
+  \CthreeTable{g3_published}\\[4pt]
+  \CthreeTable{g3_published_split1}
+  \caption{KLASS and the confidence threshold at the settings of their authors \citep{kim2025klass,wu2025fastdllm}, with C3b and the threshold read at the same speed. Top: full test sets. Bottom:
+    report half. These rows describe; they are not tested. Only the settings are the authors': the decoder is ours, with blocks of 32 and no cache. KLASS's authors use blocks of 64 on LLaDA and none on
+    Dream. There, in a pass without a stable token, they commit a position drawn at temperature 0.2, and we the most confident one. Fast-dLLM uses 0.9 on both models. Its
+    blocks have 32 tokens on LLaDA, and on Dream only with its cache. It has no script for MBPP, where we also take 0.9. ---: the decoder does not reach that speed, or the row is the threshold itself.}
+  \label{tab:c3-published}
+\end{table*}
+
+\paragraph{Passes after the end of the answer.}
+An answer shorter than 256 tokens is followed by end-of-text tokens. A cutoff or a budget can commit a whole block of them in one pass, while
+top-$k$, margin and PC-Sampler still commit their fixed number. Tokens per step counts both. Table~\ref{tab:c3-padding} gives the share of passes in which every committed token comes after the first
+end-of-text token; a problem whose answer never ends counts as 0. A part of any lead over the three decoders with a fixed number can therefore come from the padding and not from the answer.
+
+\begin{table*}[t]
+  \centering
+  \CthreeTable{g3_padding}\\[4pt]
+  \CthreeTable{g3_padding_split1}
+  \caption{Share of forward passes, in percent, that only commit tokens after the end of the answer, at exactly 4 and 8 tokens per step. Top: full test sets. Bottom: report half. ---: the decoder
+    does not reach that speed.}
+  \label{tab:c3-padding}
+\end{table*}
+
+\begin{table*}[p]
+  \centering
+  \CthreeTable{g3_settings_gsm8k}
+  \caption{Every setting decoded on GSM8K, except those of Tables~\ref{tab:c3-guaranteed} and \ref{tab:c3-published}. ``After end'' is explained at Table~\ref{tab:c3-padding}; ``Failed'' counts problems that
+    were not finished and are scored as wrong. KLASS has history 2 and fallback 1. ms/step: time of a forward pass on two RTX 2080 Ti; ---: not measured.}
+  \label{tab:c3-settings-gsm8k}
+\end{table*}
+
+\begin{table*}[p]
+  \centering
+  \CthreeTable{g3_settings_mbpp}
+  \caption{As Table~\ref{tab:c3-settings-gsm8k}, for MBPP.}
+  \label{tab:c3-settings-mbpp}
+\end{table*}
+
+\begin{table*}[p]
+  \centering
+  \CthreeTable{g3_settings_humaneval}
+  \caption{As Table~\ref{tab:c3-settings-gsm8k}, for HumanEval.}
+  \label{tab:c3-settings-humaneval}
+\end{table*}
+
+\begin{table*}[p]
+  \centering
+  \CthreeTable{g3_settings_gsm8k_split1}
+  \caption{As Table~\ref{tab:c3-settings-gsm8k}, for the report half of GSM8K alone.}
+  \label{tab:c3-settings-gsm8k-report}
+\end{table*}
+
+\begin{table*}[p]
+  \centering
+  \CthreeTable{g3_settings_mbpp_split1}
+  \caption{As Table~\ref{tab:c3-settings-gsm8k}, for the report half of MBPP alone.}
+  \label{tab:c3-settings-mbpp-report}
+\end{table*}
+
+\paragraph{OSDT's schedules.}
+OSDT decodes one problem with a confidence threshold and keeps, for each block, the lower quartile of the confidences it saw as the cutoff of that block for all later problems. Its authors take the first problem of the
+data and argue that the cutoffs are stable across inputs \citep{shen2025osdt}. We take the first train problem too. Table~\ref{tab:c3-osdt} has the cutoffs from five problems, and they differ widely. The two knobs that we set for the
+speed can only lower a cutoff, so a schedule with low cutoffs may be unable to slow down to 2 or 4 tokens per step.
+% SLOT(osdt), deviation 32 (b), when all 20 schedules have speeds (g3_osdt_outputs.py then writes the macros OsdtDreamMbppSlowest, ...Min, ...Max):
+%   "On Dream's MBPP the schedule in use runs at no less than ... tokens per step; over the five problems this slowest speed ranges from ... to ...."
+%   Then each schedule's accuracy on the development problems (LLaDA, GSM8K).
+
+\begin{table*}[t]
+  \centering
+  \CthreeTable{g3_osdt}
+  \caption{OSDT's cutoffs from each of five train problems, and the slowest and fastest speed of its seven settings with each schedule, on 50 train problems. The first schedule of each cell is the one used everywhere else. Dream's last
+    blocks mostly follow the end of the answer, where it is nearly certain of every token, hence its cutoffs of 1.00. ---: not measured.}
+  \label{tab:c3-osdt}
+\end{table*}
+
+\paragraph{Budget or cutoff, and which label.}
+$\hat\pi$ can set the speed in two ways: commit the best positions until the expected errors of the step reach a budget, or commit every position above a cutoff, as the threshold does with raw
+confidence. It can also be fitted to two labels: the token is right (plain), or the token and all tokens of the block committed before it or beside it are right \citep[strict, the label of][]{sakurai2026unmasking}.
+Table~\ref{tab:c3-labels} compares them on train problems without decoding, by the share of steps that commit at least one wrong token when every rule commits equally many. With either label the
+cutoff has \Cres{CThreeGThreeLabelRulePtsMin} to \Cres{CThreeGThreeLabelRulePtsMax} points fewer such steps than the budget. The strict label moves the cutoff by at most \Cres{CThreeGThreeLabelCutPtsMax}
+points and makes the budget \Cres{CThreeGThreeLabelBudgetPtsMin} to \Cres{CThreeGThreeLabelBudgetPtsMax} points worse. So the cutoff makes the difference and the label does not. Nor does $\hat\pi$: a cutoff on raw
+confidence is \Cres{CThreeGThreeLabelRawBetterLladaPtsMin} to \Cres{CThreeGThreeLabelRawBetterLladaPtsMax} points better than one on $\hat\pi$ for LLaDA, and \Cres{CThreeGThreeLabelRawWorseDreamPtsMin} to
+\Cres{CThreeGThreeLabelRawWorseDreamPtsMax} points worse for Dream. None of this is evidence about answers. At an equal number of tokens, a rule that commits many tokens in few steps has fewer
+steps with an error even if it decodes no better. The comparison decided only which versions were decoded on development problems.
+
+\begin{table*}[t]
+  \centering
+  \CthreeTable{g3_labels}
+  \caption{Share of steps that commit at least one wrong token, on train problems in the states of teacher-forced top-$k$ decoders. Every rule commits 4 tokens per step on average in the states of $k=4$
+    and 8 in those of $k=8$; the table has the mean of the two. Fewer such steps do not mean better answers (see text). The estimates are cross-fitted by problem, and the intervals resample problems with the estimates held fixed.}
+  \label{tab:c3-labels}
+\end{table*}
+
+\paragraph{The development run.}
+Five versions of C3b were decoded by LLaDA on \Cres{CThreeGThreeDevN} GSM8K train problems outside the fit, beside the threshold and top-$k$ (Table~\ref{tab:c3-dev}). Three spend the budget of
+Eq.~\ref{eq:budget}; in two of them a position next to one already taken in the same step costs $1+\lambda$ times as much, with a neighbour cost $\lambda$ of 2 or 8, because C2 finds the largest dependency between neighbours (\S\ref{sec:c2}). The other
+two commit every position whose $\hat\pi$ reaches a cutoff. A rule fixed in advance chose one version for both models and all tasks by its accuracy, averaged over 4 and 8 tokens per step: the budget without a
+neighbour cost. It showed no gain over the threshold: the difference is \CresCI{CThreeGThreeDevMinusThreshold} on average, \CresCI{CThreeGThreeDevMinusThresholdFour} at 4 and
+\CresCI{CThreeGThreeDevMinusThresholdEight} at 8. Top-$k$ was \CresCI{CThreeGThreeDevMinusTopK} behind it. These problems chose the version, so the differences lean in its favour.
+
+We had also fixed that the experiment on the test sets would start only if C3b led the threshold by 0.010 or more. It did not, and no error was found in the code. We considered repeating the comparison on 1,000 unused train problems, expected it to miss the
+condition too, and did not run it. We started the experiment all the same, once and with C3b unchanged,
+because the comparison of all decoders at equal speed, the second model, MBPP, HumanEval and the conformal budgets come from it. Table~\ref{tab:c3-main} thus tests a rule that had shown no gain in development.
+
+The following descriptions were made after this result. They are not tested as its cause, and no interval is corrected for their number.
+
+\emph{What is committed.} At 8 tokens per step C3b commits \Cres{CThreeGThreeDevCThreeBLowPctEight}\% of its tokens at a raw confidence below 0.5. For the threshold it is
+\Cres{CThreeGThreeDevThresholdLowPctEight}\%, all in steps where no token reached its cutoff of \Cres{CThreeGThreeDevThresholdKnobEight} and it had to commit one. C3b's budget there always pays for two tokens, so it can hardly slow down:
+where three or more positions were open, the threshold committed only one or two in \Cres{CThreeGThreeDevThresholdFewPctEight}\% of the steps, C3b in almost none.
+
+\emph{Neighbours.} Even without a neighbour cost, C3b commits neighbouring tokens in the same step less often than the threshold, by \Cres{CThreeGThreeDevTogetherFewerFour} points of all neighbouring pairs at 4 tokens per step and
+\Cres{CThreeGThreeDevTogetherFewerEight} at 8, and fewer of its tokens have no neighbour from an earlier step (\Cres{CThreeGThreeDevAloneFewerFour} and \Cres{CThreeGThreeDevAloneFewerEight} points). The cost helps where such pairs go wrong most visibly:
+top-$k$ at 8 repeats the same token in \Cres{CThreeGThreeDevTopKRepeatPctEight}\% of the neighbouring pairs it commits in one step, with the cost in \Cres{CThreeGThreeDevTopKCostRepeatPctEight}\%, and its accuracy is
+\Cres{CThreeGThreeDevTopKCostAccEight} instead of \Cres{CThreeGThreeDevTopKAccEight}. C3b repeats a token in only \Cres{CThreeGThreeDevCThreeBRepeatPctEight}\% of these pairs without the cost, and with it its accuracy is
+\Cres{CThreeGThreeDevCThreeBCostAccEight} instead of \Cres{CThreeGThreeDevCThreeBAccEight}. At 4 tokens per step neither rule is more accurate with the cost (Table~\ref{tab:c3-dev}).
+
+\emph{Confidence of a whole answer.} We take the geometric mean of its tokens' probabilities. With the model's own probabilities, the AUROC for right against wrong answers is higher for C3b than for the threshold by
+\CresCI{CThreeGThreeDevAurocFour} at 4 tokens per step, where we detect no difference, and by \CresCI{CThreeGThreeDevAurocEight} at 8. Using $\hat\pi$ instead of these probabilities changes C3b's ECE by
+\CresCI{CThreeGThreeDevCalEceFour} and its Brier score by \CresCI{CThreeGThreeDevCalBrierFour} at 4, and by \CresCI{CThreeGThreeDevCalEceEight} and \CresCI{CThreeGThreeDevCalBrierEight} at 8, where we detect no change.
+If only the 80\% most confident answers by the model's own probabilities are given, C3b's accuracy is not clearly higher than the threshold's at either speed
+(\CresCI{CThreeGThreeDevKeepEightyFour} and \CresCI{CThreeGThreeDevKeepEightyEight}).
+
+\begin{table*}[t]
+  \centering
+  \CthreeTable{g3_dev}
+  \caption{The development run: LLaDA-8B-Instruct, \Cres{CThreeGThreeDevN} GSM8K train problems. The chosen version is bold. Speeds are in tokens per step and were set to 4 and 8 within 5\%. The last column
+    moves C3b's versions to exactly these speeds, along one slope; the choice was made on it. For the labels see Table~\ref{tab:c3-labels}.}
+  \label{tab:c3-dev}
+\end{table*}
+
+\paragraph{The pilot.}
+Before C3b existed, C3a was compared with the other decoders on LLaDA-8B-Instruct and the report halves. At 2 and 4 tokens per step we detected no difference from the threshold, at 8 it was behind on GSM8K
+(\CresCI{CThreeTTwelveGsmMatchedDiffThresholdSpeedThree}). C3b was designed after it.
+The harness was checked at Fast-dLLM's settings (5-shot, $\Cres{CThreeTTwelveSanityN}$ fit-half GSM8K problems): top-$k$ at $k=1$ scores
+\CresCI{CThreeTTwelveSanityTopKAcc} against a published 0.793, the threshold at 0.9 \CresCI{CThreeTTwelveSanityThresholdAcc}
+against 0.792 \citep{wu2025fastdllm}.

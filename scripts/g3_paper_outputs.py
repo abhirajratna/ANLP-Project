@@ -8,11 +8,30 @@ Writes macros_g3.tex and bare tabulars:
     g3_main.tex            C3b against the threshold at 4 and 8 tokens per step: both accuracies, the differences,
                            their average with its interval, and the sentence the rule allows
     g3_baselines_<model>.tex   C3b minus every baseline at 2, 4 and 8, with intervals
-    g3_settings_<task>.tex     every setting decoded: speed, accuracy, failed problems
+    g3_settings_<task>.tex     every setting decoded: speed, time per forward pass, the share of passes spent after the end
+                               of the answer, accuracy, failed problems
+                               (KLASS's fixed knobs are left out, see below)
+    g3_guaranteed.tex          C3b at its conformal budgets: speed, accuracy, the threshold at that speed, and whether
+                               the risk of a step is guaranteed there
+    g3_padding.tex         the share of passes after the end of the answer at exactly 4 and 8 (deviation 37): top-k, C3b,
+                           the threshold, and C3b minus the threshold
+    g3_published.tex       KLASS and the threshold at their authors' settings (deviation 38): speed, accuracy, and C3b and
+                           the threshold at that speed
 
-The main table has a second row per cell for the report half (split == 1); the other two have a second file,
+The main table has a second row per cell for the report half (split == 1); the others have a second file,
 ..._split1.tex.  Intervals are 95% on the full test set and 90% on the report half, as the rule reads them.
-HumanEval has no halves.  Each tabular fits the text width of the ACL style (455 pt).
+HumanEval has no halves.  Each tabular fits the text width of the ACL style (455 pt), as measured with the preamble
+of paper/main.tex (the ``times`` package makes \\texttt the wide Courier) and the longest knob values of the grids.
+
+The setting column leaves out KLASS's two fixed knobs, ``fallback`` and ``history``, only where they have the values
+1 and 2; any other value of either is printed, so the table never hides a setting that differs.  The caption of the
+settings tables has to name them: "KLASS: history 2, fallback 1".  The caption of g3_guaranteed.tex has to say what
+its last column means: the share of wrong commits per step, averaged over states and problems, not the accuracy;
+"conditional": if test problems are like train problems; "not exact": the budget was calibrated on the other half.
+The caption of g3_published.tex has to say that the rows are not tested, and that the decoder is ours, with blocks of 32 and no
+cache.  KLASS's authors use blocks of 64 on LLaDA and none on Dream, where a pass without a stable token commits a position
+drawn at temperature 0.2.  0.9 is the threshold of Fast-dLLM, which has blocks of 32 on LLaDA, on Dream only with its cache,
+and no script for MBPP.
 
 Nothing is computed here: each number and each verdict is the main test's own.  Accuracies and differences
 are fractions with 3 decimals, as in the rest of the paper.  A row at a baseline's end setting, because it cannot
@@ -22,6 +41,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import textwrap
 from pathlib import Path
@@ -29,6 +49,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import g3_main_test as G
+from add_crc_budgets import CONDITIONAL, SPLIT1
 from c3.provenance import sha256_file
 
 MODEL = {"llada-8b-instruct": ("Llada", "LLaDA"), "dream-7b-instruct": ("Dream", "Dream")}
@@ -43,7 +64,11 @@ VERDICT = {G.BETTER: "C3b better", G.WORSE: "C3b worse", "no difference detected
            "no claim: not significant after Holm": "no claim (Holm)", "not tested: no main claim": "not tested",
            "no claim: the main test was not made": "no claim (test not made)"}
 PART = {"full": ("ci", 95), "split1": ("ci90", 90)}        # the interval of each slice, and its level
+HOLDS = {CONDITIONAL: "conditional", SPLIT1: "not exact", None: "no"}      # of a step's risk, see budget_rows
 DASH, MARK = "---", "$^\\ddagger$"
+ALPHA = {.01: "AlphaOne", .025: "AlphaTwoHalf", .05: "AlphaFive", .1: "AlphaTen"}      # percent, in letters
+# A knob that every setting of a decoder holds fixed, at the value the caption names: printed only when it differs.
+FIXED = {"klass": {"history": "2", "fallback": "1"}}
 
 
 def num(x: float) -> str:
@@ -120,19 +145,86 @@ def baseline_table(r: dict, model: str, part: str) -> str:
     return tabular("llll", rows)
 
 
+def knobs(config: str) -> str:
+    """The setting column of a config key, ``policy[a=1,b=2]``: its knobs, without the fixed knobs of the decoder
+    (FIXED) that sit at their fixed value.  The same knob at another value is printed."""
+    policy, rest = config.split("[", 1)
+    shown = []
+    for knob in rest.rstrip("]").split(","):
+        name, _, value = knob.partition("=")
+        if FIXED.get(policy, {}).get(name) != value:
+            shown.append(knob)
+    return ", ".join(shown).replace("_", "\\_")
+
+
 def settings_table(r: dict, task: str, part: str) -> str:
     ci, level = PART[part]
-    rows = [f"Decoder & Setting & Tokens/step & Accuracy [{level}\\%] & Failed \\\\"]
+    rows = [f"Decoder & Setting & Tokens/step & ms/step & After end & Accuracy [{level}\\%] & Failed \\\\"]
     for n in order(x for x in r["detail"] if parts(x)[1] == task):
         d, more = r["detail"][n][part], r["detail"][n]["inputs"].get("extra")
-        rows += ["\\midrule", f"\\multicolumn{{5}}{{l}}{{\\textbf{{{label(n)}}} ($N={d['n']}$)"
+        rows += ["\\midrule", f"\\multicolumn{{7}}{{l}}{{\\textbf{{{label(n)}}} ($N={d['n']}$)"
                  + ("; one setting added after its speeds were read (deviation 33)" if more else "") + "} \\\\"]
         for p in DECODER:
             for x in d["settings"].get(p, []):
-                knobs = x["config"].split("[", 1)[1].rstrip("]").replace("_", "\\_").replace(",", ", ")
-                rows.append(f"{DECODER[p][1]} & \\texttt{{{knobs}}} & ${x['tokens_per_step']:.2f}$ & {est(x['accuracy'], ci)} & "
+                rows.append(f"{DECODER[p][1]} & \\texttt{{{knobs(x['config'])}}} & ${x['tokens_per_step']:.2f}$ & "
+                            f"{DASH if x['ms_per_pass'] is None else format(x['ms_per_pass'], '.0f')} & ${x['after_end']:.2f}$ & "
+                            f"{est(x['accuracy'], ci)} & "
                             f"{d['n_failed'][x['config']]} \\\\")
-    return tabular("llrlr", rows)
+    return tabular("llrrrlr", rows)
+
+
+def budget_rows(r: dict, part: str) -> str:
+    """``---`` in every column: no budget exists at this level.  The last column is what the grid allows on this slice; it
+    is about the risk of a step and not about the accuracies beside it, so the heading says so."""
+    ci, level = PART[part]
+    short = lambda key: re.sub(r"=([\d.]+)", lambda m: f"={float(m[1]):.3g}", knobs(key))    # budgets have 17 digits
+    rows = [f"$\\alpha$ & Setting & Tok./step & After end & C3b [{level}\\%] & Thr. at this speed & Failed & Step risk $\\leq\\alpha$ \\\\"]
+    for n in order(x for x in r["detail"] if part in r["detail"][x]):
+        d = r["detail"][n][part]
+        rows += ["\\midrule", f"\\multicolumn{{8}}{{l}}{{\\textbf{{{label(n)}}} ($N={d['n']}$)}} \\\\"]
+        for x in d["at_budget"]:
+            row = [f"${x['alpha']:g}$"]
+            row += [f"\\texttt{{{short(x['config'])}}}", f"${x['tokens_per_step']:.2f}$", f"${x['after_end']:.2f}$", est(x["accuracy"], ci), est(x["threshold"], ci),
+                    str(x["n_failed"]), HOLDS[x["guarantee"]]] if x["config"] else [DASH] * 7
+            rows.append(" & ".join(row) + " \\\\")
+    return tabular("llrrllrl", rows)
+
+
+def published_table(r: dict, part: str) -> str:
+    """``---``: that line does not reach the speed, or the row is a threshold itself."""
+    ci, level = PART[part]
+    rows = [f"Decoder & $\\tau$ & $\\epsilon$ & Tokens/step & After end & Accuracy [{level}\\%] & C3b at this speed & Thr. at this speed & Failed \\\\"]
+    for n in order(x for x in r["detail"] if r["detail"][x].get(part, {}).get("published")):
+        d = r["detail"][n][part]
+        rows += ["\\midrule", f"\\multicolumn{{9}}{{l}}{{\\textbf{{{label(n)}}} ($N={d['n']}$)}} \\\\"]
+        for x in d["published"]:
+            p, rest = x["config"][:-1].split("[", 1)
+            v = dict(k.split("=", 1) for k in rest.split(","))
+            other = {k: y for k, y in v.items() if k not in ("tau", "eps_kl")}
+            if other != FIXED.get(p, {}):
+                raise SystemExit(f"{n}: the published table has no column for {other} of {x['config']}")
+            rows.append(" & ".join([DECODER[p][1], v["tau"], v.get("eps_kl", DASH), f"${x['tokens_per_step']:.2f}$", f"${x['after_end']:.2f}$",
+                                    est(x["accuracy"], ci), est(x["c3b"], ci), est(x["threshold"], ci), str(x["n_failed"])]) + " \\\\")
+    return tabular("lllrrlllr", rows)
+
+
+def padding_table(r: dict, part: str) -> str:
+    """In percent.  Top-k commits k tokens in every pass, so its settings 4 and 8 are at these speeds themselves."""
+    ci, level = PART[part]
+    pct = lambda v: f"${100 * v:.1f}$".replace("$-0.0$", "$0.0$")
+    rows = [" & \\multicolumn{4}{c}{4 tokens per step} & \\multicolumn{4}{c}{8 tokens per step} \\\\",
+            "\\cmidrule(lr){2-5}\\cmidrule(lr){6-9}",
+            " & " + " & ".join([f"Top-$k$ & C3b & Thr. & C3b $-$ thr. [{level}\\%]"] * 2) + " \\\\", "\\midrule"]
+    for n in order(x for x in r["detail"] if part in r["detail"][x]):
+        d, row = r["detail"][n][part], [label(n)]
+        top = {f"{x['tokens_per_step']:.0f}": x["after_end"] for x in d["settings"].get("topk_conf", [])}
+        for s in ("4", "8"):
+            e = d["c3b_minus"].get(G.MAIN, {}).get(s, {}).get("after_end")
+            row += [pct(top[s]) if s in top else DASH]
+            row += [pct(e["c3b"]["value"]), pct(e["baseline"]["value"]), f"{pct(e['difference']['value'])} "
+                    f"{{\\scriptsize[{pct(e['difference'][ci][0])}, {pct(e['difference'][ci][1])}]}}"] if e else [DASH] * 3
+        rows.append(" & ".join(row) + " \\\\")
+    return tabular("lrrrlrrrl", rows)
 
 
 def macros(r: dict) -> list[tuple[str, str]]:
@@ -163,6 +255,25 @@ def macros(r: dict) -> list[tuple[str, str]]:
                 continue
             k = MODEL[parts(n)[0]][0] + TASK[parts(n)[1]][0] + ("Report" if part == "split1" else "")
             out.append((k + "N", str(d["n"])))
+            for x in d["at_budget"]:
+                if x["config"]:
+                    out.append((f"{k}At{ALPHA[x['alpha']]}Speed", f"{x['tokens_per_step']:.1f}"))
+                    out.append((f"{k}At{ALPHA[x['alpha']]}AccCThreeB", f"{x['accuracy']['value']:.3f}"))
+                    if x["threshold"]:
+                        out.append((f"{k}At{ALPHA[x['alpha']]}AccThreshold", f"{x['threshold']['value']:.3f}"))
+            for x in d["published"]:
+                name = f"{k}Published{DECODER[x['config'].split('[', 1)[0]][0]}"
+                out.append((name + "Speed", f"{x['tokens_per_step']:.1f}"))
+                out += [(name + who, f"{e['value']:.3f}") for who, e in (
+                    ("Acc", x["accuracy"]), ("AccCThreeB", x["c3b"]), ("AccThreshold", x["threshold"])) if e]
+            for s, x in zip(("4", "8"), d["settings"].get("topk_conf", [])[1:3]):          # k = 4 and 8 are exact
+                out.append((f"{k}AfterEndTopK{SPEED[s]}", f"{100 * x['after_end']:.0f}"))
+            for s, x in d["c3b_minus"].get(G.MAIN, {}).items():                             # the others at 4 and 8, in percent
+                if "after_end" in x:
+                    e, name = x["after_end"], f"{k}AfterEnd"
+                    out += [(f"{name}{who}{SPEED[s]}", f"{100 * e[q]['value']:.0f}") for who, q in (("CThreeB", "c3b"), ("Threshold", "baseline"))]
+                    for end, v in (("", e["difference"]["value"]), ("Lo", e["difference"][ci][0]), ("Hi", e["difference"][ci][1])):
+                        out.append((f"{name}Diff{SPEED[s]}{end}", "\\ensuremath{" + f"{100 * v:.1f}".replace("-0.0", "0.0") + "}"))
             for p, rows in d["c3b_minus"].items():
                 for s, x in rows.items():
                     if "difference" not in x:
@@ -191,6 +302,11 @@ def notes(r: dict) -> list[str]:
             out.append(f"{n}: only {c['speeds']} tokens per step is used; the paper says so")
         if r["detail"][n]["inputs"].get("extra"):
             out.append(f"{n}: has the one more setting, set on test speeds; the paper says so")
+        for s, x in r["detail"][n]["full"]["c3b_minus"].get(G.MAIN, {}).items():
+            e = x.get("after_end", {}).get("difference")
+            if e and not e["ci"][0] <= 0 <= e["ci"][1]:
+                out.append(f"{n}: at {s} tokens per step C3b's share of passes after the end of the answer is {100 * e['value']:+.1f} points from the "
+                           f"threshold's; the paper says that a part of the difference in accuracy can come from there (deviation 37)")
         if c["baselines_missing"]:
             out.append(f"{n}: no run of {', '.join(c['baselines_missing'])}; 'every baseline' cannot be written")
         elif c["beats_every_baseline"]:
@@ -215,6 +331,11 @@ def main(argv=None) -> int:
         have = [parts(n) for n in r["detail"] if part in r["detail"][n]]
         files |= {f"g3_baselines_{MODEL[m][0].lower()}{end}.tex": baseline_table(r, m, part) for m in MODEL if any(m == x for x, _ in have)}
         files |= {f"g3_settings_{t}{end}.tex": settings_table(r, t, part) for t in TASK if any(t == x for _, x in have)}
+        files[f"g3_padding{end}.tex"] = padding_table(r, part)
+        if any(r["detail"][n][part]["at_budget"] for n in r["detail"] if part in r["detail"][n]):
+            files[f"g3_guaranteed{end}.tex"] = budget_rows(r, part)
+        if any(r["detail"][n][part]["published"] for n in r["detail"] if part in r["detail"][n]):
+            files[f"g3_published{end}.tex"] = published_table(r, part)
     out = Path(a.out_dir)
     out.mkdir(parents=True, exist_ok=True)
     for name, text in files.items():

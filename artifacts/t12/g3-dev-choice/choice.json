@@ -1,0 +1,830 @@
+{
+ "what": "C3b's version, step 2 of deviation 32 with deviations 34 and 35",
+ "chosen": {
+  "policy": "c3b",
+  "adj": 0.0
+ },
+ "chosen_raw": {
+  "policy": "c3b",
+  "adj": 0.0
+ },
+ "chosen_by_deviation_32": 0.0,
+ "rule": "accuracy at the exact target speeds, averaged over the two: smallest adj within 0.01 of the highest; a cutoff if it is 0.01 above that; of two such cutoffs the plain label, unless the strict one is 0.01 better",
+ "chosen_minus_threshold": {
+  "mean": {
+   "value": -0.0014876042833854575,
+   "ci": [
+    -0.027556456436687454,
+    0.024230156594327937
+   ]
+  },
+  "4": {
+   "value": 0.02472958344079912,
+   "ci": [
+    -0.005221988451168047,
+    0.0546176527014941
+   ]
+  },
+  "8": {
+   "value": -0.027704792007569923,
+   "ci": [
+    -0.07224484117450748,
+    0.015521518417824755
+   ]
+  },
+  "note": "at the exact speeds, on the problems that chose the version, so it leans up; sweep is what the co-PI's rule makes of it"
+ },
+ "sweep": "diagnose",
+ "chosen_minus_topk": {
+  "mean": {
+   "value": 0.1319510847222961,
+   "ci": [
+    0.10098546581137632,
+    0.1628997789644117
+   ]
+  },
+  "4": {
+   "value": 0.07463985146583374,
+   "ci": [
+    0.038095265675518485,
+    0.11098590370211814
+   ]
+  },
+  "8": {
+   "value": 0.18926231797875848,
+   "ci": [
+    0.1392335488278299,
+    0.23749019275611086
+   ]
+  },
+  "note": "at the exact speeds, on the problems that chose the version, so it leans up; reported beside, not part of the rule"
+ },
+ "accuracy_per_doubling": {
+  "value": -0.1018158450471461,
+  "ci": [
+   -0.12677379449516085,
+   -0.07592902813887481
+  ]
+ },
+ "note": "a choice between versions, not a test",
+ "task": "gsm8k-train",
+ "model": "llada-8b-instruct",
+ "n_docs": 500,
+ "n_finished_by_every_setting": 500,
+ "commits": [
+  "18387ea288558878a2c62d4a02fd7ac23861a970",
+  "2dcf3cb750405f36094c9ec8591e49b2687710a7",
+  "4c771f4f9022cd5088773514971bc8bd8b67eea4",
+  "5522846793ffa579a64811632baf946b4b947faf"
+ ],
+ "raw": "accuracy and minus_c3b_adj0 are at the measured speeds, up to 5% from the target; at_target is at the exact ones (C3b's versions only), so a raw difference to another policy includes the speed gap",
+ "rows": [
+  {
+   "policy": "c3b",
+   "adj": 0.0,
+   "accuracy": {
+    "value": 0.766,
+    "ci": [
+     0.735,
+     0.796
+    ]
+   },
+   "minus_c3b_adj0": {
+    "value": 0.0,
+    "ci": [
+     0.0,
+     0.0
+    ]
+   },
+   "at_target": {
+    "value": 0.7669510847222961,
+    "ci": [
+     0.7356810772686617,
+     0.7970873815657493
+    ],
+    "minus_c3b_adj0": {
+     "value": 0.0,
+     "ci": [
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "by_speed": {
+    "4": {
+     "config": "c3b[adj=0.0,beta=0.566]",
+     "tokens_per_step": 4.128366392517336,
+     "accuracy": {
+      "value": 0.816,
+      "ci": [
+       0.782,
+       0.848
+      ]
+     },
+     "minus_c3b_adj0": {
+      "value": 0.0,
+      "ci": [
+       0.0,
+       0.0
+      ]
+     },
+     "at_target": {
+      "value": 0.8206398514658337,
+      "ci": [
+       0.786242159354654,
+       0.8533900117889406
+      ],
+      "minus_c3b_adj0": {
+       "value": 0.0,
+       "ci": [
+        0.0,
+        0.0
+       ]
+      }
+     },
+     "n_failed": 0
+    },
+    "8": {
+     "config": "c3b[adj=0.0,beta=2.55]",
+     "tokens_per_step": 7.852279001288265,
+     "accuracy": {
+      "value": 0.716,
+      "ci": [
+       0.676,
+       0.754
+      ]
+     },
+     "minus_c3b_adj0": {
+      "value": 0.0,
+      "ci": [
+       0.0,
+       0.0
+      ]
+     },
+     "at_target": {
+      "value": 0.7132623179787585,
+      "ci": [
+       0.672862795215012,
+       0.7514782621771586
+      ],
+      "minus_c3b_adj0": {
+       "value": 0.0,
+       "ci": [
+        0.0,
+        0.0
+       ]
+      }
+     },
+     "n_failed": 0
+    }
+   }
+  },
+  {
+   "policy": "c3b",
+   "adj": 2.0,
+   "accuracy": {
+    "value": 0.754,
+    "ci": [
+     0.721,
+     0.786
+    ]
+   },
+   "minus_c3b_adj0": {
+    "value": -0.012,
+    "ci": [
+     -0.038,
+     0.014
+    ]
+   },
+   "at_target": {
+    "value": 0.7569360214999206,
+    "ci": [
+     0.7240565344755987,
+     0.7888915037734233
+    ],
+    "minus_c3b_adj0": {
+     "value": -0.010015063222375553,
+     "ci": [
+      -0.03552210882910338,
+      0.015852748155593885
+     ]
+    }
+   },
+   "by_speed": {
+    "4": {
+     "config": "c3b[adj=2.0,beta=0.588]",
+     "tokens_per_step": 4.0,
+     "accuracy": {
+      "value": 0.804,
+      "ci": [
+       0.768,
+       0.838
+      ]
+     },
+     "minus_c3b_adj0": {
+      "value": -0.012,
+      "ci": [
+       -0.036,
+       0.012
+      ]
+     },
+     "at_target": {
+      "value": 0.804,
+      "ci": [
+       0.768,
+       0.838
+      ],
+      "minus_c3b_adj0": {
+       "value": -0.016639851465833688,
+       "ci": [
+        -0.04071680453452797,
+        0.007011827074007587
+       ]
+      }
+     },
+     "n_failed": 0
+    },
+    "8": {
+     "config": "c3b[adj=2.0,beta=2.62]",
+     "tokens_per_step": 8.326286346191374,
+     "accuracy": {
+      "value": 0.704,
+      "ci": [
+       0.664,
+       0.744
+      ]
+     },
+     "minus_c3b_adj0": {
+      "value": -0.012,
+      "ci": [
+       -0.056,
+       0.032
+      ]
+     },
+     "at_target": {
+      "value": 0.709872042999841,
+      "ci": [
+       0.6698539017353566,
+       0.7492031783266684
+      ],
+      "minus_c3b_adj0": {
+       "value": -0.003390274978917529,
+       "ci": [
+        -0.048038606954070376,
+        0.041806770037734274
+       ]
+      }
+     },
+     "n_failed": 0
+    }
+   }
+  },
+  {
+   "policy": "c3b",
+   "adj": 8.0,
+   "accuracy": {
+    "value": 0.743,
+    "ci": [
+     0.71,
+     0.775
+    ]
+   },
+   "minus_c3b_adj0": {
+    "value": -0.023,
+    "ci": [
+     -0.049,
+     0.003
+    ]
+   },
+   "at_target": {
+    "value": 0.7438194656325021,
+    "ci": [
+     0.7109446935423253,
+     0.7758092907990194
+    ],
+    "minus_c3b_adj0": {
+     "value": -0.023131619089793998,
+     "ci": [
+      -0.04912592552364498,
+      0.0028577894177415704
+     ]
+    }
+   },
+   "by_speed": {
+    "4": {
+     "config": "c3b[adj=8.0,beta=0.598]",
+     "tokens_per_step": 3.983195892329236,
+     "accuracy": {
+      "value": 0.796,
+      "ci": [
+       0.762,
+       0.83
+      ]
+     },
+     "minus_c3b_adj0": {
+      "value": -0.02,
+      "ci": [
+       -0.046,
+       0.006
+      ]
+     },
+     "at_target": {
+      "value": 0.7953816146167796,
+      "ci": [
+       0.7612892774553711,
+       0.8293945051079972
+      ],
+      "minus_c3b_adj0": {
+       "value": -0.02525823684905415,
+       "ci": [
+        -0.05177388971014853,
+        0.0013578661265465466
+       ]
+      }
+     },
+     "n_failed": 0
+    },
+    "8": {
+     "config": "c3b[adj=8.0,beta=2.84]",
+     "tokens_per_step": 8.123889312008124,
+     "accuracy": {
+      "value": 0.69,
+      "ci": [
+       0.65,
+       0.73
+      ]
+     },
+     "minus_c3b_adj0": {
+      "value": -0.026,
+      "ci": [
+       -0.07,
+       0.016
+      ]
+     },
+     "at_target": {
+      "value": 0.6922573166482245,
+      "ci": [
+       0.6520657688032877,
+       0.7321048834460921
+      ],
+      "minus_c3b_adj0": {
+       "value": -0.021005001330533957,
+       "ci": [
+        -0.06463235060883052,
+        0.02213425764024614
+       ]
+      }
+     },
+     "n_failed": 0
+    }
+   }
+  },
+  {
+   "policy": "threshold",
+   "adj": 0.0,
+   "accuracy": {
+    "value": 0.763,
+    "ci": [
+     0.731,
+     0.794
+    ]
+   },
+   "minus_c3b_adj0": {
+    "value": -0.003,
+    "ci": [
+     -0.028,
+     0.023
+    ]
+   },
+   "at_target": null,
+   "by_speed": {
+    "4": {
+     "config": "threshold[tau=0.849]",
+     "tokens_per_step": 4.164226690090442,
+     "accuracy": {
+      "value": 0.79,
+      "ci": [
+       0.754,
+       0.824
+      ]
+     },
+     "minus_c3b_adj0": {
+      "value": -0.026,
+      "ci": [
+       -0.056,
+       0.004
+      ]
+     },
+     "at_target": null,
+     "n_failed": 0
+    },
+    "8": {
+     "config": "threshold[tau=0.509]",
+     "tokens_per_step": 8.275148694078096,
+     "accuracy": {
+      "value": 0.736,
+      "ci": [
+       0.696,
+       0.774
+      ]
+     },
+     "minus_c3b_adj0": {
+      "value": 0.02,
+      "ci": [
+       -0.022,
+       0.064
+      ]
+     },
+     "at_target": null,
+     "n_failed": 0
+    }
+   }
+  },
+  {
+   "policy": "topk_conf",
+   "adj": 0.0,
+   "accuracy": {
+    "value": 0.635,
+    "ci": [
+     0.6,
+     0.668
+    ]
+   },
+   "minus_c3b_adj0": {
+    "value": -0.131,
+    "ci": [
+     -0.162,
+     -0.1
+    ]
+   },
+   "at_target": null,
+   "by_speed": {
+    "4": {
+     "config": "topk_conf[k=4]",
+     "tokens_per_step": 4.0,
+     "accuracy": {
+      "value": 0.746,
+      "ci": [
+       0.708,
+       0.784
+      ]
+     },
+     "minus_c3b_adj0": {
+      "value": -0.07,
+      "ci": [
+       -0.106,
+       -0.034
+      ]
+     },
+     "at_target": null,
+     "n_failed": 0
+    },
+    "8": {
+     "config": "topk_conf[k=8]",
+     "tokens_per_step": 8.0,
+     "accuracy": {
+      "value": 0.524,
+      "ci": [
+       0.48,
+       0.566
+      ]
+     },
+     "minus_c3b_adj0": {
+      "value": -0.192,
+      "ci": [
+       -0.24,
+       -0.142
+      ]
+     },
+     "at_target": null,
+     "n_failed": 0
+    }
+   }
+  },
+  {
+   "policy": "topk_conf",
+   "adj": 8.0,
+   "accuracy": {
+    "value": 0.648,
+    "ci": [
+     0.615,
+     0.68
+    ]
+   },
+   "minus_c3b_adj0": {
+    "value": -0.118,
+    "ci": [
+     -0.148,
+     -0.088
+    ]
+   },
+   "at_target": null,
+   "by_speed": {
+    "4": {
+     "config": "topk_conf[adj=8.0,k=4]",
+     "tokens_per_step": 4.0,
+     "accuracy": {
+      "value": 0.736,
+      "ci": [
+       0.696,
+       0.774
+      ]
+     },
+     "minus_c3b_adj0": {
+      "value": -0.08,
+      "ci": [
+       -0.116,
+       -0.042
+      ]
+     },
+     "at_target": null,
+     "n_failed": 0
+    },
+    "8": {
+     "config": "topk_conf[adj=8.0,k=8]",
+     "tokens_per_step": 8.0,
+     "accuracy": {
+      "value": 0.56,
+      "ci": [
+       0.516,
+       0.602
+      ]
+     },
+     "minus_c3b_adj0": {
+      "value": -0.156,
+      "ci": [
+       -0.206,
+       -0.104
+      ]
+     },
+     "at_target": null,
+     "n_failed": 0
+    }
+   }
+  },
+  {
+   "policy": "c3b_cut",
+   "adj": 0.0,
+   "accuracy": {
+    "value": 0.749,
+    "ci": [
+     0.716,
+     0.78
+    ]
+   },
+   "minus_c3b_adj0": {
+    "value": -0.017,
+    "ci": [
+     -0.043,
+     0.008
+    ]
+   },
+   "at_target": {
+    "value": 0.7554017305665848,
+    "ci": [
+     0.7223760286294189,
+     0.7864749920792432
+    ],
+    "minus_c3b_adj0": {
+     "value": -0.011549354155711344,
+     "ci": [
+      -0.03745976459059796,
+      0.013456167617424592
+     ]
+    }
+   },
+   "by_speed": {
+    "4": {
+     "config": "c3b_cut[tau=0.682]",
+     "tokens_per_step": 4.192185504208561,
+     "accuracy": {
+      "value": 0.8,
+      "ci": [
+       0.764,
+       0.834
+      ]
+     },
+     "minus_c3b_adj0": {
+      "value": -0.016,
+      "ci": [
+       -0.042,
+       0.01
+      ]
+     },
+     "at_target": {
+      "value": 0.8068931931081351,
+      "ci": [
+       0.7698023651151764,
+       0.8407503362762156
+      ],
+      "minus_c3b_adj0": {
+       "value": -0.013746658357698616,
+       "ci": [
+        -0.039631628019189485,
+        0.011847516755345896
+       ]
+      }
+     },
+     "n_failed": 0
+    },
+    "8": {
+     "config": "c3b_cut[tau=0.337]",
+     "tokens_per_step": 8.328453380180884,
+     "accuracy": {
+      "value": 0.698,
+      "ci": [
+       0.656,
+       0.738
+      ]
+     },
+     "minus_c3b_adj0": {
+      "value": -0.018,
+      "ci": [
+       -0.062,
+       0.026
+      ]
+     },
+     "at_target": {
+      "value": 0.7039102680250345,
+      "ci": [
+       0.6625197021220482,
+       0.7431921115739415
+      ],
+      "minus_c3b_adj0": {
+       "value": -0.009352049953723962,
+       "ci": [
+        -0.053873770256876154,
+        0.03475766168373707
+       ]
+      }
+     },
+     "n_failed": 0
+    }
+   }
+  },
+  {
+   "policy": "c3b_cut_strict",
+   "adj": 0.0,
+   "accuracy": {
+    "value": 0.762,
+    "ci": [
+     0.73,
+     0.793
+    ]
+   },
+   "minus_c3b_adj0": {
+    "value": -0.004,
+    "ci": [
+     -0.03,
+     0.022
+    ]
+   },
+   "at_target": {
+    "value": 0.7636352109309543,
+    "ci": [
+     0.7313838153295674,
+     0.7946558365390999
+    ],
+    "minus_c3b_adj0": {
+     "value": -0.0033158737913417946,
+     "ci": [
+      -0.02944162631987159,
+      0.0227336894945427
+     ]
+    }
+   },
+   "by_speed": {
+    "4": {
+     "config": "c3b_cut_strict[tau=0.502]",
+     "tokens_per_step": 4.002376410994028,
+     "accuracy": {
+      "value": 0.794,
+      "ci": [
+       0.758,
+       0.83
+      ]
+     },
+     "minus_c3b_adj0": {
+      "value": -0.022,
+      "ci": [
+       -0.052,
+       0.008
+      ]
+     },
+     "at_target": {
+      "value": 0.7940872413735945,
+      "ci": [
+       0.7580891800231891,
+       0.8300771162974251
+      ],
+      "minus_c3b_adj0": {
+       "value": -0.026552610092239193,
+       "ci": [
+        -0.05715361675211213,
+        0.003945225182730347
+       ]
+      }
+     },
+     "n_failed": 0
+    },
+    "8": {
+     "config": "c3b_cut_strict[tau=0.138]",
+     "tokens_per_step": 8.175257073513444,
+     "accuracy": {
+      "value": 0.73,
+      "ci": [
+       0.69,
+       0.768
+      ]
+     },
+     "minus_c3b_adj0": {
+      "value": 0.014,
+      "ci": [
+       -0.028,
+       0.056
+      ]
+     },
+     "at_target": {
+      "value": 0.733183180488314,
+      "ci": [
+       0.69348864789736,
+       0.7712903071699908
+      ],
+      "minus_c3b_adj0": {
+       "value": 0.019920862509555493,
+       "ci": [
+        -0.022892594532435022,
+        0.06272770178879271
+       ]
+      }
+     },
+     "n_failed": 0
+    }
+   }
+  }
+ ],
+ "off_target": {
+  "c3b[adj=8.0,beta=0.654]": 4.224840743307919,
+  "threshold[tau=0.465]": 8.733624454148472,
+  "c3b_cut_strict[tau=0.473]": 4.20112905343311,
+  "c3b_cut_strict[tau=0.125]": 8.444385802876369
+ },
+ "calibrator_sha256_by_kind": {
+  "position_logistic": "f4cdc289b61c5949e25bf4a8d734431de7d15ef17d3fc28fa43fc9616de50e8d",
+  "position_logistic_strict": "587824704b076dd1626ab4f2350a4747a2a2d9d4c030f68f42665ce21dc25eae"
+ },
+ "doc_ids_file_sha256": "4d3962aefcc11850f57cd98983220033a5db6a5451f79eb0f641ff2957651b72",
+ "n_boot": 10000,
+ "inputs": [
+  {
+   "path": "runs/g3dev/g3-dev/t12.shard0of2.jsonl",
+   "sha256": "df88d923fb94267780bd58a1c5c4d937e47636616588cf4455a45194030c06b8"
+  },
+  {
+   "path": "runs/g3dev/g3-dev/t12.shard1of2.jsonl",
+   "sha256": "9bf429f36d5b4ac9f3cf1bafbaa7b01d09adb630d0959a5f46fd68813c4eea64"
+  },
+  {
+   "path": "runs/g3dev/g3-dev-redo/t12.shard0of2.jsonl",
+   "sha256": "c3e9fe376835aba9f0d8553647e22111ad892bc997fcbc98bb9bf3e6fde2abe7"
+  },
+  {
+   "path": "runs/g3dev/g3-dev-redo/t12.shard1of2.jsonl",
+   "sha256": "5fe5b68c4249c1358b8506c70e14e955eb69176503b424d0c903bc898a5078ee"
+  },
+  {
+   "path": "runs/g3dev/g3-dev-cut/t12.shard0of2.jsonl",
+   "sha256": "576a38e5924846da29fbdf28e58204190e8b14cf50258f83030239869da476c0"
+  },
+  {
+   "path": "runs/g3dev/g3-dev-cut/t12.shard1of2.jsonl",
+   "sha256": "fbce6bd6769323cd30296d4a30166cec6aafd59cc6cdae8bee1e38e7ac375937"
+  },
+  {
+   "path": "runs/g3dev/g3-dev-cut-redo/t12.shard0of2.jsonl",
+   "sha256": "f2d2efc837211620f2d15e6531c4f06acfb6172e5af954fd0c44ec46b186bfb0"
+  },
+  {
+   "path": "runs/g3dev/g3-dev-cut-redo/t12.shard1of2.jsonl",
+   "sha256": "9487e90630e24824ebc27ffff49fe1a7724ebb0f0c874eaf489ca90ddfd04c72"
+  }
+ ],
+ "provenance": {
+  "git_commit": "a2e5956b7904c8158b360d5857b20643e381dfcc",
+  "git_dirty": false,
+  "python": "3.13.9",
+  "platform": "Linux-6.17.0-41-generic-x86_64-with-glibc2.42",
+  "host": "andaburger",
+  "slurm_job_id": null,
+  "packages": {
+   "numpy": "2.4.1",
+   "scipy": "1.16.3",
+   "pandas": "2.3.3",
+   "pyarrow": "23.0.0",
+   "torch": "2.9.1",
+   "transformers": "4.46.3",
+   "accelerate": "1.12.0",
+   "matplotlib": "3.10.7"
+  }
+ }
+}

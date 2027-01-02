@@ -1,44 +1,11 @@
-% =====================================================================================
-% Sec. 6  A recalibrated commit rule (C3).  Owner: parth.  FALLBACK skeleton by ojas
-% (branch ojas/paper-c3): parth fills in or approves every TODO(results) below once the
-% T12 report-half numbers exist, and may rewrite any of it.
+% Sec. 6  A calibrated commit rule (C3).  Owner: parth.
 %
-% NO RESULTS EXIST YET.  Every number is a macro from artifacts/c3/macros_c3.tex (written by
-% scripts/c3_paper_outputs.py, parth's names on the team bus, msg 20261025T143320Z-parth-6800;
-% main.tex \inputs it when it exists) or a design macro (\Viva...).  Result macros are called
-% through \Cres{<name>} / \CresCI{<name>}, which print a bold ? while the macro is undefined, so
-% the paper builds before the results land.  \Cres, \CresCI, \Cfit are \providecommand'ed here
-% exactly as in 04_c1.tex (PR #28), so loading both is harmless.
+% Every number is a macro.  \CThreeGThreeFit...: scripts/g3_fit_outputs.py (the fits, exist).  \CThreeGThree...:
+% scripts/g3_paper_outputs.py (the full sweep).  \CThreeGThreeBudget...: scripts/g3_budget_table.py.  \Cres prints a bold ?
+% for a macro that does not exist yet.  Accuracies and differences are fractions.
+% What may be claimed, and in which words: prereg/deviations.md, 28 (budgets), 32, 34 and 35 (the version), 33 (the test).
 %
-% Macro names (letters only; Lo/Hi suffix for the ends of a CI):
-%   Task = Gsm | Mbpp.   Dec = TopK | Threshold | Margin | Entropy | Klass | PcSampler | CThreeA.
-%   Speed = SpeedOne | SpeedTwo | SpeedThree (the grid's order, slow to fast).
-%   CThreeTEleven<Task>{FitDocs,MonotoneShare,DevECERaw,DevECECal}       T11, fit half only
-%   CThreeTTwelve<Task>N                                                 report-half problems
-%   CThreeTTwelve<Task><Dec><Speed>{Acc[Lo|Hi],TPS,NFE,Sec}   TPS = aggregate 256N/sum(NFE)
-%   CThreeTTwelve<Task>CThreeA<Speed>Alpha               C3a's alpha at each speed, per task
-%   CThreeTTwelve{Gsm,Mbpp}AlphaPrimary                  alias: the speed-2 alpha (tab:c3-speed)
-%   CThreeTTwelve<Task>MatchedDiff<Dec><Speed>[Lo|Hi]    C3a minus that decoder at matched TPS
-%   CThreeTTwelve<Task>OutsideShare                      C3a steps outside the fit range
-%   CThreeTTwelveSanity{TopK,Threshold}{Acc[Lo|Hi]}, CThreeTTwelveSanityN        (appendix_c3.tex)
-% Units: every non-count macro is a fraction on the 0-1 scale with 3 decimals, never a percent
-% (as in C1); N and FitDocs are integers.  Acc intervals are 95% Wilson, MatchedDiff intervals
-% are paired 95% percentile bootstrap (2,000 resamples of problems).  T12 is exploratory: write
-% results as estimates with intervals, not as significant.
-% Files: artifacts/t12/t12_matched_speed.tex (tab:c3-speed, below) and
-% figures/t12_matched_speed.pdf (fig:c3-speed, appendix_c3.tex).  t12_sanity_cost.tex and the
-% speed-1/3 rows go to the code archive's results README, not the paper.
-%
-% Slots:  % TODO(results): ...  wording that depends on a sign or a decision; the phrasings
-%                               are written out; keep one, delete the rest.
-%         % TODO(outputs): ...  a number or fact the paper wants that no macro or file has yet.
-%         % TODO(check): ...    a fact taken from branch code that may still change.
-%
-% Design sources: C3a, c3/decode/policies.py (PR #7, origin/parth/t12-driver); calibrator fit,
-% scripts/fit_c3a_calibrator.py (PR #6, origin/parth/t11-c3a); driver, scripts/run_t12.py;
-% plan v2 T11-T12.  Labels defined: sec:c3, tab:c3-speed.  Used: sec:estimands, sec:models,
-% sec:setup, sec:c3-app (appendix_c3.tex).  Needs booktabs (the generated tables).
-% =====================================================================================
+% SLOT marks text that waits for a result.  The wordings are written out: keep one, delete the others.
 
 \providecommand{\Cres}[1]{\ifcsname #1\endcsname\csname #1\endcsname\else\textbf{?}\fi}
 \providecommand{\CresCI}[1]{\ensuremath{\Cres{#1}\;[\Cres{#1Lo},\,\Cres{#1Hi}]}}
@@ -46,90 +13,113 @@
 \ifdefined\Cfitbox\else\newsavebox{\Cfitbox}\fi
 \providecommand{\Cfit}[1]{\sbox{\Cfitbox}{#1}%
   \ifdim\wd\Cfitbox>\linewidth\resizebox{\linewidth}{!}{\usebox{\Cfitbox}}\else\usebox{\Cfitbox}\fi}
-% \CthreePending{<what>}: the box a generated table or figure is replaced by until it exists.
-\providecommand{\CthreePending}[1]{\fbox{\parbox{0.9\linewidth}{\centering\small #1: pending
-  results (\texttt{scripts/c3\_paper\_outputs.py})}}}
+% \CthreeTable{<file>}: a generated table of artifacts/c3/g3, or a box until it exists.
+\providecommand{\CthreeTable}[1]{\IfFileExists{../artifacts/c3/g3/#1.tex}{\Cfit{\input{../artifacts/c3/g3/#1.tex}}}%
+  {\fbox{\parbox{0.9\linewidth}{\centering\small Pending: \texttt{\detokenize{#1}}}}}}
 
-\section{A recalibrated commit rule (C3)}
+\section{A calibrated commit rule (C3)}
 \label{sec:c3}
 
 \begin{table*}[t]
   \centering
-  % Paper copy of the generated artifacts/t12/t12_matched_speed.tex, hand-edited 31 Oct (see its header).
-  \IfFileExists{tables/c3/t12_matched_speed.tex}%
-    {\Cfit{\input{tables/c3/t12_matched_speed.tex}}}%
-    {\CthreePending{T12 matched-speed table}}
-  \caption{Decoders at matched speed: speed 2 (target 4 tokens per step), C3a at
-    $\alpha=\Cres{CThreeTTwelveGsmAlphaPrimary}$ (GSM8K) and $\Cres{CThreeTTwelveMbppAlphaPrimary}$
-    (MBPP). Wilson intervals for accuracy, paired bootstrap for C3a $-$ decoder (positive favours
-    C3a). KLASS, run with implementation errors, is not shown (Appendix~\ref{sec:c3-app}).
-    $^\ddagger$Over 10\% faster than C3a, so not paired.}
-  \label{tab:c3-speed}
+  \CthreeTable{g3_main}
+  \caption{C3b against the raw confidence threshold at equal speed, full test sets. Accuracies are read at exactly 4 and
+    8 tokens per step. The average difference (positive favours C3b) has a 95\% interval over problems; the second row of each
+    cell is the report half alone, with a 90\% interval.}
+  \label{tab:c3-main}
 \end{table*}
 
+C1 found that tokens of equal confidence are not equally often right: it depends on the state (\S\ref{sec:c1-main}). A decoder
+that commits every token above a confidence cutoff therefore accepts a different error rate in each state. It also takes the tokens in
+the order of their confidence, and this is not the best order: a calibrator that sees more of each position puts a right token first
+more often (Table~\ref{tab:c3-fit}). C3 corrects both and asks whether the decoder then answers more problems correctly at the same speed.
+
 \paragraph{The rule.}
-A top-$k$ decoder fixes the number of tokens per step in advance; C3a lets calibrated
-confidence set it. At each step it computes $\hat c_i=\hat\pi(\ell_i,s)$ with the
-context-aware calibrator of \S\ref{sec:estimands} on three field
-features (median $\ell$, mask rate, $\log|M|$, over the whole generated region, not the active
-block), and commits the $n$ masked positions of the
-active block with the highest $\ell$, where $n$ is the number with $\hat c_i\ge 1-\alpha$, or
-one if none qualifies. If $\hat c$ is non-decreasing in $\ell$ across a step's positions, these
-are exactly the positions with $\hat c_i\ge 1-\alpha$, so every committed token except a forced
-single commit has calibrated error probability $1-\hat c_i\le\alpha$. The $\ell\times$feature
-terms do not guarantee this, but it holds in every fit state and every checked report-half state
-(free generation was not checked). $\alpha$ is the one speed
-knob. C3a changes \emph{how many} tokens are committed, not \emph{which}, and needs no extra
-forward pass.
+Let $M_b$ be the masked positions of the block being filled. For each $i\in M_b$, C3b estimates the probability that
+the top token is right, $\hat\pi_i=\hat\pi(\ell_i,u_i,\phi_b)$, with the logistic form of \S\ref{sec:estimands}. The block features
+$\phi_b$ are the median $\ell$ over $M_b$, the share of the block still masked and $\log|M_b|$. The position features $u_i$ are the
+margin between the top two tokens, the entropy of $p_{\theta,i}$, the distance to the nearest unmasked token and the place in the
+block; where it predicted better on train problems (Appendix~\ref{sec:c3-app}), also how $\ell_i$ and $v_i$ changed since the
+previous step. All of them come from the forward pass that the decoder makes anyway. Since $u_i$ differs between the positions of one step, $\hat\pi$
+can rank them differently from $\ell$. With $\hat\pi_{(1)}\ge\hat\pi_{(2)}\ge\dots$ the sorted estimates, C3b commits
+the first $n$ positions, where
+\begin{equation}
+  n=\max\Bigl\{1,\ \max\bigl\{r:\textstyle\sum_{j\le r}\bigl(1-\hat\pi_{(j)}\bigr)\le\beta\bigr\}\Bigr\},
+  \label{eq:budget}
+\end{equation}
+where the maximum of the empty set is 0. If $\hat\pi$ is calibrated on the tokens that are committed, the sum is the expected number of wrong tokens in a step, and by linearity
+this holds also when they depend on each other. The budget $\beta$ thus limits the errors
+of a whole step, where a cutoff limits those of each token. It is the one speed
+knob. One token is always committed, so that decoding ends, even if it costs more than $\beta$. C3 corrects the probability of each token, term (B) of Eq.~\ref{eq:decomp}
+under the selection that C1 measures. It does not model the dependency between tokens, term (A).
 
-\paragraph{The calibrator.}
-One calibrator per task is fitted on teacher-forced decoder states ($k\in\{2,4,8\}$) of the
-fit-half LLaDA-8B-Instruct traces (\Cres{CThreeTElevenGsmFitDocs} GSM8K and
-\Cres{CThreeTElevenMbppFitDocs} MBPP documents) and frozen. On held-out report-half states its ECE falls to \Cres{CThreeTElevenGsmReportECECal} from
-raw $\sigma(\ell)$'s \Cres{CThreeTElevenGsmReportECERaw} on GSM8K and to \Cres{CThreeTElevenMbppReportECECal} from
-\Cres{CThreeTElevenMbppReportECERaw} on MBPP.
-% abhiraj, 31 Oct (review): artifacts/c3/realised_risk_llada-8b-instruct_fp16_v2.json (parth, exploratory),
-%   block32 eligible set: risk_unforced < alpha at every alpha 0.01..0.6, k = 2, 4, 8, both tasks; at alpha 0.25
-%   unforced 0.069..0.094, forced share 0.35..0.50, risk_forced 0.45..0.53.  monotone_share 1.0 (300 states per k).
-There, tokens C3a commits above the cutoff are wrong less often than $\alpha$ at every $\alpha$ in
-$[0.01,0.6]$ (\Cres{CThreeTElevenUnforcedRiskMin}--\Cres{CThreeTElevenUnforcedRiskMax} at $\alpha=0.25$); forced single commits
-(\Cres{CThreeTElevenForcedSharePctMin}--\Cres{CThreeTElevenForcedSharePctMax}\% of states) are wrong
-about half the time.
-It is then applied to free generation, which starts
-from 256 masks; its fit states lie inside a reference answer. Of C3a's steps, \Cres{CThreeTTwelveGsmOutsideShare} (GSM8K) and
-\Cres{CThreeTTwelveMbppOutsideShare} (MBPP) have features outside the fitted range.
-% TODO(results): if the dev ECE does not fall (Cal >= Raw), say "does not improve on" instead
-%   of "from", and say the gain, if any, is not from better calibration.
+C3a is the simpler version. It estimates $\hat\pi(\ell_i,\phi_b)$ without $u_i$, keeps the order of $\ell$ and commits every position whose estimate is
+above a cutoff, so it corrects how many tokens are committed but not which.
 
-\paragraph{Matched speed.}
-LLaDA-8B-Instruct generates freely on the report halves of GSM8K
-(\Cres{CThreeTTwelveGsmN} problems) and MBPP (\Cres{CThreeTTwelveMbppN}): zero-shot chat prompt,
-256 tokens in blocks of 32, greedy, one seed, fp16.
-C3a is compared with confidence top-$k$, Fast-dLLM's threshold \citep{wu2025fastdllm},
-margin \citep{kim2025worst}, entropy-bounded \citep{benhamu2025entropy} and full PC-Sampler
-\citep{huang2025pcsampler}; our KLASS \citep{kim2025klass} run had implementation errors
-(Appendix~\ref{sec:c3-app}).
-Each decoder has one speed knob, set per task on fit-half problems, by speed alone, to 2, 4 and
-8 tokens per step (speeds 1 to 3). Speed is aggregate tokens per step, $256N/\sum\mathrm{NFE}$ (NFE: forward passes) over
-a configuration's $N$ problems. Table~\ref{tab:c3-speed} shows speed 2; Appendix~\ref{sec:c3-app}
-has the sanity check and the speed curves. Each decoder is
-taken at its setting nearest to C3a's speed, within $\pm10\%$ (else ---), and paired with it
-on the shared problems (95\% percentile bootstrap,
-2,000 resamples). It is exploratory, without multiple-testing correction.
+\paragraph{Fitting.}
+Each model and task has its own calibrator, fitted on the states of teacher-forced top-$k$ decoders ($k=2,4,8$) that
+fill blocks of 32, on train problems only: \Cres{CThreeGThreeFitLladaGsmDocs} of GSM8K and the \Cres{CThreeGThreeFitLladaMbppDocs} of
+MBPP's train and validation sets that repeat no test problem. HumanEval has no train problems and takes MBPP's calibrator. On train problems left out of the fit, C3b's first choice is
+right more often than the most confident token in all four cells, by \Cres{CThreeGThreeFitFirstGainPtsMin} to
+\Cres{CThreeGThreeFitFirstGainPtsMax} points, and its first four by \Cres{CThreeGThreeFitFourGainPtsMin} to
+\Cres{CThreeGThreeFitFourGainPtsMax} (Table~\ref{tab:c3-fit}). These are gains per token in states that are right so far; whether they
+change answers is the question below.
+
+\paragraph{A budget with a guarantee.}
+About half of the fitting problems are kept out of $\hat\pi$ and set $\beta$ by conformal risk control \citep{angelopoulos2024conformal}. The
+loss $L(\beta)\in[0,1]$ of a problem is the share of a step's masked positions that the rule commits wrongly, averaged over the
+problem's states. It cannot fall as $\beta$ grows, so with $\bar L_n(\beta)$ its mean over the $n$ problems and $B$ a
+grid fixed in advance,
+\begin{equation}
+  \hat\beta=\max\Bigl\{\beta\in B:\ \tfrac{n}{n+1}\,\bar L_n(\beta)+\tfrac{1}{n+1}\le\alpha\Bigr\}
+  \label{eq:crc}
+\end{equation}
+gives $\E[L(\hat\beta)]\le\alpha$ for a new problem exchangeable with those $n$, however wrong $\hat\pi$ is. This bounds an average over states and problems, not
+the errors in one answer. The states are those of teacher-forced top-$k$ decoders: C3b commits other sets, and after an error a free decoder visits states that
+the guarantee does not cover. It also needs test problems to be like train problems. We check that on the fit half of the test set; where a budget's risk is clearly above $\alpha$
+there, it is calibrated again on that half, and the guarantee, then approximate, holds for the report half only. This happened to
+\Cres{CThreeGThreeBudgetRecalibrated} of \Cres{CThreeGThreeBudgetChecked} budgets (Table~\ref{tab:c3-budgets}). Table~\ref{tab:c3-guaranteed} gives the accuracies at $\hat\beta$. The
+settings matched on speed, which Table~\ref{tab:c3-main} compares, carry no guarantee, and neither does any on HumanEval, which has no train problems.
+
+\paragraph{Experiment.}
+LLaDA-8B-Instruct and Dream-7B-Instruct answer the full test sets of GSM8K (\Cres{CThreeGThreeLladaGsmN} problems), MBPP
+(\Cres{CThreeGThreeLladaMbppN}) and HumanEval \citep[\Cres{CThreeGThreeLladaHumanEvalN};][]{chen2021codex}: zero-shot chat prompt, 256 tokens in
+blocks of 32, greedy, fp16. The baselines are top-$k$, margin \citep{kim2025worst}, Fast-dLLM's confidence threshold \citep{wu2025fastdllm}, entropy-bounded
+decoding \citep{benhamu2025entropy}, KLASS \citep{kim2025klass}, PC-Sampler \citep{huang2025pcsampler}, OSDT \citep{shen2025osdt} and C3a.
+Each decoder's knob is set on train problems, by speed alone, to 2, 4 and 8 tokens per step: 256 tokens per problem over the forward passes used, summed over the problems that every setting finished.
+This includes the passes that only fill the rest of the 256 positions after the end of an answer (Table~\ref{tab:c3-padding}).
+C3b and the threshold get a fourth setting at 10, so that 8 lies between two. A problem on which a decoder fails counts as wrong.
+% SLOT(klass), deviation 36: true for every cell?  Compare the chosen KLASS settings with prereg/g3_published.json.
+KLASS reaches 4 and 8 only at lower thresholds than its authors use, and our blocks of 32 are not theirs; Table~\ref{tab:c3-published} also has KLASS and the confidence threshold at their authors' settings.
+% SLOT(extra), deviation 33.  If g3_main_test.py --speeds added a setting: "In <cell>, <decoder> missed <4|8> tokens per step on the test set and got one more
+%   setting there, from test speeds alone and before any answer was scored."
+Decoders are compared at exactly equal speed, by reading each one's accuracy between its two nearest settings on the scale of log speed.
+
+One comparison is the test, fixed before C3b had decoded any problem of the report half: the accuracy of C3b minus that of the raw threshold, averaged over 4 and 8 tokens per step
+and over the two models on GSM8K and MBPP. The threshold is the reference because it needs no fitting and, in an earlier
+pilot (LLaDA, report halves, with C3a; Appendix~\ref{sec:c3-app}), no decoder was clearly better than it. We claim a gain only if the 95\% interval lies above 0 on the full test sets and the 90\% interval does
+on the report half alone, since C3b was designed on problems of the fit half; we claim a loss if the 95\% interval lies below 0. Single cells are tested, with Holm's correction, only
+after one of these claims, and a gain in a cell also needs its own 90\% interval on the report half to lie above 0. All other comparisons are descriptive.
+In development, on \Cres{CThreeGThreeDevN} GSM8K train problems with LLaDA, C3b had shown no gain over the threshold (difference \CresCI{CThreeGThreeDevMinusThreshold}). This missed our own condition
+for starting the full experiment, a lead of 0.010. We ran it all the same, with C3b unchanged (Appendix~\ref{sec:c3-app}).
 
 \paragraph{Result.}
-At matched speed on GSM8K, C3a is indistinguishable in accuracy from the threshold and
-entropy-bounded decoders (C3a $-$ threshold \CresCI{CThreeTTwelveGsmMatchedDiffThresholdSpeedTwo})
-and \Cres{CThreeTTwelveGsmFixedGainMin} to \Cres{CThreeTTwelveGsmFixedGainMax}
-more accurate than top-$k$, margin and PC-Sampler, all fixed-count (Table~\ref{tab:c3-speed}): the gain is in how
-many tokens are committed per step, which a raw threshold already achieves. Margin and PC-Sampler
-ran with a fixed count only, so their scores are not separated from that choice.
-% MBPP N: prereg/deviations.md ("MBPP reduced N", "MBPP completion run"); N=250 sensitivity in
-%   artifacts/t12/sensitivity/mbpp250/ (threshold 0.028 [0.000, 0.056], entropy 0.020 [-0.028, 0.068]).
-% abhiraj, 31 Oct (review): CThreeTTwelveMbppMatchedDiff{TopK,Margin,PcSampler}Speed{One,Three}: 0.083, 0.058,
-%   0.074 / 0.058, 0.017, 0.058; margin [-0.008, 0.124] and [-0.050, 0.083] hold 0, the others' low ends >= 0.000.
-On MBPP (the \Cres{CThreeTTwelveMbppN} of 250 problems all decoders finished before compute ran
-out; a later run of all 250, on two machines and so set in advance as a check only, agrees,
-code archive) it is again indistinguishable from
-both; fixed-count decoders, \Cres{CThreeTTwelveMbppFixedFasterPct}\% faster, are unpaired at speed 2; at speeds 1 and 3 C3a is
-\Cres{CThreeTTwelveMbppFixedGainMin} to \Cres{CThreeTTwelveMbppFixedGainMax} more accurate (margin's intervals hold 0).
+% SLOT(result), deviation 33.  The verdict is \CThreeGThreeMainVerdict; the notes at the top of macros_g3.tex say what else must be said.
+% beats:       "C3b's accuracy is higher than the threshold's at equal speed, by \CresCI{CThreeGThreeMainDiff}, and by
+%               \CresCI{CThreeGThreeMainReportDiff} (90\%) on the report half (Table~\ref{tab:c3-main})."  Then the cells that Holm allows.
+% only full:   "C3b is ahead by \CresCI{CThreeGThreeMainDiff} on the full test sets but by \CresCI{CThreeGThreeMainReportDiff} (90\%) on the
+%               report half, so the gain is not established on the problems on which C3b was not developed."
+% no diff.:    "We detect no difference between C3b and the threshold: \CresCI{CThreeGThreeMainDiff}.  C3b's better ranking in
+%               teacher-forced states does not become more right answers."  Never "the two are equal".
+% worse:       "C3b is worse than the threshold at equal speed (difference \CresCI{CThreeGThreeMainDiff})."
+Averaged over the four cells, C3b minus the threshold is \CresCI{CThreeGThreeMainDiff} on the full test sets and
+\CresCI{CThreeGThreeMainReportDiff} (90\%) on the report half (Table~\ref{tab:c3-main}).
+% SLOT(baselines): one sentence on Table~\ref{tab:c3-baselines-llada} and \ref{tab:c3-baselines-dream}.  "Every baseline" only where the notes allow it.
+% SLOT(padding), deviation 37: the shares of C3b and of the threshold at 4 and 8, in the cells where the notes of macros_g3.tex ask for it:
+%   "In <cell>, \Cres{CThreeGThreeDreamGsmAfterEndCThreeBEight}\% of C3b's passes at 8 tokens per step come after the end of the answer and
+%   \Cres{CThreeGThreeDreamGsmAfterEndThresholdEight}\% of the threshold's (difference \CresCI{CThreeGThreeDreamGsmAfterEndDiffEight} points), so a part of
+%   the difference in accuracy can come from there (Table~\ref{tab:c3-padding})."
+%   No interval excludes 0: "C3b and the threshold spend similar shares of their passes after the end of the answer (Table~\ref{tab:c3-padding})."
+% SLOT(time): one sentence on milliseconds per forward pass, C3b against the threshold (g3_settings_<task>): equal tokens per step is equal
+%   time only if they agree.  On ten development problems of LLaDA they did: 172.5 and 171.7 ms (Ada job 160150).
+% SLOT(why): what the ablation (C3a, top-k with the neighbour cost) and deviation 31 (calibration of the whole answer) say about the cause.

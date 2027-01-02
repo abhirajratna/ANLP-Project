@@ -70,9 +70,13 @@ IDENTITY = ("model", "model_revision", "precision", "task", "task_jsonl_sha256",
             "osdt_schedule_sha256", "pc_sampler_variant", "shard", "num_shards", "doc_ids_file_sha256")
 
 # The calibrator ``kind`` each policy of CALIBRATED takes, and the script that fits it.
-CALIBRATOR_KIND = {"c3a": "context_logistic", "c3b": "position_logistic"}
+# A file with ``"label": "strict"`` (deviation 34) is a kind of its own, so that one run can hold both.
+STRICT = "position_logistic_strict"
+CALIBRATOR_KIND = {"c3a": "context_logistic", "c3b": "position_logistic",
+                   "c3b_cut": "position_logistic", "c3b_cut_strict": STRICT}
 FIT_SCRIPT = {"context_logistic": "scripts/fit_c3a_calibrator.py",
-              "position_logistic": "scripts/fit_c3b_calibrator.py"}
+              "position_logistic": "scripts/fit_c3b_calibrator.py",
+              STRICT: "scripts/fit_c3b_strict.py"}
 
 
 def config_key(cfg: dict) -> str:
@@ -111,13 +115,22 @@ def load_calibrator(path):
     return kinds[kind].from_dict(d)
 
 
+def calibrator_kind(path, cal) -> str:
+    kind, label = cal.to_dict()["kind"], json.loads(Path(path).read_text()).get("label")
+    if label is None:
+        return kind
+    if (kind, label) != ("position_logistic", "strict"):
+        raise SystemExit(f"{path}: a {kind} calibrator with the unknown label {label!r}")
+    return STRICT
+
+
 def load_calibrators(paths) -> dict:
     """``kind -> calibrator`` for every path of ``paths`` (in their order); two files of
     one kind are refused, since only one of them could be used."""
     out, source = {}, {}
     for path in paths or []:
         cal = load_calibrator(path)
-        kind = cal.to_dict()["kind"]
+        kind = calibrator_kind(path, cal)
         if kind in out:
             raise SystemExit(f"two --calibrator files of kind {kind!r}: {source[kind]} and "
                              f"{path}; give one per kind")
@@ -187,6 +200,9 @@ def check_grid_inputs(configs_path, meta: dict) -> None:
     if not cal:
         return
     check_fit_data(str(configs_path), d.get("task"), meta["task"], meta["half"])
+    if (d.get("published") or {}).get("task", meta["task"]) != meta["task"]:
+        raise SystemExit(f"{configs_path}: has the published settings for {d['published']['task']}, "
+                         f"this run decodes {meta['task']} (deviation 38)")
     for f in ("model", "calibrator_sha256_by_kind", "osdt_schedule_sha256"):
         want = cal.get(f)
         if (want is not None or meta["half"] == "all") and want != meta.get(f):

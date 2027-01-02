@@ -1,8 +1,6 @@
 % C3 final paper.  Build: `make` in this directory (tectonic main.tex).
 % Layout (ayush): one file per section under sections/; macros come from committed artifacts.
-% Course format (documents/project_guidelines.pdf, Sec. 4): ACL style, at most 8 pages excluding
-% references, plus an optional 2 pages of appendices.  Limitations goes in its own section just
-% before the references and holds nothing but limitations / future work; it is outside the count.
+% ACL style for now: 8 pages of text; Limitations, references and the appendix do not count.
 % This file builds the version with authors; anonymous.tex builds the one for review.
 \documentclass[11pt]{article}
 \ifdefined\Anonymous\usepackage[review]{acl}\else\usepackage{acl}\fi % \Anonymous: see anonymous.tex
@@ -45,39 +43,38 @@
 \usepackage{booktabs}
 \IfFileExists{../artifacts/c3/macros_c3.tex}{\input{../artifacts/c3/macros_c3.tex}}{}
 \IfFileExists{../artifacts/c3/macros_c3_text.tex}{\input{../artifacts/c3/macros_c3_text.tex}}{} % ranges: scripts/c3_text_macros.py
+% \CThreeGThree...: the full sweep (g3_paper_outputs.py), C3b's fits (g3_fit_outputs.py), budgets (g3_budget_table.py) and labels (g3_label_outputs.py)
+\IfFileExists{../artifacts/c3/g3/macros_g3.tex}{\input{../artifacts/c3/g3/macros_g3.tex}}{}
+\IfFileExists{../artifacts/c3/g3/macros_g3_fit.tex}{\input{../artifacts/c3/g3/macros_g3_fit.tex}}{}
+\IfFileExists{../artifacts/c3/g3/macros_g3_budgets.tex}{\input{../artifacts/c3/g3/macros_g3_budgets.tex}}{}
+\IfFileExists{../artifacts/c3/g3/macros_g3_labels.tex}{\input{../artifacts/c3/g3/macros_g3_labels.tex}}{}
+\IfFileExists{../artifacts/c3/g3/macros_g3_dev.tex}{\input{../artifacts/c3/g3/macros_g3_dev.tex}}{}
+\IfFileExists{../artifacts/c3/g3/macros_g3_osdt.tex}{\input{../artifacts/c3/g3/macros_g3_osdt.tex}}{}
 \title{C$^3$: Committed Confidence Calibration\\
   Selection Bias in Confidence-Based Token Commitment in Diffusion Language Models}
 
 % Code and data links: unnumbered section after Limitations (ayush, 31 Oct), outside the 8-page body.
-\author{Abhiraj Ratna \And Ayush SM \And Ojas Kataria \And Parth Sharma \AND
-  \mdseries Team DuckDuckDuckGoose}
+\author{Abhiraj Ratna \And Ayush SM \And Ojas Kataria \And Parth Sharma}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-% owner: ayush.  ojas, 28 Oct: rewritten per ayush (20261028T141631Z-ayush-0ba0: lead with the
-% decoder-state findings, numbers in the abstract) and cut (i).  Numbers hand-typed from the
-% v1.1 regen: E1 claimed in all 7 k=4 decoder-state cells (COneConfirmedEOne counts both kinds of
-% state); native/ECE is now a macro (COneNativeRatioMin/Max).
-Masked diffusion language models at each step commit the tokens they are most confident in, but calibration is not audited given this selection. On teacher-forced traces from LLaDA-8B, Dream-7B and a 110M model of our own, we
-run that audit (C1). In the states visited by a confidence decoder that ranks
-the whole answer, the gap between a committed token's confidence and its accuracy grows with the number
-of candidates it beat in all seven model and task arms (Holm-corrected, held-out documents),
-and on the tokens it commits while 32--63 positions are still masked, confidence exceeds
-accuracy by \Cres{COneNativeRatioMin} to \Cres{COneNativeRatioMax} times the random-mask calibration error (descriptive).
-We estimate that in the base models this growth is mostly ordinary miscalibration, with a winner's curse of a few thousandths at most, though more could go undetected; in the instruct models, with chat prompts on both tasks, it is mostly in the first steps, while over 90\% of the answer is masked, and a winner's curse is part of it; neither holds for LLaDA-8B-Instruct on web text (exploratory). When a decoder ranks only a block of 32, the gap's growth depends on how full the block is and whether it is the first (one model, exploratory).
-C2 computes the dependency and estimation errors of committing several tokens at once
-by using a JSON probe with a known joint distribution, showing that dependency dominates
-only for strongly coupled tokens committed several at a time, and on real text a proxy for it, the divergence between parallel and sequential distributions, peaks at high mask rates.
-C3 commits every position whose confidence after recalibration is at least $1-\alpha$, with no extra forward pass.
-Finally, in an exploratory matched-speed comparison on GSM8K it beats decoders that commit a fixed number of tokens per step by \Cres{CThreeTTwelveGsmFixedGainMinPts} to \Cres{CThreeTTwelveGsmFixedGainMaxPts} points, but not a raw confidence threshold: recalibration gives the cutoff a meaning, not extra accuracy.
-% abhiraj, 31 Oct (review): the C1 parenthetical is about k=4 decoder states: E2 add. 0.007..0.039,
-%   all above 0 (tables/c1/c1_sensitivity.tex); MBPP third term at m=32 0.087, 0.088 > E2 0.036,
-%   0.076 (tables/c1/c1_shared.tex).
-% From scripts/c3_text_macros.py, over CThreeTTwelveGsmMatchedDiff{Margin,TopK,PcSampler}SpeedTwo
-%   (0.053, 0.059, 0.082: 5 to 8 percentage points, intervals above 0) and ...ThresholdSpeedTwo
-%   (interval holds 0).  Fixed-count decoders: top-k, margin, PC-Sampler.
+Decoders for masked diffusion language models commit, at each step, the tokens the model is most confident in, but the calibration of that confidence is not audited given the selection.
+We run this audit (C1) on teacher-forced traces of LLaDA-8B, Dream-7B and a 110M model of our own. When a confidence decoder ranks the whole answer, the gap between a committed
+token's confidence and its accuracy grows with the number of candidates it beat, in all seven model and task arms (Holm-corrected, held-out documents). In exploratory estimates
+this is mostly ordinary miscalibration in the base and 110M models; in the instruct models, with chat prompts, it is mostly in the first steps, and a winner's curse is part of it.
+Tokens committed together also depend on each other. On a JSON probe with a known joint distribution (C2), the error from ignoring this exceeds a 110M model's error on single tokens only
+for strongly coupled tokens committed several at a time; on real text a proxy for it is largest at high mask rates. C3 estimates the probability that each token is right and ranks and limits commits by it, with no extra forward pass.
+% SLOT(abstract), deviation 33: the last sentence, by \CThreeGThreeMainVerdict.
+% beats:       "At equal speed, averaged over GSM8K and MBPP and two models, its accuracy is higher than that of a raw confidence threshold by
+%               \CresCI{CThreeGThreeMainDiff}, and the gain holds on the half of the problems on which it was not developed."
+% only full:   "At equal speed, averaged over GSM8K and MBPP and two models, it is ahead of a raw confidence threshold by \CresCI{CThreeGThreeMainDiff},
+%               but the gain is not established on the half of the problems on which it was not developed."
+% no diff.:    "At equal speed on GSM8K and MBPP we detect no difference from a raw confidence threshold (\CresCI{CThreeGThreeMainDiff}): what
+%               the estimate gains in teacher-forced states does not become more right answers."
+% worse:       "At equal speed on GSM8K and MBPP its accuracy is lower than that of a raw confidence threshold (difference \CresCI{CThreeGThreeMainDiff})."
+At equal speed on the full test sets of GSM8K and MBPP, its accuracy minus that of a raw confidence threshold is \CresCI{CThreeGThreeMainDiff}, averaged over two models.
 \end{abstract}
 
 \input{sections/01_intro}
@@ -100,7 +97,7 @@ Models and traces: \url{https://huggingface.co/ANLP-project}\\
 
 \bibliography{refs}
 
-\clearpage   % the appendix fills exactly two pages (p. 11-12)
+\clearpage
 \appendix
 \input{sections/appendix}
 

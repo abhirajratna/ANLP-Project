@@ -57,11 +57,14 @@ Three contributions follow.
   ($\rho\ge\CTwoConfCrossRhoMin$) and several tokens per step, and confidence ranking raises (A),
   not (B); the model's partial reading of $\rho$ also moves (B). On real text a proxy for (A) peaks at
   high mask rates.
-\item \textbf{C3, a calibrated commitment policy} (\S\ref{sec:c3}). C3a commits as many
-  positions as have recalibrated confidence at least $1-\alpha$, in
-  confidence order, with no extra forward pass. At matched speed
-  (LLaDA-8B-Instruct, GSM8K) it beats top-$k$, margin and PC-Sampler but not entropy-bounded
-  decoding or the Fast-dLLM threshold it recalibrates, which it trails at 8 tokens per step
-  (exploratory).
-  % MBPP clause (N = \Cres{CThreeTTwelveMbppN} of 250, prereg deviation 17) once parth scores it.
+\item \textbf{C3, a calibrated commitment policy} (\S\ref{sec:c3}). C3b estimates the probability that a token is right from its
+  confidence, its position and the state of its block, and commits the best positions within a budget of expected errors, with no extra forward pass.
+  Conformal calibration can set the budget, with a guarantee in teacher-forced states. One test, fixed before C3b had
+  decoded any problem of the report half, compares C3b with Fast-dLLM's threshold at equal speed on the full test sets of GSM8K and MBPP
+  and two models: \CresCI{CThreeGThreeMainDiff}.
+% SLOT(intro): after "two models", by \CThreeGThreeMainVerdict.
+% beats:       ", and C3b's accuracy is higher (by \CresCI{CThreeGThreeMainDiff}), also on the report half alone."
+% only full:   ".  C3b is ahead (by \CresCI{CThreeGThreeMainDiff}), but not clearly on the report half alone."
+% no diff.:    ", and detects no difference (\CresCI{CThreeGThreeMainDiff})."
+% worse:       ", and C3b's accuracy is lower (difference \CresCI{CThreeGThreeMainDiff})."
 \end{itemize}

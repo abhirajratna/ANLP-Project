@@ -5,7 +5,7 @@
         --transfer artifacts/c3/g3_budget_transfer_gsm8k.json --out prereg/g3_grid_gsm8k-train.json
 
 ``pick_knobs.py`` sets beta to match a speed, and such a row carries no guarantee.  This adds
-one C3b configuration per budget that ``c3b_budget_transfer.py`` left standing, and records
+one configuration of the grid's C3b version per budget (or cutoff) that ``c3b_budget_transfer.py`` left standing, and records
 under ``crc_budgets`` what each may claim: every alpha asked for is listed, also those left
 without a budget.  A table row may cite an alpha only through :func:`claim`.
 """
@@ -19,11 +19,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from c3.crc import cutoff
 from c3.data.tasks import base_task
 from c3.provenance import sha256_file
-from pick_knobs import config_key
+from pick_knobs import C3B, config_key
+from run_t12 import CALIBRATOR_KIND
 
-KIND = "position_logistic"      # C3b's calibrator
+KIND = CALIBRATOR_KIND["c3b"]
 SPLIT1, CONDITIONAL = "split == 1 only", "conditional on train and test problems being exchangeable"
 
 
@@ -35,7 +37,11 @@ def add_budgets(grid: dict, transfer: dict, transfer_ref: dict) -> dict:
                          f"this wants a grid set on the train split of the budgets' task")
     if "crc_budgets" in grid:
         raise SystemExit("the grid already has conformal budgets")
-    want = ((grid.get("calibration") or {}).get("calibrator_sha256_by_kind") or {}).get(KIND)
+    policy = transfer.get("policy", "c3b")
+    others = {c["policy"] for c in grid["configs"]} & set(C3B) - {policy}
+    if others:
+        raise SystemExit(f"the grid has C3b as {sorted(others)}, the budgets are for {policy}")
+    want = ((grid.get("calibration") or {}).get("calibrator_sha256_by_kind") or {}).get(CALIBRATOR_KIND[policy])
     got = transfer["inputs"]["fit"]["sha256"]
     if want != got:
         raise SystemExit(f"the grid's C3b calibrator is {want}, the budgets are of {got}")
@@ -51,7 +57,8 @@ def add_budgets(grid: dict, transfer: dict, transfer_ref: dict) -> dict:
         if r["beta"] is not None:
             if r["guarantee"] not in (SPLIT1, CONDITIONAL):
                 raise SystemExit(f"alpha {r['alpha']}: unknown guarantee {r['guarantee']!r}")
-            cfg = {"policy": "c3b", "beta": float(r["beta"]), **({"adj": adj} if adj else {})}
+            cfg = ({"policy": "c3b", "beta": float(r["beta"]), **({"adj": adj} if adj else {})} if policy == "c3b" else
+                   {"policy": policy, "tau": cutoff(float(r["beta"]))})
             key = config_key(cfg)
             if key not in have:             # two alphas may share a budget
                 configs.append(cfg)

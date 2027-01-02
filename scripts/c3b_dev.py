@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Step 2 of deviation 32: set the speeds of the development variants, then choose C3b's neighbour cost.
+"""Step 2 of deviation 32, with the two cutoffs of deviations 34 and 35: set the speeds of the development
+variants, then choose C3b's version.
 
     python scripts/c3b_dev.py grid SPEED_RUN --calibrator C3B.json --features STEP1.json --out dev_grid.json
     python scripts/c3b_dev.py grid SPEED_RUN --full DEV_RUN [DEV_RUN2 ...] --calibrator ... --out redo_grid.json
     python scripts/c3b_dev.py choose DEV_RUN [DEV_RUN2 ...] --task-jsonl gsm8k-train.jsonl --out choice.json
 
-``SPEED_RUN``: ``run_t12.py`` on ``prereg/g3_dev_speed.json`` and the first 50 development problems.
+``SPEED_RUN``: ``run_t12.py`` on ``prereg/g3_dev_speed.json`` and the first 50 development problems; or on
+``prereg/g3_dev_speed_cut.json``, which gives the grid of the cutoffs (add ``--strict STRICT.json``).
 ``DEV_RUN``: the grid on every development problem.
 
 ``grid`` sets each variant to 4 and 8 tokens per step from speed alone: log(speed) is interpolated
@@ -20,9 +22,12 @@ Two variants 5% either side of a target are still 10% apart, which can be worth 
 that decides, so each C3b accuracy is moved to its exact target along one slope: the change in accuracy per
 doubling of speed, averaged over the three variants (recomputed in every resample).  Then: the smallest
 adj whose adjusted accuracy, averaged over the two speeds, is at most 1.0 point below the highest of the
-three.  Raw values are reported beside, with the adj they would give.  A failed problem counts as wrong,
+three.  A cutoff (``c3b_cut``, or ``c3b_cut_strict`` with the strict label) replaces that variant if its adjusted
+accuracy is at least 1.0 point higher; if both are, the plain label is taken unless the strict one is at least 1.0 point
+better still.  Raw values are reported beside, with the version they would give.  A failed problem counts as wrong,
 and speeds are taken over the problems that every setting finished, at least 95% of them.  The other
-rows take no part.
+rows take no part.  The chosen version minus the raw threshold and minus top-k, at the exact speeds, are printed last,
+with what the co-PI's rule makes of the first: ``sweep``, ``diagnose`` or ``stop`` (``sweep_rule``, deviation 35).
 """
 from __future__ import annotations
 
@@ -43,11 +48,16 @@ SPEED_N = 50                 # problems of the speed run
 WITHIN = 0.05                # of the target speed
 FINISHED = 0.95              # of the problems, by every setting, for a speed to count
 DOC_IDS = ROOT / "artifacts" / "c3" / "g3_dev_docs_gsm8k-train.json"
-SLACK = 0.010                # accuracy an adj may lose to the highest and still be taken
+SLACK = 0.010                # accuracy an adj may lose to the highest and still be taken; what a cutoff must gain
+STRICT = "position_logistic_strict"                 # run_t12.py's kind for the strict label's calibrator
 ADJ = (0.0, 2.0, 8.0)
-VARIANTS = [("c3b", a) for a in ADJ] + [("threshold", 0.0), ("topk_conf", 0.0), ("topk_conf", 8.0)]
-KNOB = {"c3b": ("beta", math.log, math.exp), "threshold": ("tau", K.logit, K.expit)}
-SAME = tuple(f for f in K.SHARED if f != "configs_sha256")
+BUDGET = [("c3b", a) for a in ADJ]
+VARIANTS = BUDGET + [("threshold", 0.0), ("topk_conf", 0.0), ("topk_conf", 8.0)]       # of deviation 32
+CUTS = [("c3b_cut", 0.0), ("c3b_cut_strict", 0.0)]                                     # of 34 and 35
+TAU = ("tau", K.logit, K.expit)                                                        # lower is faster
+KNOB = {"c3b": ("beta", math.log, math.exp), "threshold": TAU, "c3b_cut": TAU, "c3b_cut_strict": TAU}
+# The calibrators are compared kind by kind: the cutoffs' runs have one more.
+SAME = tuple(f for f in K.SHARED if f not in ("configs_sha256", "calibrator_sha256", "calibrator_sha256_by_kind"))
 
 
 def variant(cfg: dict) -> tuple[str, float]:
@@ -60,18 +70,25 @@ def setting(var, knob: float) -> dict:
     return {"policy": policy, name: knob, **({"adj": adj} if policy == "c3b" or adj else {})}
 
 
+def differs(a: dict, b: dict) -> list:
+    """The fields in which two runs do not match; a calibrator that only one of them has is no difference."""
+    x, y = (m.get("calibrator_sha256_by_kind") or {} for m in (a, b))
+    return [f for f in SAME if a.get(f) != b.get(f)] + [f"the {k} calibrator" for k in x if k in y and x[k] != y[k]]
+
+
 def read(dirs) -> tuple[dict, dict]:
     """(meta, {config key: {doc_id: record}}) of runs on the development problems that differ in their
-    grid only.  ``meta["commits"]`` lists the code versions."""
+    grid, and in having a calibrator or not, only.  ``meta["commits"]`` lists the code versions."""
     from c3.provenance import sha256_file
 
-    meta, recs, commits = None, {}, set()
+    meta, recs, commits, kinds = None, {}, set(), {}
     for d in dirs:
         m, by = K.load_run(d)
-        diff = [f for f in SAME if meta and m.get(f) != meta.get(f)]
+        diff = differs({**meta, "calibrator_sha256_by_kind": kinds}, m) if meta else []
         if diff:
             raise SystemExit(f"{d} differs from {dirs[0]} in {diff}")
         meta = meta or m
+        kinds.update(m.get("calibrator_sha256_by_kind") or {})
         if m.get("doc_ids_file_sha256") != sha256_file(DOC_IDS):
             raise SystemExit(f"{d}: not a run on the development problems (run_t12.py --doc-ids {DOC_IDS.name})")
         commits |= {r.get("git_commit") for rs in by.values() for r in rs}
@@ -79,7 +96,7 @@ def read(dirs) -> tuple[dict, dict]:
             if key in recs:
                 raise SystemExit(f"{d}: {key} was decoded in an earlier run too")
             recs[key] = {int(r["doc_id"]): r for r in rs}
-    return {**meta, "commits": sorted(map(str, commits))}, recs
+    return {**meta, "calibrator_sha256_by_kind": kinds or None, "commits": sorted(map(str, commits))}, recs
 
 
 def speed(recs: dict, docs, gen_length: int) -> float:
@@ -96,7 +113,7 @@ def interpolate(var, points, target: float) -> float:
     """The knob for ``target``, between the first neighbouring pair of ``points`` (knob, speed) that holds it."""
     name, to, back = KNOB[var[0]]
     pts = sorted((to(x), math.log(y)) for x, y in points)
-    if var[0] == "threshold":
+    if name == "tau":
         pts = pts[::-1]                       # a lower tau is faster
     t = math.log(target)
     for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
@@ -115,12 +132,12 @@ def finished(recs: dict, docs) -> set:
     return done
 
 
-def matched(full: dict, docs, gen_length: int) -> tuple[dict, dict]:
+def matched(full: dict, docs, gen_length: int, variants=tuple(VARIANTS)) -> tuple[dict, dict]:
     """({(variant, target): config key} within 5%, {config key: speed}); the nearest where two are."""
     done = finished(full, docs)
     v = {key: speed(r, done, gen_length) for key, r in full.items()}
     got = {}
-    for var in VARIANTS:
+    for var in variants:
         for t in TARGETS:
             near = [(abs(s / t - 1), key) for key, s in v.items() if variant(config_of(full[key])) == var]
             if near and min(near)[0] <= WITHIN:
@@ -162,24 +179,26 @@ def every_problem(dirs, limit: int | None = None) -> list[int]:
 
 
 def make_grid(speed_run, full_runs=()) -> tuple[dict, dict]:
-    """(grid for run_t12, {setting: speed on every problem})."""
+    """(grid for run_t12, {setting: speed on every problem}), of the cutoffs if the speed run is theirs."""
     meta, small = read([speed_run])
+    cuts = {variant(config_of(r)) for r in small.values()} & set(CUTS)
+    variants = CUTS if cuts else VARIANTS
     gen = int(meta["gen_length"])
     docs50 = finished(small, every_problem([speed_run], SPEED_N))
-    points = {v: [] for v in VARIANTS if v[0] in KNOB}
+    points = {v: [] for v in variants if v[0] in KNOB}
     for r in small.values():
         c = config_of(r)
-        points[variant(c)].append((c[KNOB[c["policy"]][0]], speed(r, docs50, gen)))
+        points.setdefault(variant(c), []).append((c[KNOB[c["policy"]][0]], speed(r, docs50, gen)))
     done, speeds, full = {}, {}, {}
     if full_runs:
         m2, full = read(full_runs)
-        diff = [f for f in SAME if m2.get(f) != meta.get(f)]
+        diff = differs(m2, meta)
         if diff:
             raise SystemExit(f"{full_runs[0]} differs from {speed_run} in {diff}")
         docs = every_problem(full_runs)
-        done, speeds = matched(full, docs, gen)
+        done, speeds = matched(full, docs, gen, variants)
     configs = []
-    for var in VARIANTS:
+    for var in variants:
         for t in TARGETS:
             if (var, t) in done:
                 continue
@@ -197,7 +216,8 @@ def make_grid(speed_run, full_runs=()) -> tuple[dict, dict]:
     again = {K.config_key(c) for c in configs} & set(full)
     if again:
         raise SystemExit(f"the correction gives settings that were already decoded: {sorted(again)}")
-    return {"what": "Deviation 32, step 2: development variants at 4 and 8 tokens per step, set by speed alone",
+    return {"what": ("Deviations 34 and 35: C3b with a cutoff" if cuts else "Deviation 32, step 2: development variants")
+                    + " at 4 and 8 tokens per step, set by speed alone",
             "task": meta["task"], "targets": list(TARGETS),
             "calibration": {"model": meta.get("model"), "n_problems": len(docs50),
                             "calibrator_sha256_by_kind": meta.get("calibrator_sha256_by_kind"),
@@ -205,12 +225,12 @@ def make_grid(speed_run, full_runs=()) -> tuple[dict, dict]:
             "configs": configs}, speeds
 
 
-def check_features(meta: dict, calibrator, step1) -> None:
+def check_features(meta: dict, calibrator, step1, kind: str = "position_logistic") -> None:
     """The runs used ``calibrator``, and its features are the set that step 1 chose for this task and model."""
     from c3.provenance import sha256_file
 
-    if (meta.get("calibrator_sha256_by_kind") or {}).get("position_logistic") != sha256_file(calibrator):
-        raise SystemExit(f"{calibrator} is not the C3b calibrator of the runs")
+    if (meta.get("calibrator_sha256_by_kind") or {}).get(kind) != sha256_file(calibrator):
+        raise SystemExit(f"{calibrator} is not the C3b calibrator of the runs ({kind})")
     cal, s = json.loads(Path(calibrator).read_text())["calibrator"], json.loads(Path(step1).read_text())
     if (s["task"], s["model"]) != (meta["task"], meta["model"]):
         raise SystemExit(f"{step1} chose features for {s['model']} on {s['task']}, the runs are "
@@ -223,11 +243,11 @@ def check_features(meta: dict, calibrator, step1) -> None:
 
 
 def to_target(acc: dict, speeds: dict) -> tuple[dict, object]:
-    """({slot: accuracy at the exact target}, slope) for the C3b slots; values may be arrays of draws.
-    The slope is the change per doubling of speed, the mean of the three variants' own."""
+    """({slot: accuracy at the exact target}, slope); values may be arrays of draws.
+    The slope is the change per doubling of speed, the mean of deviation 32's three variants' own."""
     x = {s: math.log2(speeds[s]) for s in acc}
     lo, hi = TARGETS
-    b = sum((acc[v, hi] - acc[v, lo]) / (x[v, hi] - x[v, lo]) for v in VARIANTS[:len(ADJ)]) / len(ADJ)
+    b = sum((acc[v, hi] - acc[v, lo]) / (x[v, hi] - x[v, lo]) for v in BUDGET) / len(BUDGET)
     return {s: acc[s] + b * (math.log2(s[1]) - x[s]) for s in acc}, b
 
 
@@ -235,6 +255,27 @@ def pick_adj(accuracy: dict) -> float:
     """``accuracy``: {adj: mean over the two speeds}.  The rule of deviation 32."""
     best = max(accuracy.values())
     return min(a for a, v in accuracy.items() if v >= best - SLACK - 1e-9)
+
+
+def pick_version(accuracy: dict) -> tuple[str, float]:
+    """``accuracy``: {variant: mean over the two speeds}.  Deviation 32's choice, unless deviation 35 puts a
+    cutoff in its place."""
+    base = ("c3b", pick_adj({a: accuracy[v, a] for v, a in BUDGET}))
+    plain, strict = CUTS
+    ahead = [v for v in CUTS if accuracy[v] >= accuracy[base] + SLACK - 1e-9]
+    if len(ahead) == 2:
+        return strict if accuracy[strict] >= accuracy[plain] + SLACK - 1e-9 else plain
+    return ahead[0] if ahead else base
+
+
+def sweep_rule(ahead: dict) -> str:
+    """The co-PI's rule of 2 Jan 2027 on the chosen version minus the raw threshold: ``sweep`` if the mean is at least
+    ``SLACK`` and no single speed's interval lies below 0; ``stop`` if the mean's interval does; else ``diagnose``, at
+    most three days on train problems.  It says how GPU time is spent and is no evidence of a gain."""
+    if ahead["mean"]["ci"][1] < 0:
+        return "stop"
+    behind = any(ahead[f"{t:g}"]["ci"][1] < 0 for t in TARGETS)
+    return "sweep" if ahead["mean"]["value"] >= SLACK - 1e-9 and not behind else "diagnose"
 
 
 def choose(dirs, task_jsonl, n_boot: int = 10_000) -> dict:
@@ -246,8 +287,9 @@ def choose(dirs, task_jsonl, n_boot: int = 10_000) -> dict:
 
     meta, full = read(dirs)
     docs = every_problem(dirs)
-    got, speeds = matched(full, docs, int(meta["gen_length"]))
-    lost = [f"{v[0]} adj={v[1]:g} at {t:g}" for v in VARIANTS for t in TARGETS if (v, t) not in got]
+    every, mine = VARIANTS + CUTS, BUDGET + CUTS
+    got, speeds = matched(full, docs, int(meta["gen_length"]), every)
+    lost = [f"{v[0]} adj={v[1]:g} at {t:g}" for v in every for t in TARGETS if (v, t) not in got]
     if lost:
         raise SystemExit(f"not within {WITHIN:.0%} of the target speed: {lost}. Nothing was scored; "
                          f"make a new grid with --full. Speeds: { {k: round(s, 2) for k, s in speeds.items()} }")
@@ -265,39 +307,54 @@ def choose(dirs, task_jsonl, n_boot: int = 10_000) -> dict:
 
     def est(x):
         return {"value": float(x.mean()), "ci": list(percentile_ci(counts @ x / len(docs)))}
-    c3b = VARIANTS[:len(ADJ)]
-    at = {(v, t): speeds[got[v, t]] for v in c3b for t in TARGETS}
+    at = {(v, t): speeds[got[v, t]] for v in every for t in TARGETS}
     point, slope = to_target({s: ok[s].mean() for s in at}, at)
     draws, slopes = to_target({s: counts @ ok[s] / len(docs) for s in at}, at)
 
+    def of(d, u, ts):
+        return sum(d[u, t] for t in ts) / len(ts)
+
+    def minus(v, ref, ts):
+        return {"value": float(of(point, v, ts) - of(point, ref, ts)),
+                "ci": list(percentile_ci(of(draws, v, ts) - of(draws, ref, ts)))}
+
     def adjusted(v, ts):
-        def of(d, u):
-            return sum(d[u, t] for t in ts) / len(ts)
-        return {"value": float(of(point, v)), "ci": list(percentile_ci(of(draws, v))),
-                "minus_c3b_adj0": {"value": float(of(point, v) - of(point, c3b[0])),
-                                   "ci": list(percentile_ci(of(draws, v) - of(draws, c3b[0])))}}
-    rows, base = [], c3b[0]
-    for v in VARIANTS:
+        return {"value": float(of(point, v, ts)), "ci": list(percentile_ci(of(draws, v, ts))),
+                "minus_c3b_adj0": minus(v, base, ts)}
+    rows, base = [], BUDGET[0]
+    for v in every:
         both = np.mean([ok[v, t] for t in TARGETS], axis=0)
         ref = np.mean([ok[base, t] for t in TARGETS], axis=0)
         rows.append({"policy": v[0], "adj": v[1], "accuracy": est(both), "minus_c3b_adj0": est(both - ref),
-                     "at_target": adjusted(v, TARGETS) if v in c3b else None,
+                     "at_target": adjusted(v, TARGETS) if v in mine else None,
                      "by_speed": {f"{t:g}": {"config": got[v, t], "tokens_per_step": speeds[got[v, t]],
                                              "accuracy": est(ok[v, t]),
                                              "minus_c3b_adj0": est(ok[v, t] - ok[base, t]),
-                                             "at_target": adjusted(v, (t,)) if v in c3b else None,
+                                             "at_target": adjusted(v, (t,)) if v in mine else None,
                                              "n_failed": sum(d not in full[got[v, t]] for d in docs)}
                                   for t in TARGETS}})
-    mine = [r for r in rows if r["policy"] == "c3b"]
-    pick = pick_adj({r["adj"]: r["at_target"]["value"] for r in mine})
-    return {"what": "C3b's neighbour cost, step 2 of deviation 32", "chosen_adj": pick,
-            "chosen_adj_raw": pick_adj({r["adj"]: r["accuracy"]["value"] for r in mine}),
-            "rule": f"smallest adj within {SLACK:g} of the highest accuracy at the exact target speed, averaged over the two",
+    fair, raw = ({(r["policy"], r["adj"]): r[k]["value"] for r in rows if r[k]} for k in ("at_target", "accuracy"))
+
+    def version(v):
+        return {"policy": v[0], "adj": v[1]}
+    best = pick_version(fair)
+
+    def ahead(ref, note):
+        return {"mean": minus(best, ref, TARGETS), **{f"{t:g}": minus(best, ref, (t,)) for t in TARGETS}, "note": note}
+    lean = "at the exact speeds, on the problems that chose the version, so it leans up; "
+    over_threshold = ahead(("threshold", 0.0), lean + "sweep is what the co-PI's rule makes of it")
+    return {"what": "C3b's version, step 2 of deviation 32 with deviations 34 and 35",
+            "chosen": version(best), "chosen_raw": version(pick_version(raw)),
+            "chosen_by_deviation_32": pick_adj({a: fair[v, a] for v, a in BUDGET}),
+            "rule": f"accuracy at the exact target speeds, averaged over the two: smallest adj within {SLACK:g} of the highest; "
+                    f"a cutoff if it is {SLACK:g} above that; of two such cutoffs the plain label, unless the strict one is {SLACK:g} better",
+            "chosen_minus_threshold": over_threshold, "sweep": sweep_rule(over_threshold),
+            "chosen_minus_topk": ahead(("topk_conf", 0.0), lean + "reported beside, not part of the rule"),
             "accuracy_per_doubling": {"value": float(slope), "ci": list(percentile_ci(slopes))},
             "note": "a choice between versions, not a test", "task": meta["task"], "model": meta["model"],
             "n_docs": len(docs), "n_finished_by_every_setting": len(finished(full, docs)), "commits": meta["commits"],
             "raw": "accuracy and minus_c3b_adj0 are at the measured speeds, up to 5% from the target; at_target is at "
-                   "the exact ones (C3b only), so a raw difference to another policy includes the speed gap",
+                   "the exact ones (C3b's versions only), so a raw difference to another policy includes the speed gap",
             "rows": rows,
             "off_target": {k: s for k, s in speeds.items() if k not in got.values()},
             "calibrator_sha256_by_kind": meta.get("calibrator_sha256_by_kind"),
@@ -313,6 +370,7 @@ def main(argv=None) -> int:
     g.add_argument("speed_run")
     g.add_argument("--full", nargs="+", default=[])
     g.add_argument("--calibrator", required=True)
+    g.add_argument("--strict", help="the calibrator of fit_c3b_strict.py, for the cutoffs' speed run")
     g.add_argument("--features", required=True, help="the output of c3b_feature_choice.py")
     c = sub.add_parser("choose")
     c.add_argument("runs", nargs="+")
@@ -323,7 +381,12 @@ def main(argv=None) -> int:
     if Path(a.out).exists():
         raise SystemExit(f"{a.out} exists; choose a new name")
     if a.cmd == "grid":
-        check_features(read([a.speed_run])[0], a.calibrator, a.features)
+        meta = read([a.speed_run])[0]
+        check_features(meta, a.calibrator, a.features)
+        if a.strict or STRICT in meta["calibrator_sha256_by_kind"]:
+            if not a.strict:
+                raise SystemExit("the speed run has the strict calibrator: give it with --strict")
+            check_features(meta, a.strict, a.features, STRICT)
         rec, speeds = make_grid(a.speed_run, a.full)
         for k, s in speeds.items():
             print(f"[dev] {k}: {s:.2f} tokens per step on every problem")
@@ -337,7 +400,14 @@ def main(argv=None) -> int:
         for r in rec["rows"]:
             fair = f", at the exact speeds {r['at_target']['value']:.3f}" if r["at_target"] else ""
             print(f"[dev] {r['policy']} adj={r['adj']:g}: {r['accuracy']['value']:.3f}{fair}")
-        print(f"[dev] chosen adj: {rec['chosen_adj']:g} (raw accuracies: {rec['chosen_adj_raw']:g})")
+        print("[dev] chosen: {policy} adj={adj:g}".format(**rec["chosen"]),
+              "(raw accuracies: {policy} adj={adj:g})".format(**rec["chosen_raw"]))
+        for key, name in (("chosen_minus_topk", "top-k"), ("chosen_minus_threshold", "raw threshold")):
+            for t, d in rec[key].items():
+                if t != "note":
+                    print(f"[dev] chosen minus {name}, {t}: {100 * d['value']:+.1f} points "
+                          f"[{100 * d['ci'][0]:.1f}, {100 * d['ci'][1]:.1f}]")
+        print(f"[dev] the co-PI's rule (deviation 35): {rec['sweep']}")
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8", newline="\n")
     print(f"[dev] wrote {a.out}")

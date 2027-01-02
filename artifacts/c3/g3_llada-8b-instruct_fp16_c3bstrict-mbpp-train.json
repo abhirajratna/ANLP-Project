@@ -1,0 +1,241 @@
+{
+ "what": "C3b's calibrator with the strict label of deviation 34: P(this token and every token of the block committed before it or in the same step is right)",
+ "label": "strict",
+ "calibrator": {
+  "kind": "position_logistic",
+  "position_features": [
+   "margin",
+   "entropy",
+   "delta_ell",
+   "top1_changed",
+   "no_prev",
+   "log_dist_unmasked",
+   "block_rel_pos"
+  ],
+  "field_features": [
+   "block_median_ell",
+   "block_mask_rate",
+   "log_n_eligible"
+  ],
+  "features": [
+   "margin",
+   "entropy",
+   "delta_ell",
+   "top1_changed",
+   "no_prev",
+   "log_dist_unmasked",
+   "block_rel_pos",
+   "block_median_ell",
+   "block_mask_rate",
+   "log_n_eligible"
+  ],
+  "interactions": true,
+  "knots": [
+   -2.3366162300109865,
+   -1.9999675750732422,
+   -1.604694700241089,
+   -1.0963041305541994,
+   -0.5233020782470706,
+   0.1132095336914063,
+   0.9750566482543945,
+   2.4836001873016356,
+   5.559083080291746
+  ],
+  "center": {
+   "margin": 0.3481504280346892,
+   "entropy": 2.3694526389025388,
+   "delta_ell": 0.7838242157209161,
+   "top1_changed": 0.35841190958109126,
+   "no_prev": 0.10148266385821718,
+   "log_dist_unmasked": 2.0052627500702673,
+   "block_rel_pos": 0.5868654862554504,
+   "block_median_ell": -0.25599274543796063,
+   "block_mask_rate": 0.7068774071123967,
+   "log_n_eligible": 2.9626417069761497
+  },
+  "scale": {
+   "margin": 0.36091167846839284,
+   "entropy": 1.5484182312826014,
+   "delta_ell": 1.6820303213707568,
+   "top1_changed": 0.47953395359612117,
+   "no_prev": 0.3019667743220391,
+   "log_dist_unmasked": 0.8515343425747767,
+   "block_rel_pos": 0.25643256655511865,
+   "block_median_ell": 1.9817415934352869,
+   "block_mask_rate": 0.24722893962130005,
+   "log_n_eligible": 0.5162551830616425
+  },
+  "constant": [],
+  "intercept": 1.5638536871666473,
+  "beta": [
+   3.884120392627157,
+   -36.34281317094821,
+   -3.622688329264048,
+   41.876886637364144,
+   73.93034688318772,
+   -110.66138809922683,
+   47.25704225631887,
+   -19.094003083263004,
+   -0.05482904468423405,
+   0.12139128819772765,
+   -0.15350575846022196,
+   0.0242978497639261,
+   -0.019833227965155232,
+   0.1993928813300658,
+   -0.13977717995767672,
+   0.11653190329964211,
+   -0.4110484936787028,
+   -0.10871664691985237,
+   -0.44861923170355317,
+   0.12058857364687187,
+   0.0026856012959200334,
+   -0.016627180876438,
+   -0.16606414532510824,
+   -0.15413513151989836,
+   0.0015482781209491749,
+   0.0916214961591196,
+   0.021044270361665087,
+   0.054256419719772374
+  ],
+  "converged": true,
+  "feature_ranges": {
+   "margin": {
+    "min": 0.0,
+    "max": 1.0
+   },
+   "entropy": {
+    "min": 7.834535864503778e-08,
+    "max": 5.8352813720703125
+   },
+   "delta_ell": {
+    "min": -7.8725738525390625,
+    "max": 19.474849700927734
+   },
+   "top1_changed": {
+    "min": 0.0,
+    "max": 1.0
+   },
+   "no_prev": {
+    "min": 0.0,
+    "max": 1.0
+   },
+   "log_dist_unmasked": {
+    "min": 0.6931471805599453,
+    "max": 3.4965075614664802
+   },
+   "block_rel_pos": {
+    "min": 0.0,
+    "max": 0.96875
+   },
+   "block_median_ell": {
+    "min": -2.8285036087036133,
+    "max": 14.919647216796875
+   },
+   "block_mask_rate": {
+    "min": 0.03225806451612903,
+    "max": 1.0
+   },
+   "log_n_eligible": {
+    "min": 0.0,
+    "max": 3.4657359027997265
+   }
+  }
+ },
+ "calibrator_fitted_on": "the model half, as the plain one; the calibration half is not read",
+ "features_chosen_by": {
+  "path": "artifacts/c3/g3_feature_choice_llada-8b-instruct_mbpp-train.json",
+  "sha256": "2954cb2469ae8974766957a328e043afb61dda3b0aae8c043a7fc9fb41ef44ce"
+ },
+ "position_features": [
+  "margin",
+  "entropy",
+  "delta_ell",
+  "top1_changed",
+  "no_prev"
+ ],
+ "structural_features": [
+  "log_dist_unmasked",
+  "block_rel_pos"
+ ],
+ "block_length": 32,
+ "active_block_only": true,
+ "state_features_over": {
+  "block_median_ell": "active block",
+  "block_mask_rate": "active block",
+  "log_n_eligible": "active block"
+ },
+ "gen_length": 256,
+ "field_features": [
+  "block_median_ell",
+  "block_mask_rate",
+  "log_n_eligible"
+ ],
+ "arms": [
+  "decoder:topk_conf:k2",
+  "decoder:topk_conf:k4",
+  "decoder:topk_conf:k8"
+ ],
+ "weights": "pool (calibrators.pool_weights)",
+ "traces": {
+  "path": "/ssd_scratch/abhiraj.ratna/features/g3-llada-8b-instruct-mbpp-train/g3-llada-8b-instruct-mbpp-train.dataset.json",
+  "sha256": "a922126bd6a661271730d23a30af75cf20e11a524b4d5437d4b6d540ffdf0238",
+  "block_length": 32,
+  "design": {
+   "decoder_k": [
+    2,
+    4,
+    8
+   ],
+   "decoder_policies": [
+    "topk_conf"
+   ],
+   "decoder_states": null,
+   "min_masked": 1,
+   "block_length": 32,
+   "task_format": "chat",
+   "max_doc_tokens": 1024
+  },
+  "model": "llada-8b-instruct",
+  "variant": "instruct",
+  "precision": "fp16",
+  "dataset": "mbpp-train",
+  "git_commit": "bb9dbb50ac4a4548febc8bf7abb698c8cfcf75f3",
+  "revision": "08b83a6feb34df1a6011b80c3c00c7563e963b07"
+ },
+ "split": {
+  "path": "artifacts/split_manifest_mbpp-train.json",
+  "sha256": "8c2cfec2056bc8b77072cd7c27615a439e0bf2139c548a33bc16e72aeef52f8e",
+  "fit_half": 0
+ },
+ "n_calibrator_docs": 202,
+ "n_calibrator_positions": 182307,
+ "label_share": {
+  "plain": 0.38651286017541836,
+  "strict": 0.21201599499744936
+ },
+ "plain": {
+  "path": "artifacts/c3/g3_llada-8b-instruct_fp16_c3b-mbpp-train.json",
+  "sha256": "bae63cacdd9ca5e7deeae4e48cbd05610a6b858cc75f6bc6e335b60bd2f5d6aa",
+  "refit_max_difference": 0.0
+ },
+ "conformal_seed": 2,
+ "provenance": {
+  "git_commit": "381e74371022a9978672a58c063ebd12e0a3b05e",
+  "git_dirty": false,
+  "python": "3.12.4",
+  "platform": "Linux-5.15.0-208-generic-x86_64-with-glibc2.35",
+  "host": "gnode007",
+  "slurm_job_id": "160060",
+  "packages": {
+   "numpy": "2.5.4",
+   "scipy": "1.18.1",
+   "pandas": "3.0.6",
+   "pyarrow": "26.0.0",
+   "torch": "2.6.0+cu124",
+   "transformers": "4.46.3",
+   "bitsandbytes": "0.50.2",
+   "accelerate": "1.15.0",
+   "matplotlib": "3.11.2"
+  }
+ }
+}

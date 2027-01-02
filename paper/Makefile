@@ -7,6 +7,8 @@ main.pdf: main.tex sections/*.tex refs.bib ../artifacts/t0/macros.tex ../artifac
 # C3 outputs (parth, scripts/c3_paper_outputs.py): prerequisites only once they exist.
 main.pdf: $(wildcard ../artifacts/c3/macros_c3.tex ../artifacts/t12/t12_matched_speed.tex ../artifacts/t12/t12_sanity_cost.tex ../artifacts/t12/figures/t12_matched_speed.pdf)
 
+main.pdf: $(wildcard ../artifacts/c3/g3/*.tex)   # the full sweep: scripts/g3_*_outputs.py, g3_budget_table.py
+
 # For double-blind review.  tests/test_paper_anonymous.py checks what must not appear in it.
 anonymous: anonymous.pdf
 anonymous.pdf: anonymous.tex main.pdf
