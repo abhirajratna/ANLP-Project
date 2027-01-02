@@ -21,6 +21,7 @@
 #   bash slurm/submit_g3.sh sweep            # the full test sets, once; every input committed, the grids as
 #                                            # prereg/g3_grid_<model>_<test task>.json (last step: add_published.py)
 #   C3_TASKS=gsm8k bash slurm/submit_g3.sh extra <model> <grid>   # deviation 33's one more setting
+#   bash slurm/submit_g3.sh score            # once, after every cell: speeds, then scores and the main test; CPU only
 #   bash slurm/submit_g3.sh merge <run>
 #   bash slurm/submit_g3.sh features         # which features C3b uses (after merge)
 #   bash slurm/submit_g3.sh safelabel        # deviation 34: C3b's label against a stricter one (after features); CPU only
@@ -171,13 +172,17 @@ extra)      # only if g3_main_test.py --speeds shows a miss; the grid is its --e
     case "$TASKS" in *" "*) echo "[g3] FATAL: set C3_TASKS to the one task of $GRID"; exit 1 ;; esac
     sweep "$m" "$TASKS" "$GRID" "g3-extra-$m-$TASKS"
     ;;
+score)      # scripts/g3_score.py reads every speed before it scores anything; a missing cell: run it by hand, --without
+    for m in llada-8b-instruct dream-7b-instruct; do for t in gsm8k mbpp humaneval; do need "prereg/g3_grid_${m}_$t.json"; done; done
+    submit "g3-score" slurm/score_g3.sbatch
+    ;;
 merge)
     RUN="${2:?usage: submit_g3.sh merge <run>}"
     submit "merge:$RUN" --job-name="c3-merge-$RUN" --export="ALL,C3_RUN=$RUN,C3_GPUS=2" \
         slurm/merge_validate.sbatch
     ;;
 *)
-    sed -n '2,33p' "$0"
+    sed -n '2,34p' "$0"
     exit 2
     ;;
 esac
