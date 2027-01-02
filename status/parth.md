@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2027-01-02T02:55:28Z
+updated: 2027-01-02T03:14:32Z
 branch: parth/paper-sec6
 ---
-#153 merged; draft #138 reviewed, fixes in e9b6d164; 160275_1 ends ~04:45Z, then speed check and re-decode if needed; 160191 ends ~07Z; 160394, 160303, 160390 queued
+160275_1 half done (ends ~04:45Z), then speed check and re-decode if needed; 160191 60% done (ends ~07Z); 160394, 160303, 160390 queued; draft #138 up to date
