@@ -1,6 +1,6 @@
 ---
 member: abhiraj
-updated: 2027-01-02T08:06:01Z
+updated: 2027-01-02T09:33:37Z
 branch: abhiraj/c1-block-paper
 ---
-Results PR #159 open (diagnose); #158 (deviation 39: 1,000 unused problems) approved, waits for the co-PI; LLaDA knobs GSM8K 25/50, MBPP 9/50
+#160, #162 approved, #161 two changes; LLaDA knobs GSM8K 30/50 (~14:25Z), MBPP 13/50 (~22:40Z); no sweep job before the co-PI answers 6a45
