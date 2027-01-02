@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2027-01-02T04:36:07Z
-branch: main
+updated: 2027-01-02T04:55:39Z
+branch: HEAD
 ---
-#154 (cutoff speeds) in review; 160471 re-decodes the two strict cutoffs (in by ~08Z); 160191 ends ~07:30Z, then 160390; 160303 after 160471
+#152, #154 merged, #155 approved; 160471 (strict cutoffs again) running, first part 20% done; 160191 ends ~07:30Z; then 160478 (timing), 160390, 160303; waiting for the go/no-go rule before scoring
