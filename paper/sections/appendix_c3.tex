@@ -61,13 +61,13 @@ gains is a better order, not a smaller calibration error.
   \CthreeTable{g3_published_split1}
   \caption{KLASS and the confidence threshold at the settings of their authors \citep{kim2025klass,wu2025fastdllm}, with C3b and the threshold read at the same speed. Top: full test sets. Bottom:
     report half. These rows describe; they are not tested. Only the settings are the authors': the decoder is ours, with blocks of 32 and no cache. KLASS's authors use blocks of 64 on LLaDA and none on
-    Dream. There, in a pass without a stable token, they commit a position drawn at temperature 0.2, and we the most confident one. Fast-dLLM uses 0.9 with blocks of 32 on LLaDA, on Dream only
-    with its cache, and has no script for MBPP. ---: the decoder does not reach that speed, or the row is the threshold itself.}
+    Dream. There, in a pass without a stable token, they commit a position drawn at temperature 0.2, and we the most confident one. Fast-dLLM uses 0.9 on both models. Its
+    blocks have 32 tokens on LLaDA, and on Dream only with its cache. It has no script for MBPP, where we also take 0.9. ---: the decoder does not reach that speed, or the row is the threshold itself.}
   \label{tab:c3-published}
 \end{table*}
 
 \paragraph{Passes after the end of the answer.}
-An answer shorter than 256 tokens is followed by end-of-text tokens. The model is nearly certain of them, so a cutoff or a budget can commit a whole block of them in one pass, while
+An answer shorter than 256 tokens is followed by end-of-text tokens. A cutoff or a budget can commit a whole block of them in one pass, while
 top-$k$, margin and PC-Sampler still commit their fixed number. Tokens per step counts both. Table~\ref{tab:c3-padding} gives the share of passes in which every committed token comes after the first
 end-of-text token; a problem whose answer never ends counts as 0. A part of any lead over the three decoders with a fixed number can therefore come from the padding and not from the answer.
 
