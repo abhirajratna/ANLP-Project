@@ -1,4 +1,4 @@
-% Appendix: at most 2 pages (project_guidelines.pdf).  One \subsection per section's owner.
+% One \subsection per section's owner.
 % \appendix is called in main.tex.
 \section{Supplementary details}
 \label{sec:app}
@@ -89,6 +89,27 @@ realised rate at target 0.1 to \CTwoTTenInstructGsmRealisedRatePtOne{} and
 FineWeb runs, so the two sets of numbers do not isolate any one of them.
 
 \input{sections/appendix_c1}   % C1 tables (owner abhiraj; fallback by ojas)
+
+% Moved out of Limitations, which a reader needs at a glance; the sentences there point here.
+\subsection{C1: limits of the estimators}
+\label{sec:c1-app-limits}
+
+\paragraph{Block-wise states.}
+The states in which E1 was measured inside a decoder's block end with the reference answer, so they lack the empty blocks that follow it in generation.
+Ranking a block instead of the whole answer changes which candidates a token beats, not only how many.
+The difference between the two is therefore not an effect of field size alone.
+
+\paragraph{The split of the gap.}
+The split is exact, but where its third term, residual selection, is large (\S\ref{sec:c1-main}), we cannot say which of that term's sources
+(\S\ref{sec:setup}) produces it. The field term is only as context-aware as the state features of $\hat\pi(\ell,s)$: up to four, and three in uniform states, where the
+step is constant. Its size also depends on how they enter: without products of $\ell$ and the features, the instruct models' E2 shrinks (\S\ref{sec:c1-robust}).
+
+\paragraph{The winner's curse.}
+The whole winner's curse needs no state features, but any misfit of $\hat\pi(\ell)$ at the confidences of winners enters it in full, and its interval does not cover that.
+
+\paragraph{Not run.}
+We did not fit $f$ jointly with the state effects in Eqs.~\ref{eq:eqtwo}--\ref{eq:eqthree}. Such a fit would show how much a slope that varies by state moves $\beta_z$.
+
 
 \input{sections/appendix_proofs}
 

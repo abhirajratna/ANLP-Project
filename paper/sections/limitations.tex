@@ -14,30 +14,17 @@
 We evaluate two 7--8B families (fp16 traces) and one 110M MDLM across FineWeb-Edu, GSM8K and MBPP. Model and text type are confounded except in one $2{\times}2$ with LLaDA-8B on two texts, where ``text'' is corpus, prompt and answer length together; Dream was not crossed. C2 covers one synthetic distribution and one 110M fine-tune, which reads the $\rho$ marker only in part, so (B) moves with $\rho$ and $k$ too; on real text it has only proxies for (A) (top-token disagreement and a parallel--sequential divergence), which reflect the model's predictions, not the text's dependence.
 
 \paragraph{Design and estimators.}
-Since C1 is teacher-forced, its states are those of an always-right decoder,
-and a valid rewording counts as an error.
-Its top-$k$ decoder ranks every masked position of the answer. Decoders that fill one block after another, as in
-\S\ref{sec:c3}, rank only the active block of 32. We measured E1 in such states for LLaDA-8B-Instruct on GSM8K only (\S\ref{sec:c1-main}), and
-those states end with the reference answer, so they lack the empty blocks that follow it in generation.
-Ranking a block instead of the whole answer changes which candidates a token beats, not only how many, so the difference between the two is not an effect of field size alone.
-The split of the gap is exact, but where its third term, residual selection, is large (\S\ref{sec:c1-main}), E2 alone does not
-measure what selection does to the gap, and we cannot say which of that term's sources (\S\ref{sec:setup}) produces it.
-The field term is only as context-aware as the state features of $\hat\pi(\ell,s)$: up
-to four, three in uniform states, where the step is constant. Its size also depends on how they
-enter: without products of $\ell$ and the features, the instruct models' E2 shrinks
-(\S\ref{sec:c1-robust}). E2's estimator was corrected after the report half had been read
-(\S\ref{sec:estimands}), so its claims are not pre-registered tests, and it still reads high in simulation where
-context matters (\S\ref{sec:validation}). The whole winner's curse needs no state features, but any misfit of
-$\hat\pi(\ell)$ at the confidences of winners enters it in full, and its interval does not cover that; a curse
-of a few thousandths can go undetected. Not run: a fit of $f$ jointly with the state effects
-in Eqs.~\ref{eq:eqtwo}--\ref{eq:eqthree}, which would show how much a slope that varies by state
-moves $\beta_z$.
-
+C1 is teacher-forced: its states are those of an always-right decoder, and a valid rewording counts as an error.
+Its top-$k$ decoder ranks every masked position of the answer, while decoders that fill one block after another, as in \S\ref{sec:c3},
+rank only the active block of 32; we measured E1 in such states for LLaDA-8B-Instruct on GSM8K only (\S\ref{sec:c1-main}).
+E2's estimator was corrected after the report half had been read (\S\ref{sec:estimands}), so its claims are not pre-registered tests.
+It still reads high in simulation where context matters (\S\ref{sec:validation}), and where residual selection is large (\S\ref{sec:c1-main})
+it alone does not measure what selection does to the gap. A winner's curse of a few thousandths can go undetected.
+Appendix~\ref{sec:c1-app-limits} gives the details.
 
 \paragraph{Contamination.}
-The screen flags only verbatim recall, and the time-split set mixes exposure with domain. Only
-the 110M model isolates the domain part. Our claims are about change with field size (E1, E2),
-not levels; the levels we report (E3, the native gap) are descriptive.
+The screen flags only verbatim recall, and the time-split set mixes exposure with domain; only the 110M model isolates the domain part.
+Our claims are therefore about change with field size (E1, E2), not about levels.
 
 \paragraph{Exploratory analyses and C3.}
 Analyses outside the E1/E2 Holm families (decoder states at $k\in\{2,8\}$, block-decoded states, matched uniform states,
