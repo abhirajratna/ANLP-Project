@@ -656,6 +656,19 @@ def test_the_slower_settings_go_on_where_the_knob_grid_ends():
         run_t12.build_policy(c, {}, None, False, None)
 
 
+def test_dreams_gsm8k_cell_needs_slower_settings_of_c3b_only():
+    """Deviation 37, second use: its numbers from the committed speeds, and the new settings go on where the grid ends."""
+    runs = [ROOT / "artifacts" / "t12" / f"g3knobs-dream-7b-instruct-gsm8k-train{x}" for x in ("", "-slow")]
+    speed = {k: pk.aggregate_speed(rs, 256) for d in runs for k, rs in pk.load_run(d)[1].items()}
+    slowest = {p: min(v for k, v in speed.items() if k.startswith(p)) for p in ("threshold", "entropy", "c3b[adj=0.0")}
+    assert {p: round(v, 2) for p, v in slowest.items()} == {"threshold": 1.74, "entropy": 1.67, "c3b[adj=0.0": 2.23}
+    with pytest.raises(SystemExit, match="c3b: slowest calibrated setting is 2.23"):
+        pk.pick_runs([runs[0]], 0.0, "c3b", [runs[1]])
+    first, more = (json.loads((ROOT / "prereg" / f).read_text())["configs"] for f in ("g3_knobs.json", "g3_knobs_slow_c3b.json"))
+    mine, theirs = ([pk._axis("c3b", c) for c in cfgs if c["policy"] == "c3b" and c["adj"] == 0] for cfgs in (more, first))
+    assert len(mine) == len(more) == 2 and mine == sorted(mine) and max(mine) < min(theirs)
+
+
 def test_the_pilot_needs_no_rule_for_a_missed_4():
     """Deviation 37: the numbers of its paragraph on Dream MBPP, from the committed speeds of Ada job 160211."""
     _, by = pk.load_run(ROOT / "artifacts" / "t12" / "g3-dream-floor-mbpp")

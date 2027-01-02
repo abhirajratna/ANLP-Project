@@ -807,6 +807,28 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       version minus the raw threshold at 4, at 8 and averaged, at the exact speeds with 95% intervals. All three are reported whatever they say, and the co-PI decides with them in hand whether the
       sweep starts. They come from the problems that chose the version, so they lean in its favour. They are also coarse: at a standard error of 2 points, a true gain of 2 points gives an
       interval above 0 in about 1 of 6 cases. If the sweep does not start, the paper reports these numbers as development results and claims no gain. Nothing in the choice or in the main test changes.
+    - *Rule for starting the sweep* (co-PI ruling of 2 Jan 2027, 05:05 UTC, before any development answer was scored). It reads the chosen version minus the raw threshold, averaged
+      over 4 and 8 tokens per step at the exact speeds. `choose` applies it and prints the result (`sweep_rule`).
+      1. *Sweep*: the difference is at least +1.0 point, and neither speed alone has its 95% interval wholly below 0.
+      2. *Diagnose*: no sweep yet; the cause is looked for on train problems, for at most three days. This holds when the difference is below +1.0 point and its interval is not wholly
+         below 0, and also when it is at least +1.0 point but one speed's interval lies wholly below 0.
+      3. *Stop*: the interval of the averaged difference lies wholly below 0. There is no sweep with this C3b.
+
+      This loosens the ruling of 31 Dec, which asked for a significant gain. The reason is the size of the run: an interval above 0 would be missed in 5 to 7 of 10 cases in which C3b really
+      gains 2 points. The price is that the sweep often starts without a true gain. Share of cases in which each rule starts it, simulated with `pick_version` on the five versions
+      (standard error 1.5 or 2 points; half or three quarters of its variance shared, because every version is compared with the same threshold run; none of our data; done twice, independently):
+
+      | true gain | +1.0 point (the rule) | above 0 | 95% interval above 0 |
+      |---|---|---|---|
+      | -2 points | 5 to 20% | 17 to 38% | below 1% |
+      | 0 | 39 to 60% | 66 to 80% | 5 to 9% |
+      | +2 points | 84 to 94% | 94 to 99% | 30 to 52% |
+
+      Without a true gain the difference shown is still +0.6 to +1.5 points on average, because the same problems choose the version. The second half of condition 1 almost never decides. So the rule
+      says how GPU time is spent. That the sweep started is no evidence that C3b helps, and the paper does not use it as such; its claim rests on the main test of deviation 33 alone.
+    - *Top-k and the whole answer* (same date). The ruling of 31 Dec also named top-k, and ECE and Brier score of the whole answer. Both are reported from the development runs beside the decision: the
+      chosen version minus top-k at the exact speeds (`chosen_minus_topk`), and deviation 31's measures for the chosen version, the threshold and top-k.
+      The ruling of 2 Jan names neither as a condition, and the co-PI confirmed at 05:52 UTC, still before any scoring, that neither is one.
     - *If a cutoff is chosen.* Its committed sets are nested in tau, so its conformal levels are calibrated in tau, on the calibration half, and checked as in deviation 28 before the
       sweep. It is then the threshold policy of Fast-dLLM on a calibrated probability that also sees margin, entropy, place and change, and the paper says so. MBPP and Dream take the same
       choice with their own fits.
@@ -847,6 +869,9 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     - *First use (2 Jan 2027).* Dream on GSM8K. On the 16 problems that job 160191 had finished, the slowest threshold setting runs at 2.45 tokens per step and the slowest entropy setting at 2.16.
       When the other 34 problems are drawn from these 16, the threshold stays above 2.2 in 3,999 of 4,000 draws and entropy in 1,224. Both get two slower settings, `prereg/g3_knobs_slow.json`: tau 0.999 and 0.9999,
       gamma 0.001 and 0.0002. They are decoded once job 160191 is done, on the same 50 problems. The other decoders of the sweep are at 2.0 or below; C3b is looked at when its version is chosen. No accuracy was read.
+    - *Second use (2 Jan 2027).* The same cell, for C3b. The first use did what it was for: on all 50 problems the slowest threshold setting now runs at 1.74 and the slowest entropy setting at 1.67 (job 160390,
+      `artifacts/t12/g3knobs-dream-7b-instruct-gsm8k-train-slow`). The chosen version, C3b without a neighbour cost, runs at 2.23 at its slowest (beta 0.05), just outside the 10%. It gets beta 0.02 and 0.005
+      (`prereg/g3_knobs_slow_c3b.json`). From beta 0.05 to 0.15 its speed grows with about the fifth root of beta, so 2 should lie near beta 0.03. No accuracy of Dream was read; the version was chosen on LLaDA.
 
 38. **Section 6: KLASS and Fast-dLLM's threshold also at their authors' settings (2 Jan 2027, before any knob run was finished).** The sweep compares decoders at equal speed, so we set
     each baseline's knobs to reach 4 and 8 tokens per step. For KLASS they are then far from those its authors use (deviation 36). A reader will also want to see the baselines as published.

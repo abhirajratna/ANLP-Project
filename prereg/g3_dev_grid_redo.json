@@ -1,0 +1,27 @@
+{
+ "what": "Deviation 32, step 2: development variants at 4 and 8 tokens per step, set by speed alone",
+ "task": "gsm8k-train",
+ "targets": [
+  4.0,
+  8.0
+ ],
+ "calibration": {
+  "model": "llada-8b-instruct",
+  "n_problems": 50,
+  "calibrator_sha256_by_kind": {
+   "position_logistic": "f4cdc289b61c5949e25bf4a8d734431de7d15ef17d3fc28fa43fc9616de50e8d"
+  },
+  "osdt_schedule_sha256": null
+ },
+ "configs": [
+  {
+   "policy": "c3b",
+   "beta": 0.598,
+   "adj": 8.0
+  },
+  {
+   "policy": "threshold",
+   "tau": 0.509
+  }
+ ]
+}
