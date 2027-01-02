@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2027-01-02T10:54:46Z
-branch: parth/g3-grids
+updated: 2027-01-02T11:33:26Z
+branch: HEAD
 ---
-Dream GSM8K grid PR is prepared (branch parth/g3-grids, with a test that rebuilds every grid from the committed speeds); waits for ojas's slow_c3b speeds (~11:10Z). Dream MBPP speeds until ~16Z
+Sweep: Dream GSM8K handed to ojas at b503ec83. Next: review abhiraj's LLaDA GSM8K grid (~14:30Z), Dream MBPP + HumanEval grids (~16Z). Draft #138 waits for results
