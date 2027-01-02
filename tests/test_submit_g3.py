@@ -1,4 +1,5 @@
 """Which jobs ``submit_g3.sh sweep`` asks Slurm for, from a dry run in a small repository of its own."""
+import json
 import re
 import shutil
 import subprocess
@@ -55,3 +56,17 @@ def test_the_parts_of_one_cell_keep_the_number_of_shards(sweep):
 def test_parts_of_more_than_one_cell_are_refused(sweep, env):
     jobs, r = sweep(C3_PARTS="0-3", **env)
     assert r.returncode == 1 and not jobs and "C3_PARTS is for one cell" in r.stderr
+
+
+def test_speeds_of_the_other_four_osdt_schedules():
+    """Deviation 32 (b): one job for each, in this repository, with the settings that the first schedule has in the knob runs."""
+    r = subprocess.run([BASH, "-c", "unset C3_MODELS C3_TASKS; C3_REPO=. DRY_RUN=1 bash slurm/submit_g3.sh osdtspeeds"],
+                       cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+    assert r.returncode == 0, r.stderr
+    jobs = re.findall(r"C3_MODEL=(\S+?),C3_TASK=(\S+?),C3_HALF=fit,C3_LIMIT=50,C3_TAG=(\S+?),C3_CONFIGS=(\S+?),C3_OSDT_SCHEDULE=([^\s,]+)(.*)", r.stdout)
+    assert [(m, t, s) for m, t, _, _, s, _ in jobs] == [
+        (m, f"{t}-train", f"artifacts/c3/g3_osdt_{m}_{t}-train_p{n}.json") for m in MODELS for t in TASKS[:2] for n in (2, 3, 4, 5)]
+    assert len({tag for _, _, tag, *_ in jobs}) == 16 and not any(tag.startswith("g3knobs-") for _, _, tag, *_ in jobs)
+    assert all(("g3_dev_docs_gsm8k-train.json" in rest) == (t == "gsm8k-train") for _, t, _, _, _, rest in jobs)
+    grid, knobs = (json.loads((ROOT / "prereg" / f).read_text(encoding="utf-8"))["configs"] for f in ("g3_knobs_osdt.json", "g3_knobs.json"))
+    assert grid == [c for c in knobs if c["policy"] == "osdt"] and len(grid) == 7
