@@ -897,7 +897,8 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
       cutoff 1.9% and the threshold 0.8%; at 4 all are below 1%. At beta 2.55 the budget also always pays for two tokens, and it committed at least three in all but 2 of 15,401 passes with three or
       more open positions, so it cannot slow down where the model is unsure. Both are descriptions. Neither is tested as the cause.
     - *What is not done.* C3b is not changed: a floor on the raw confidence was considered and refused, because near 8 tokens per step it would turn C3b into the raw threshold. A second comparison on 1,000 unused train
-      problems was proposed (PR #158) and refused for its cost. Nothing was decoded for either.
+      problems was proposed (PR #158) and refused: the co-PI takes the split between 4 and 8 for structural, expected the comparison to reach the rule's +1.0 point in only 11 to 18% of cases, and preferred to
+      spend its 9.5 hours on the sweep. Nothing was decoded for either.
     - *Why the sweep runs all the same.* Section 6 needs it whatever C3b does: Dream and MBPP have no development run, and the tables of all decoders at equal speed, the conformal budgets (deviation 28), ECE and
       Brier score of the whole answer (31), the corrected KLASS and OSDT (32, 36), the published settings (38) and the transfer to HumanEval all come from it.
     - *What is not a reason.* That C3b would do better in the other cells: no decoding run has compared it with the threshold there, and the traces do not say so. Its most confident position of a step is right more
@@ -908,5 +909,8 @@ Items 7-14 are reserved for the T13 ablation entries (branch `t13-ablations`).
     - *What the paper says.* The development result stands beside the main test, with its intervals, also if the main test comes out in C3b's favour. The paper says that the sweep was started although the rule
       for it was not met. If the main test shows no gain, the paper says so in the abstract as well.
     - *Descriptions to come.* Before the sweep is scored, a script for the descriptions of the diagnosis (tokens per pass, commits below a raw confidence of 0.5, neighbours in one pass, accuracy when the least
-      confident answers are left out) is committed and run on the 500. The same script then runs once on the sweep's `split == 1`. They are in no test and choose nothing.
+      confident answers are left out) is committed and run on the 500. The same script then runs once on the sweep's `split == 1`, for every model and
+      test task, on C3b, the threshold and top-k, each at its settings closest to 4 and to 8 tokens per step. These are found from the speeds alone. They are in no test and choose nothing.
+    - *How the sweep is started.* The six pairs of model and test task may start on different days, each when its grid is committed. The decoder is the same for all: between the commits they run from, `c3/`, `scripts/run_t12.py`
+      and `slurm/t12.sbatch` do not differ. Once one has started, all six are finished, whatever anyone thinks of C3b by then. No answer is scored before all six are complete (`g3_score.py` refuses).
     - *Known when this was written.* The development results, and speeds of Dream and LLaDA on train problems. No answer of Dream with G3's decoders was scored, and the sweep has not been submitted.
