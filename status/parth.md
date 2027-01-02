@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2027-01-02T12:34:36Z
-branch: parth/g3-osdt-speeds
+updated: 2027-01-02T12:55:40Z
+branch: parth/paper-sec6
 ---
-Sweep cell 1/6 runs (ojas 161108). Dream MBPP speeds done ~15:45Z -> grids for Dream MBPP + HumanEval -> my cells. OSDT schedules' speeds queued (161169-161176). Waiting for abhiraj's LLaDA GSM8K grid to review
+Draft #138: OSDT's five schedules in the appendix (table fills as the speeds come). Waiting: abhiraj's LLaDA GSM8K grid (~14:30Z) to review; Dream MBPP speeds (~15:45Z) -> grids for my two cells
