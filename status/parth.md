@@ -1,6 +1,6 @@
 ---
 member: parth
-updated: 2027-01-02T04:55:39Z
+updated: 2027-01-02T05:17:53Z
 branch: HEAD
 ---
-#152, #154 merged, #155 approved; 160471 (strict cutoffs again) running, first part 20% done; 160191 ends ~07:30Z; then 160478 (timing), 160390, 160303; waiting for the go/no-go rule before scoring
+#155 merged; Learn2PD baseline handed to a Gemini agent (co-PI first), waits for three co-authors' yes on its licence; go/no-go note under deviation 35 next; 160471, 160191 running
