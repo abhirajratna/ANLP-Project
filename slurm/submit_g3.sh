@@ -19,7 +19,10 @@
 #                                            # (deviation 35); then C3_VERSION for transfer as well
 #   bash slurm/submit_g3.sh transfer         # do the conformal budgets hold on split 0? (after fit)
 #   bash slurm/submit_g3.sh sweep            # the full test sets, once; every input committed, the grids as
-#                                            # prereg/g3_grid_<model>_<test task>.json (last step: add_published.py)
+#                                            # prereg/g3_grid_<model>_<test task>.json (last step: add_published.py).
+#                                            # An account may have 20 jobs, so one model each: C3_MODELS=<m>.  Or some
+#                                            # parts of one cell, C3_PARTS=0-3, and the others elsewhere, from the same
+#                                            # commit with the same C3_SHARDS; then put the files of all in one directory
 #   C3_TASKS=gsm8k bash slurm/submit_g3.sh extra <model> <grid>   # deviation 33's one more setting
 #   bash slurm/submit_g3.sh score            # once, after every cell: speeds, then scores and the main test; CPU only
 #   bash slurm/submit_g3.sh merge <run>
@@ -95,10 +98,13 @@ inputs() {   # inputs <model> <train task>: sets CALS and OSDT, the frozen input
 }
 
 sweep() {   # sweep <model> <task> <grid> <tag>
-    local model=$1 task=$2 grid=$3 tag=$4 fit="$2-train" shards="${C3_SHARDS:-4}"
+    # GSM8K in 8 parts: one model is about 180 hours of decoding there, and a job is requeued after 48.
+    local model=$1 task=$2 grid=$3 tag=$4 fit="$2-train" shards=4
+    [ "$task" != gsm8k ] || shards=8
+    shards="${C3_SHARDS:-$shards}"
     [ "$task" != humaneval ] || fit=mbpp-train            # it has no train split (deviation 28)
     inputs "$model" "$fit"; need "$grid"
-    submit "$tag" --array="0-$((shards - 1))" --job-name="c3-$tag" \
+    submit "$tag" --array="${C3_PARTS:-0-$((shards - 1))}" --job-name="c3-$tag" \
         --export="ALL,C3_MODEL=$model,C3_TASK=$task,C3_HALF=all,C3_TAG=$tag,C3_NUM_SHARDS=$shards,C3_CONFIGS=$grid,C3_CALIBRATOR=$CALS,C3_OSDT_SCHEDULE=$OSDT" \
         slurm/t12.sbatch
 }
@@ -161,7 +167,11 @@ knobs)
     ;;
 sweep)      # deviations 28, 33 and 38; grids from pick_knobs.py, add_crc_budgets.py and, one per test task, add_published.py
     all_or_none sweep
-    for m in $MODELS; do for t in ${C3_TASKS:-gsm8k mbpp humaneval}; do
+    TASKS="${C3_TASKS:-gsm8k mbpp humaneval}"
+    if [ -n "${C3_PARTS:-}" ]; then case "$MODELS $TASKS" in
+        *" "*" "*) echo "[g3] FATAL: C3_PARTS is for one cell: set C3_MODELS and C3_TASKS" >&2; exit 1 ;;
+    esac; fi
+    for m in $MODELS; do for t in $TASKS; do
         grid="prereg/g3_grid_${m}_$t.json"; need "$grid"
         grep -q '"published": {' "$grid" || { echo "[g3] FATAL: $grid lacks the published settings (add_published.py)" >&2; exit 1; }
         sweep "$m" "$t" "$grid" "g3-sweep-$m-$t"
@@ -182,7 +192,7 @@ merge)
         slurm/merge_validate.sbatch
     ;;
 *)
-    sed -n '2,34p' "$0"
+    sed -n '2,37p' "$0"
     exit 2
     ;;
 esac
