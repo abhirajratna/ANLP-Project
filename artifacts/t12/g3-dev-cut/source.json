@@ -1,0 +1,24 @@
+{
+ "what": "speeds of a decoding run, without its answers (scripts/t12_speed_copy.py)",
+ "original_sha256": {
+  "t12.shard0of2.jsonl": "576a38e5924846da29fbdf28e58204190e8b14cf50258f83030239869da476c0",
+  "t12.shard0of2.meta.json": "9e1e5df8edd8bfe2417bdb8fb7ea5fc40ed57d23a9e0d61985a15d5da2e68087",
+  "t12.shard1of2.jsonl": "fbce6bd6769323cd30296d4a30166cec6aafd59cc6cdae8bee1e38e7ac375937",
+  "t12.shard1of2.meta.json": "5699103baf6bc2ae7a11e6918bf9b7a67d18b85fb1c84de41e4ba19c85d9f9d2"
+ },
+ "n_records": {
+  "t12.shard0of2.jsonl": 980,
+  "t12.shard1of2.jsonl": 1020
+ },
+ "fields_left_out": [
+  "c3a_steps",
+  "commit_ell",
+  "commit_pi",
+  "commit_step",
+  "completion",
+  "completion_ids",
+  "generated_ids",
+  "stop_index",
+  "stopped"
+ ]
+}
