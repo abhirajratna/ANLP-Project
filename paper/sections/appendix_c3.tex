@@ -116,7 +116,21 @@ end-of-text token; a problem whose answer never ends counts as 0. A part of any 
   \label{tab:c3-settings-mbpp-report}
 \end{table*}
 
-% SLOT(osdt): the five OSDT schedules (deviation 32).
+\paragraph{OSDT's schedules.}
+OSDT decodes one problem with a confidence threshold and keeps, for each block, the lower quartile of the confidences it saw as the cutoff of that block for all later problems. Its authors take the first problem of the
+data and argue that the cutoffs are stable across inputs \citep{shen2025osdt}. We take the first train problem too. Table~\ref{tab:c3-osdt} has the cutoffs from five problems, and they differ widely. The two knobs that we set for the
+speed can only lower a cutoff, so a schedule with low cutoffs may be unable to slow down to 2 or 4 tokens per step.
+% SLOT(osdt), deviation 32 (b), when all 20 schedules have speeds (g3_osdt_outputs.py then writes the macros OsdtDreamMbppSlowest, ...Min, ...Max):
+%   "On Dream's MBPP the schedule in use runs at no less than ... tokens per step; over the five problems this slowest speed ranges from ... to ...."
+%   Then each schedule's accuracy on the development problems (LLaDA, GSM8K).
+
+\begin{table*}[t]
+  \centering
+  \CthreeTable{g3_osdt}
+  \caption{OSDT's cutoffs from each of five train problems, and the slowest and fastest speed of its seven settings with each schedule, on 50 train problems. The first schedule of each cell is the one used everywhere else. Dream's last
+    blocks mostly follow the end of the answer, where it is nearly certain of every token, hence its cutoffs of 1.00. ---: not measured.}
+  \label{tab:c3-osdt}
+\end{table*}
 
 \paragraph{Budget or cutoff, and which label.}
 $\hat\pi$ can set the speed in two ways: commit the best positions until the expected errors of the step reach a budget, or commit every position above a cutoff, as the threshold does with raw
