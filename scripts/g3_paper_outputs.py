@@ -13,6 +13,8 @@ Writes macros_g3.tex and bare tabulars:
                                (KLASS's fixed knobs are left out, see below)
     g3_guaranteed.tex          C3b at its conformal budgets: speed, accuracy, the threshold at that speed, and whether
                                the risk of a step is guaranteed there
+    g3_padding.tex         the share of passes after the end of the answer at exactly 4 and 8 (deviation 37): top-k, C3b,
+                           the threshold, and C3b minus the threshold
     g3_published.tex       KLASS and the threshold at their authors' settings (deviation 38): speed, accuracy, and C3b and
                            the threshold at that speed
 
@@ -206,6 +208,25 @@ def published_table(r: dict, part: str) -> str:
     return tabular("lllrrlllr", rows)
 
 
+def padding_table(r: dict, part: str) -> str:
+    """In percent.  Top-k commits k tokens in every pass, so its settings 4 and 8 are at these speeds themselves."""
+    ci, level = PART[part]
+    pct = lambda v: f"${100 * v:.1f}$".replace("$-0.0$", "$0.0$")
+    rows = [" & \\multicolumn{4}{c}{4 tokens per step} & \\multicolumn{4}{c}{8 tokens per step} \\\\",
+            "\\cmidrule(lr){2-5}\\cmidrule(lr){6-9}",
+            " & " + " & ".join([f"Top-$k$ & C3b & Thr. & C3b $-$ thr. [{level}\\%]"] * 2) + " \\\\", "\\midrule"]
+    for n in order(x for x in r["detail"] if part in r["detail"][x]):
+        d, row = r["detail"][n][part], [label(n)]
+        top = {f"{x['tokens_per_step']:.0f}": x["after_end"] for x in d["settings"].get("topk_conf", [])}
+        for s in ("4", "8"):
+            e = d["c3b_minus"].get(G.MAIN, {}).get(s, {}).get("after_end")
+            row += [pct(top[s]) if s in top else DASH]
+            row += [pct(e["c3b"]["value"]), pct(e["baseline"]["value"]), f"{pct(e['difference']['value'])} "
+                    f"{{\\scriptsize[{pct(e['difference'][ci][0])}, {pct(e['difference'][ci][1])}]}}"] if e else [DASH] * 3
+        rows.append(" & ".join(row) + " \\\\")
+    return tabular("lrrrlrrrl", rows)
+
+
 def macros(r: dict) -> list[tuple[str, str]]:
     out = []
 
@@ -310,6 +331,7 @@ def main(argv=None) -> int:
         have = [parts(n) for n in r["detail"] if part in r["detail"][n]]
         files |= {f"g3_baselines_{MODEL[m][0].lower()}{end}.tex": baseline_table(r, m, part) for m in MODEL if any(m == x for x, _ in have)}
         files |= {f"g3_settings_{t}{end}.tex": settings_table(r, t, part) for t in TASK if any(t == x for _, x in have)}
+        files[f"g3_padding{end}.tex"] = padding_table(r, part)
         if any(r["detail"][n][part]["at_budget"] for n in r["detail"] if part in r["detail"][n]):
             files[f"g3_guaranteed{end}.tex"] = budget_rows(r, part)
         if any(r["detail"][n][part]["published"] for n in r["detail"] if part in r["detail"][n]):

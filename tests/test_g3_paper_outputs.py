@@ -16,7 +16,11 @@ import pick_knobs as K
 from test_g3_main_test import _budget, EVERY, N, SPEED, law, make_cell
 
 
-def result(gain=.1, speed=None, drop=(), humaneval=True, budget=False):
+PUBLISHED = ["klass[eps_kl=0.015,fallback=1,history=2,tau=0.6]", "threshold[tau=0.9]"]
+
+
+def result(gain=.1, speed=None, drop=(), humaneval=True, apart=False):
+    """``apart``: also a conformal budget and the two published settings in every cell."""
     speed = speed or {**EVERY, **SPEED, "klass": (2.0, 4.1, 4.9)}
     cells = [make_cell(m, t, lambda *a: law(*a, gain=gain), seed=i, speed=speed)
              for i, (m, t) in enumerate(G.CELLS) if (m, t) not in drop]
@@ -25,8 +29,10 @@ def result(gain=.1, speed=None, drop=(), humaneval=True, budget=False):
         name = {k: k.replace("[", "[knob_x=").replace("]", ",y=2]") for k in c["keys"]}
         c["settings"] = {p: [name[k] for k in v] for p, v in c["settings"].items()}
         c["keys"] = [name[k] for k in c["keys"]]
-        if budget:
-            c["budget"] = _budget(c, 3.0, .8)
+        if apart:
+            b = c["apart"] = _budget(c, 3.0, .8)
+            b.update(keys=b["keys"] + PUBLISHED, published=PUBLISHED,
+                     **{k: np.repeat(b[k], 3, 0) for k in ("nfe", "right", "after_end")})
     return G.analyse(cells, {t: {d: d % 2 for d in range(n)} for t, n in N.items()}, 200,
                      without={x: "the run was lost" for x in drop})
 
@@ -86,6 +92,27 @@ def test_the_share_of_passes_after_the_answer_is_shown(tmp_path):
         assert rows and all(len(x) == 7 and x[4] == "$0.25$" for x in rows)
     for k in ("DreamGsmAfterEndThresholdFour", "LladaMbppAfterEndTopKEight", "DreamMbppReportAfterEndCThreeBEight"):
         assert f"\\newcommand{{\\CThreeGThree{k}}}{{25}}" in f["macros_g3.tex"], k
+
+
+def test_the_padding_table(tmp_path):
+    """Percent, at exactly 4 and 8; top-k by its speed and not by its place; the interval of its slice."""
+    r = result()
+    for n in r["detail"]:
+        for part in O.PART:
+            if part in r["detail"][n]:
+                r["detail"][n][part]["settings"]["topk_conf"][1]["after_end"] = .407
+    d = r["detail"]["dream-7b-instruct/gsm8k"]["split1"]["c3b_minus"]["threshold"]["8"]["after_end"]
+    d["c3b"]["value"], d["baseline"]["value"] = .123, .118
+    d["difference"] = {"value": .005, "ci": [-.9, .9], "ci90": [-.0004, .011]}
+    del r["detail"]["dream-7b-instruct/mbpp"]["full"]["c3b_minus"]["threshold"]["4"]["after_end"]      # not reached there
+    f = write(tmp_path, r)
+    full, half = f["g3_padding.tex"], f["g3_padding_split1.tex"]
+    for tex, n in ((full, 6), (half, 4)):                                  # HumanEval has no halves
+        columns_agree(tex)
+        assert len(re.findall(r"^(?:LLaDA|Dream) \w+ & \$40\.7\$ & ", tex, re.M)) == n
+    assert ("Dream GSM8K & $40.7$ & $25.0$ & $25.0$ & $0.0$ {\\scriptsize[$0.0$, $0.0$]} & $25.0$ & $12.3$ & $11.8$ & "
+            "$0.5$ {\\scriptsize[$0.0$, $1.1$]} \\\\") in half and "90\\%" in half and "95\\%" in full
+    assert "Dream MBPP & $40.7$ & --- & --- & --- & $25.0$ & $25.0$ & " in full
 
 
 def test_no_gain_claims_nothing(tmp_path):

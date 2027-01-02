@@ -24,7 +24,7 @@ C3 = ROOT / "artifacts" / "c3"
 def written(tmp_path_factory):
     """(macro names, files) of the four scripts: made-up results, the committed fits, budgets and labels."""
     d = tmp_path_factory.mktemp("g3")
-    (d / "r.json").write_text(json.dumps(result(budget=True)))
+    (d / "r.json").write_text(json.dumps(result(apart=True)))
     O.main([str(d / "r.json"), "--out-dir", str(d / "o")])
     F.main([*map(str, sorted(C3.glob("g3_*_c3b-*-train.json"))), "--out-dir", str(d / "o")])
     B.main([*map(str, sorted(C3.glob("g3_budget_transfer_*-instruct_*.json"))), "--out-dir", str(d / "o")])

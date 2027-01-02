@@ -103,7 +103,10 @@ LLaDA-8B-Instruct and Dream-7B-Instruct answer the full test sets of GSM8K (\Cre
 blocks of 32, greedy, fp16. The baselines are top-$k$, margin \citep{kim2025worst}, Fast-dLLM's confidence threshold \citep{wu2025fastdllm}, entropy-bounded
 decoding \citep{benhamu2025entropy}, KLASS \citep{kim2025klass}, PC-Sampler \citep{huang2025pcsampler}, OSDT \citep{shen2025osdt} and C3a.
 Each decoder's knob is set on train problems, by speed alone, to 2, 4 and 8 tokens per step: 256 tokens per problem over the forward passes used, summed over the problems that every setting finished.
+This includes the passes that only fill the rest of the 256 positions after the end of an answer (Table~\ref{tab:c3-padding}).
 C3b and the threshold get a fourth setting at 10, so that 8 lies between two. A problem on which a decoder fails counts as wrong.
+% SLOT(klass), deviation 36: true for every cell?  Compare the chosen KLASS settings with prereg/g3_published.json.
+KLASS reaches 4 and 8 only at lower thresholds than its authors use, and our blocks of 32 are not theirs; Table~\ref{tab:c3-published} also has KLASS and the confidence threshold at their authors' settings.
 % SLOT(extra), deviation 33.  If g3_main_test.py --speeds added a setting: "In <cell>, <decoder> missed <4|8> tokens per step on the test set and got one more
 %   setting there, from test speeds alone and before any answer was scored."
 Decoders are compared at exactly equal speed, by reading each one's accuracy between its two nearest settings on the scale of log speed.
@@ -126,6 +129,11 @@ after one of these claims, and a gain in a cell also needs its own 90\% interval
 Averaged over the four cells, C3b minus the threshold is \CresCI{CThreeGThreeMainDiff} on the full test sets and
 \CresCI{CThreeGThreeMainReportDiff} (90\%) on the report half (Table~\ref{tab:c3-main}).
 % SLOT(baselines): one sentence on Table~\ref{tab:c3-baselines-llada} and \ref{tab:c3-baselines-dream}.  "Every baseline" only where the notes allow it.
+% SLOT(padding), deviation 37: the shares of C3b and of the threshold at 4 and 8, in the cells where the notes of macros_g3.tex ask for it:
+%   "In <cell>, \Cres{CThreeGThreeDreamGsmAfterEndCThreeBEight}\% of C3b's passes at 8 tokens per step come after the end of the answer and
+%   \Cres{CThreeGThreeDreamGsmAfterEndThresholdEight}\% of the threshold's (difference \CresCI{CThreeGThreeDreamGsmAfterEndDiffEight} points), so a part of
+%   the difference in accuracy can come from there (Table~\ref{tab:c3-padding})."
+%   No interval excludes 0: "C3b and the threshold spend similar shares of their passes after the end of the answer (Table~\ref{tab:c3-padding})."
 % SLOT(time): one sentence on milliseconds per forward pass, C3b against the threshold (g3_settings_<task>): equal tokens per step is equal
-%   time only if they agree.  The pilot had C3b 3.4% slower because of our loop; fixed in parth/decode-change-cost, to be measured again.
+%   time only if they agree.  On ten development problems of LLaDA they did: 172.5 and 171.7 ms (Ada job 160150).
 % SLOT(why): what the ablation (C3a, top-k with the neighbour cost) and deviation 31 (calibration of the whole answer) say about the cause.
